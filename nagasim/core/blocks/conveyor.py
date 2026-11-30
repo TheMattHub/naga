@@ -2431,15 +2431,20 @@ class Conveyor(BaseProcess):
     # -- put back by a state (D429, D430, D918) ------------------------------
     def restore_history(self, spec: dict) -> None:
         """What the parts ahead left behind (D922): when the last one left each point and
-        the end, and the recent leave times of each section; before any part is put back."""
+        the end, and the recent leave times of each section; before any part is put back. On
+        a typed belt `occ` says the length each of those parts took (D1576)."""
         self.space         # noqa: B018 -- builds the points and the sections
-        self._untyped_state()
         left = spec.get("left") or ()
         for point, value in zip(self._points, left):
             if value is not None:
                 point.left = float(value)
         if left and left[-1] is not None:
             self._end_left = float(left[-1])         # #1336
+        occ = spec.get("occ") or ()
+        for point, value in zip(self._points, occ):
+            point.occ = float(value)
+        if len(occ) == len(self._points) + 1:
+            self._end_occ = float(occ[-1])
         for section, values in zip(self._sections, spec.get("sections") or ()):
             section.entrants.extend(_Left(float(value)) for value in values)
 
@@ -2455,25 +2460,23 @@ class Conveyor(BaseProcess):
         of an accumulating belt). Returns [(generator, joins a queue)]: the part at the end
         stop asks for a unit, so the caller puts it back with the waiting ones."""
         self.space         # noqa: B018 -- builds the points
-        self._untyped_state()
         if self._points:
             return self._restore_points(parts)
+        ordered = sorted(parts, key=lambda p: (p[1].get("entered") is None,
+                                               p[1].get("entered") or 0.0))
+        # D1576: their records in belt order before any runs, as on a belt with points
+        # (#2014): a part's nose is clamped behind the part ahead's occupied length, so the
+        # one at the end must lead whatever stage the others resume at first
+        self._seed_records([(entity, belt, None) for entity, belt in ordered])
         out = []
-        for entity, belt in sorted(parts, key=lambda p: (p[1].get("entered") is None,
-                                                         p[1].get("entered") or 0.0)):
-            stage, cell = belt["stage"], self.space.claim()
+        for entity, belt in ordered:
+            stage, cell = belt["stage"], self.space.claim(entity)   # its own cells (D1576)
             ahead = clear = None
             if stage in ("packed", "move", "stop", "handover"):
                 ahead, clear = self._prev_clear, self.env.event()
                 self._prev_clear = clear
             out.append((self._resume(entity, belt, cell, ahead, clear), stage == "stop"))
         return out
-
-    def _untyped_state(self) -> None:
-        """A state says nothing of an item's cells (D1355): only an untyped belt is put back."""
-        if self.type:
-            raise RuntimeError(f"Conveyor '{self.name}': a state cannot put items back on a "
-                               f"typed belt (E_CONVEYOR_PARAM).")
 
     def _section_of(self, belt: dict):
         """The section whose place a part put back holds (D923), or None."""
@@ -2528,7 +2531,7 @@ class Conveyor(BaseProcess):
             parts[i][1]["stage"] != "handover", i))
         items = [(parts[i][0], dict(parts[i][1]), holds[i]) for i in order]
         for entity, belt, s in items:
-            belt["cell"] = self.space.claim()
+            belt["cell"] = self.space.claim(entity)
             if s is not None:
                 section = self._sections[s]
                 belt["section"] = (section.pool.request(), section.enter(self.env))

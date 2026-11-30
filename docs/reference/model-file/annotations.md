@@ -5,7 +5,7 @@
 
 Text notes and frames drawn behind blocks on the canvas; ignored by the engine.
 
-In the model file this key holds a list of entries.
+In the model file this key holds a list of entries, each named by its `id`.
 
 ## Typical uses
 
@@ -23,15 +23,22 @@ A crane's lift is any traced move with a duration between two blocks it serves. 
 
 | Field | Type | Required | Default | Unit | Description |
 |---|---|---|---|---|---|
-| `id` | string | yes |  |  | The note's identifier, unique among the annotations. |
-| `kind` | choice | yes |  |  | "text" is a note, "frame" a titled box around part of the canvas. One of `text`, `frame`. |
-| `position` | point |  |  |  | The canvas point of a text note. |
-| `rect` | list of number |  |  |  | A frame's [x, y, width, height] on the canvas. |
+| `id` | string | yes |  |  | The item's identifier, unique among the annotations. |
+| `kind` | choice | yes |  |  | "text" is a note, "frame" a titled box, "counter" a live value, "image" an embedded picture, "arrow" a pointer, "zone" a shaded area. One of `text`, `frame`, `counter`, `image`, `arrow`, `zone`. |
+| `position` | point |  |  |  | The canvas point of a text note or a counter. |
+| `rect` | list of number |  |  |  | The [x, y, width, height] on the canvas of a frame, image or zone. |
+| `points` | list of point |  |  |  | An arrow's tail and head on the canvas, [[x1, y1], [x2, y2]]. |
 | `text` | string |  |  |  | The note's text. |
 | `title` | string |  |  |  | The frame's title. |
-| `color` | string |  |  |  | The note's or frame's colour, as a hex string. |
+| `color` | string |  |  |  | The item's colour, as a hex string. |
 | `font_size` | number |  |  |  | The text size, in canvas units. |
-| `opacity` | number |  |  |  | How opaque the note or frame is, from 0 (clear) to 1 (solid). |
+| `opacity` | number |  |  |  | How opaque the item is, from 0 (clear) to 1 (solid). |
+| `label` | string |  |  |  | The words before a counter's value. |
+| `unit` | string |  |  |  | The words after a counter's value. |
+| `decimals` | integer |  |  |  | The decimals a counter shows, 0 to 4 (default 0). |
+| `source` | object |  |  |  | What a counter shows. |
+| `image` | object |  |  |  | The picture of an image item, embedded: svg text or a png data URI. |
+| `place_3d` | object |  |  |  | Its place in the 3D view; an item without one shows only on the canvas. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
 

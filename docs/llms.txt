@@ -131,6 +131,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 - [Digital twin](https://thematthub.github.io/naga/digital-twin.html): A digital twin is a model that reads its parameters from real data, starts from the state the real system is in now and forecasts from there; naga twin keeps one running beside a plant, scores its forecasts against what then happened and recommends among actions you name.
 - [A plant as a timeline](https://thematthub.github.io/naga/plant-timeline.html): The views of a run (the HTML player, the debugger's inspection) draw one thing: the timeline a run's trace reduces to.
 - [Live data](https://thematthub.github.io/naga/live-data.html): A model can read what a plant is saying right now: a REST service, an MQTT broker (plain topics or Sparkplug B), an OPC UA server or a Modbus TCP device.
+- [Emulating PLC logic](https://thematthub.github.io/naga/emulating-plc-logic.html): A line's control logic can be written and proved on an emulated plant before anyone wires a real cabinet.
 
 ## Coming from
 
@@ -292,7 +293,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 
 ## Problem codes
 
-- [Problem codes](https://thematthub.github.io/naga/reference/problems/index.html): The 520 codes that a check of a model can report, from nagasim/core/problems.py.
+- [Problem codes](https://thematthub.github.io/naga/reference/problems/index.html): The 523 codes that a check of a model can report, from nagasim/core/problems.py.
 - [Agents](https://thematthub.github.io/naga/reference/problems/agents.html): Agent types, populations and their messages.
 - [Submodels and libraries](https://thematthub.github.io/naga/reference/problems/submodels-and-libraries.html): Submodel definitions and instances, asset libraries and catalogues.
 - [Data, live feeds and the twin](https://thematthub.github.io/naga/reference/problems/data-and-twin.html): Data sources and bindings, network access limits, live feeds, warm starts, saved states, plant mappings, the twin cycle and the MES.
@@ -343,6 +344,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 - [Model](https://thematthub.github.io/naga/reference/api/Model.html): Python reference for nagasim.build.Model.
 - [Results](https://thematthub.github.io/naga/reference/api/Results.html): Python reference for nagasim.results.Results.
 - [export_python](https://thematthub.github.io/naga/reference/api/export_python.html): Python reference for nagasim.build.export_python.
+- [weekly_points](https://thematthub.github.io/naga/reference/api/weekly_points.html): Python reference for nagasim.build.weekly_points.
 - [minimal](https://thematthub.github.io/naga/reference/api/minimal.html): Python reference for nagasim.modelfmt.minimal.
 - [ModelDocument](https://thematthub.github.io/naga/reference/api/ModelDocument.html): Python reference for nagasim.core.document.ModelDocument.
 - [SimSession](https://thematthub.github.io/naga/reference/api/SimSession.html): Python reference for nagasim.core.session.SimSession.

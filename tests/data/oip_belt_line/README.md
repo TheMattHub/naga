@@ -3,7 +3,8 @@
 Five minutes of a box belt that Open Industry Project's physics simulator ran, recorded as a plant
 log the twin replays, with a Naga model of the same belt and the mapping between them. The twin is
 tested against it because a physics engine, not our own model, decided when each box reached the
-belt's end. Nothing here is OIP code: only the log it produced, written out by `tools/oip_trace_to_log.py`.
+belt's end. Nothing here is OIP code: only the log it produced, written out by `tools/oip_trace_to_log.py`,
+and in `live/` the scene and program text its scaffolder wrote (see "Live" below).
 
 | File | What it is |
 |---|---|
@@ -77,9 +78,26 @@ sink (the first at 4.9 s); no count changes between 149.333 s and 165.917 s (spa
 149.017 s and 166.917 s (sink). At 100.5 s the counts are 53 and 50. `tests/test_oip_test_plant.py`
 checks all of this and replays the log through the twin.
 
+## Live: the same line in the OIP desktop app (D1575)
+
+`live/` holds the line as an OIP project: `scene.json` and `plc/program.st` as OIP's scaffolder
+wrote them (`npm run add-part` above, at OIP commit `69f40e8`), and a `project.json` that lists no
+part packages, because the desktop app's built-in parts serve the scene. `line.live.plantmap.json`
+is the mapping above with the OPC UA node ids (`ns=1;s=SpawnCount`) as keys.
+
+`tools/oip_plant.py` starts the installed app on it, and `tests/test_oip_live_plant.py` reads it
+live when `NAGA_OIP_PLANT=1` is set. By hand, from this repository:
+
+```console
+python tools/oip_plant.py up --out WORK
+```
+
+It prints the `naga twin run` command that reads the running line, and Ctrl+C stops the app. A
+live run is not deterministic, so the test asserts only what OIP itself reports.
+
 ## Licence of what came from OIP
 
-The log is OIP's output, so it carries OIP's licence. OIP's `LICENSE`, copied:
+The log and the files in `live/` are OIP's output, so they carry OIP's licence. OIP's `LICENSE`, copied:
 
 ```text
 The MIT License (MIT)

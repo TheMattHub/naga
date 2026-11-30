@@ -42,7 +42,8 @@ from nagasim.core.quantities import SECTION_FIELDS, field_factor, param, scaled
 from nagasim.core.timeunits import ModelUnits, units_of
 
 __all__ = ["Network", "Segment", "build_network", "node_of_block", "block_nodes", "block_place",
-           "point_on_path", "validate_network_structured",
+           "point_on_path", "validate_network_structured", "GRID_CELL_M", "on_plan", "unplaced_on_plan",
+           "near_neighbours", "plan_place",
            "normalise_rotation", "rotate_offset"]
 
 # Exact cosine/sine for the four quarter turns, so a 90-degree step lands on the
@@ -397,6 +398,149 @@ def block_place(params: dict, layout_position, nodes: dict) -> tuple[float, floa
         return (sum(float(e.get("x", 0.0)) for e in ends) / 2,
                 sum(float(e.get("y", 0.0)) for e in ends) / 2)
     return tuple(layout_position) if layout_position else None
+
+
+# -- a plan drawn from `layout_position`s alone (#2092, D1559) -----------------
+# The step an unplaced block is set from its neighbour, in plan metres: the layout view's block
+# box (6 x 3, tape._BOX) plus a 2 m gap, so a block set one cell beside another never overlaps it.
+GRID_CELL_M = 8.0
+PLAN_LIMIT_M = 1e9      # past it adding a cell no longer moves a float, and the bump never ends
+
+
+def plan_place(value) -> tuple[float, float] | None:
+    """*value* as a plan place, its first two numbers (a third, z, is allowed), finite and within
+    PLAN_LIMIT_M, else None (a bad one counts as no place)."""
+    if not isinstance(value, (list, tuple)) or len(value) not in (2, 3):
+        return None
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+               and abs(v) <= PLAN_LIMIT_M for v in value[:2]):
+        return None
+    return float(value[0]), float(value[1])
+
+
+def _plan_blocks(layout) -> list[dict]:
+    blocks = layout.get("blocks") if isinstance(layout, dict) else None
+    return [b for b in blocks if isinstance(b, dict)] if isinstance(blocks, list) else []
+
+
+def on_plan(layout) -> bool:
+    """Is *layout* drawn on its building's plan by `layout_position`s alone: a `building`, no
+    network nodes and at least one block with a plan place. A network model keeps its own rule
+    (a block with no place is not drawn), so its pages stay as they were."""
+    if not isinstance(layout, dict) or not layout.get("building"):
+        return False
+    network = layout.get("network")
+    if isinstance(network, dict) and network.get("nodes"):
+        return False
+    return any(plan_place(b.get("layout_position")) for b in _plan_blocks(layout))
+
+
+def unplaced_on_plan(layout) -> list[str]:
+    """The names of the blocks with no plan place when `on_plan(layout)`, in file order; else []."""
+    if not on_plan(layout):
+        return []
+    return [str(b.get("name", "")) for b in _plan_blocks(layout) if not plan_place(b.get("layout_position"))]
+
+
+class _Taken:
+    """The blocks' places in buckets one cell wide, so a spot's check reads its 3 x 3 buckets
+    only, and per first spot the step its bump reached, so a fan-out of n blocks is O(n)
+    (a spot found taken stays taken)."""
+
+    def __init__(self, places):
+        self._buckets: dict[tuple[int, int], list] = {}
+        self._reached: dict[tuple[float, float], int] = {}
+        self.right = self.bottom = None
+        for place in places:
+            self.add(place)
+
+    def add(self, place) -> None:
+        key = (math.floor(place[0] / GRID_CELL_M), math.floor(place[1] / GRID_CELL_M))
+        self._buckets.setdefault(key, []).append(place)
+        self.right = place[0] if self.right is None else max(self.right, place[0])
+        self.bottom = place[1] if self.bottom is None else min(self.bottom, place[1])
+
+    def _clear(self, spot) -> bool:
+        bx, by = math.floor(spot[0] / GRID_CELL_M), math.floor(spot[1] / GRID_CELL_M)
+        return all(abs(spot[0] - x) >= GRID_CELL_M or abs(spot[1] - y) >= GRID_CELL_M
+                   for i in (-1, 0, 1) for j in (-1, 0, 1) for x, y in self._buckets.get((bx + i, by + j), ()))
+
+    def bump(self, spot) -> tuple[float, float]:
+        """*spot*, or the nearest spot a whole cell up or down from it (down first) that no block
+        is within a cell of; the spot is then taken."""
+        step = self._reached.get(spot, 0)
+        while True:
+            k = (step + 1) // 2
+            moved = (spot[0], spot[1] + (k if step % 2 else -k) * GRID_CELL_M)
+            if self._clear(moved):
+                self._reached[spot] = step
+                self.add(moved)
+                return moved
+            step += 1
+
+
+def near_neighbours(layout) -> dict[str, tuple[float, float]]:
+    """`{name: (x, y)}` in plan metres for each block `unplaced_on_plan` names: one cell past its
+    first placed upstream neighbour (link order), else one cell before its first placed
+    downstream one, bumped off other blocks. A chain is placed outward from its placed end, one
+    hop per pass (a pass reads only the blocks placed before it, and goes in file order); each
+    pass looks only at the blocks linked to the ones the last pass placed, so a chain of n is
+    O(n). A block linked to no placed one goes one cell past the plan's right edge. The
+    player draws these instead of dropping the block (the editor's `floorplan.place_on_floor`
+    writes the 3D view's spots instead, a product rule)."""
+    todo = unplaced_on_plan(layout)
+    if not todo:
+        return {}
+    known: dict[str, tuple[float, float]] = {}
+    for b in _plan_blocks(layout):
+        place = plan_place(b.get("layout_position"))
+        if place is not None:
+            known[str(b.get("name", ""))] = place
+    taken = _Taken(known.values())
+    ups: dict[str, list] = {name: [] for name in todo}
+    downs: dict[str, list] = {name: [] for name in todo}
+    for link in layout.get("links") or []:
+        if isinstance(link, dict):
+            source, target = link.get("source"), link.get("target")
+        elif isinstance(link, (list, tuple)) and len(link) >= 2:
+            source, target = link[0], link[1]
+        else:
+            continue
+        if not (isinstance(source, str) and isinstance(target, str)):
+            continue        # a malformed end: the shape check says so, the plan skips it
+        if target in ups:
+            ups[target].append(source)
+        if source in downs:
+            downs[source].append(target)
+    # The pass each known block was placed in (0: a plan place of its own); a pass reads only the
+    # blocks of earlier passes, so upstream first holds along a chain.
+    passed = dict.fromkeys(known, 0)
+    linked: dict[str, list[int]] = {}       # a block -> the unplaced blocks (by index) linked to it
+    for i, name in enumerate(todo):
+        for other in ups[name] + downs[name]:
+            linked.setdefault(other, []).append(i)
+    placed: dict[str, tuple[float, float]] = {}
+    done: set[int] = set()
+    fresh, step = list(known), 0
+    while fresh:
+        step += 1
+        due = sorted({i for n in fresh for i in linked.get(n, ()) if i not in done})
+        fresh = []
+        for i in due:
+            name = todo[i]
+            up = next((known[n] for n in ups[name] if passed.get(n, step) < step), None)
+            down = None if up is not None else next(
+                (known[n] for n in downs[name] if passed.get(n, step) < step), None)
+            if up is None and down is None:     # only a name used twice; left for the edge below
+                continue
+            spot = (up[0] + GRID_CELL_M, up[1]) if up is not None else (down[0] - GRID_CELL_M, down[1])
+            known[name] = placed[name] = taken.bump(spot)
+            passed[name] = step
+            done.add(i)
+            fresh.append(name)
+    for name in (todo[i] for i in range(len(todo)) if i not in done):     # linked to no placed block
+        known[name] = placed[name] = taken.bump((taken.right + GRID_CELL_M, taken.bottom))
+    return placed
 
 
 # -- validation --------------------------------------------------------------

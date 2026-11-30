@@ -11,7 +11,9 @@ A live source holds no address and no credential, only the *name* of a connectio
 connection itself lives in a file of yours that you pass when you run the model. A model you
 received from someone else therefore cannot choose where your machine connects, or where your
 token is sent. Everything here is **read-only**: no reader can publish, post, write a node or
-call a method, because the code for it does not exist.
+call a method, because the code for it does not exist. To try a live source on your own machine
+with no plant, [Emulating PLC logic](emulating-plc-logic.md) reads a physics line that Open
+Industry Project runs, over OPC UA.
 
 ## The connections file
 

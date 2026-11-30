@@ -38,7 +38,8 @@ usage: naga run [-h] [--version] [--replications REPLICATIONS] [--seed SEED]
                 [--until ISO] [--timezone IANA] [--workers WORKERS]
                 [--logic MODULE] [--controllers MODULE[:NAME]] [--pace FACTOR]
                 [--out OUT] [--report REPORT] [--export FORMAT:PATH]
-                [--player PATH] [--asked FILE] [--lang {en,it}] [--state FILE]
+                [--player PATH] [--asked FILE] [--lang {en,it}] [--loop]
+                [--state FILE]
                 [--log-level {kpi,series,full,study,explore,replay}]
                 [--no-logs] [--raw] [--json] [--no-checks]
                 model
@@ -98,6 +99,9 @@ options:
                         of 'not measured'
   --lang {en,it}        with --player or --export player:PATH: the language of
                         the page (default en)
+  --loop                with --player or --export player:PATH: the page plays
+                        the run again from the warm-up's end when it reaches
+                        the end
   --state FILE          start from this state document (`naga state take`):
                         the run's clock starts where the state was taken and
                         its statistics cover the run from there

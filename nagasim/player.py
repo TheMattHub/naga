@@ -44,11 +44,12 @@ import re
 from pathlib import Path
 
 from nagasim import pagetext
-from nagasim.core import queuerow, tape
+from nagasim.core import graphics, queuerow, tape
 from nagasim.core.svgsafe import MAX_QUEUE_SLOTS, check_svg
 from nagasim.core.timeunits import UNITS, units_of
 
-__all__ = ["MAX_BYTES", "DEFAULT_TOKENS", "build_player",
+__all__ = ["MAX_BYTES", "DEFAULT_TOKENS", "build_player", "build_player_site", "HOSTED_MAX_BYTES",
+           "PART_BYTES", "HOSTED_SAMPLES", "HOSTED_TOKENS", "HOSTED_MOVES", "SITE_SCRIPT",
            # the pieces the viewer and the monitor build their pages from
            "CSS", "PANELS", "SCRIPT", "THEME", "check_tokens", "csp_hash", "embed", "page_shell",
            "plain", "result_rows", "style_sheet", "trust_card"]
@@ -56,6 +57,15 @@ __all__ = ["MAX_BYTES", "DEFAULT_TOKENS", "build_player",
 # An email attachment. Over it the tape is written again with half the samples, down to
 # `tape.MIN_SAMPLES`; a run that still does not fit is refused.
 MAX_BYTES = 10_000_000
+
+# The hosted site (D1541): a constant `index.html` and its data in parts the page fetches from
+# its own origin. The whole site is capped, and each part stays under Cloudflare's 25 MiB file
+# limit. A hosted tape takes more samples, tokens and moves than an attachment can carry.
+HOSTED_MAX_BYTES = 50_000_000
+PART_BYTES = 25_000_000
+HOSTED_SAMPLES = 8_000
+HOSTED_TOKENS = 1_000
+HOSTED_MOVES = 800
 
 # The console palette (D703, validated with the dataviz checks; the spec's table), light
 # and slate-blue dark. page/panel/raised are surfaces by depth, line the rules; ink, muted
@@ -1735,11 +1745,216 @@ function boot() {
 if (typeof document !== "undefined") { boot(); }
 """
 
+
+def _swapped(text: str, *pairs) -> str:
+    for old, new in pairs:
+        if text.count(old) != 1:
+            raise AssertionError("SITE_SCRIPT: the player script changed where it is swapped")
+        text = text.replace(old, new)
+    return text
+
+
+# The script of a page that loops or loads its data in parts (D1541, D1542). It is SCRIPT with
+# three places swapped, not SCRIPT changed: the mailed page pins SCRIPT by hash and stays byte for
+# byte what it was, while a hosted or looping page pins this one.
+SITE_SCRIPT = _swapped(
+    SCRIPT,
+    ("""function boot() {
+  var data = JSON.parse(document.getElementById("tape").textContent);""",
+     """function boot(given) {
+  var data = given || JSON.parse(document.getElementById("tape").textContent);"""),
+    ("""      if (state.t >= duration()) { state.playing = false; el("play").textContent = tr("player.play"); }""",
+     """      /* A looping page (D1542) starts again where the warm-up ends and keeps playing. */
+      if (state.t >= duration() && data.loop && duration() > (Number(data.loop_from) || 0)) {
+        state.t = Math.max(0, Number(data.loop_from) || 0); from = state.t; state.slides = [];
+      } else if (state.t >= duration()) { state.playing = false; el("play").textContent = tr("player.play"); }"""),
+    ("""if (typeof document !== "undefined") { boot(); }""",
+     """/* A hosted page (D1541): the tape block names its parts, data/part-NNN.json beside the page.
+   They are fetched from the page's own origin, joined in order and read as one tape; a part that
+   does not come shows one sentence. A tape without parts boots as it is. */
+function partName(n) {
+  var text = String(n);
+  while (text.length < 3) { text = "0" + text; }
+  return "data/part-" + text + ".json";
+}
+function loadParts(start) {
+  var block = JSON.parse(document.getElementById("tape").textContent), names = [], n;
+  if (!block || typeof block.parts !== "number" || block.runs) { start(block); return; }
+  for (n = 0; n < block.parts; n++) { names.push(partName(n)); }
+  Promise.all(names.map(function (name) {
+    return fetch(name).then(function (answer) {
+      if (!answer.ok) { throw new Error(name); }
+      return answer.text();
+    });
+  })).then(function (texts) {
+    var text = texts.join("");
+    /* A stale part from a cache can still read as JSON: the length the page was built with says so. */
+    if (text.length !== block.bytes) { throw new Error("parts"); }
+    return JSON.parse(text);
+  }).then(function (data) {
+    /* A fault in the player itself is not a missing part: it goes to the console, where the
+       publish render check sees it, and the page shows the same one sentence. */
+    try { start(data); } catch (err) { console.error(err); partsFailed(); }
+  }, partsFailed);
+}
+function partsFailed() {
+  T = words(document.getElementById("words"));
+  document.getElementById("follow").textContent = tr("site.parts_failed");
+}
+
+if (typeof document !== "undefined") { loadParts(boot); }"""))
+
+
+# The graphics drawer (D1557), swapped into the script only for a page whose model has graphics:
+# every other page pins the script it always had, byte for byte.
+_GRAPHICS_JS = r"""/* Graphics (D1557): the model's own notes, drawn with canvas calls only; every text is canvas text.
+     data.gx holds the items of this view: a 2D place (position, rect or points, scene units) or a
+     3D floor place (place_3d: at, size in metres, yaw), never both. */
+  var GX = data.gx || [];
+  function gspan(it) {
+    var p = it.place_3d, q = it.points, r = it.rect, reach;
+    if (p) { reach = Math.hypot(p.size[0], p.size[1]) / 2; return [p.at[0] - reach, p.at[1] - reach, p.at[0] + reach, p.at[1] + reach]; }
+    if (q) { return [Math.min(q[0][0], q[1][0]), Math.min(q[0][1], q[1][1]), Math.max(q[0][0], q[1][0]), Math.max(q[0][1], q[1][1])]; }
+    if (r) { return [r[0], r[1], r[0] + r[2], r[1] + r[3]]; }
+    return [it.position[0], it.position[1], it.position[0], it.position[1]];
+  }
+  function gbox(b) {
+    var out = b.slice();
+    GX.forEach(function (it) {
+      var s = gspan(it);
+      out = [Math.min(out[0], s[0]), Math.min(out[1], s[1]), Math.max(out[2], s[2]), Math.max(out[3], s[3])];
+    });
+    return out;
+  }
+  function gtext(text, x, y, size, colour, bold, centre, width) {
+    ctx.font = (bold ? "bold " : "") + size + "px " + FONT;
+    ctx.fillStyle = colour || INK;
+    ctx.textAlign = centre ? "center" : "left";
+    ctx.textBaseline = centre ? "middle" : "top";
+    String(text).split("\n").forEach(function (line, k) { ctx.fillText(line, x, y + k * size * 1.2, width); });
+  }
+  var gnoted = false;     /* the "not recorded" sentence shows once per frame, under the first counter */
+  function gdraw(it, view, values) {
+    var p = it.place_3d, s = view.scale, kind = it.kind, x, y, w, h, a, b, size, fade, tint, head, dx, dy, d, n;
+    if (p) {
+      ctx.translate(view.x + p.at[0] * s, view.y + p.at[1] * s);
+      ctx.rotate(p.yaw * Math.PI / 180);
+      w = p.size[0] * s; h = p.size[1] * s; x = -w / 2; y = -h / 2;
+    } else if (it.rect) {
+      x = view.x + it.rect[0] * s; y = view.y + it.rect[1] * s; w = it.rect[2] * s; h = it.rect[3] * s;
+    }
+    fade = it.opacity === undefined ? (kind === "image" || kind === "arrow" ? 1 : kind === "zone" ? 0.25 : 0.15) : it.opacity;
+    tint = it.color || (kind === "arrow" || kind === "text" || kind === "counter" ? INK : YOURS);
+    if (kind === "frame" || kind === "zone") {
+      ctx.globalAlpha = fade; ctx.fillStyle = tint; ctx.fillRect(x, y, w, h); ctx.globalAlpha = 1;
+      ctx.strokeStyle = tint; ctx.lineWidth = 1;
+      ctx.setLineDash(kind === "frame" ? [4, 3] : []); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+      if (it.title) { gtext(it.title, x + 4, y + 3, 12, INK, false, false, Math.max(w - 8, 1)); }
+    } else if (kind === "image") {
+      a = ready(it.i);
+      if (a) { ctx.globalAlpha = fade; ctx.drawImage(a, x, y, w, h); ctx.globalAlpha = 1; } else {
+        ctx.strokeStyle = MUTED; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+      }
+    } else if (kind === "arrow") {
+      if (p) { a = [-w / 2, 0]; b = [w / 2, 0]; } else {
+        a = [view.x + it.points[0][0] * s, view.y + it.points[0][1] * s];
+        b = [view.x + it.points[1][0] * s, view.y + it.points[1][1] * s];
+      }
+      dx = b[0] - a[0]; dy = b[1] - a[1]; d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d; head = Math.min(12, d / 2);
+      ctx.globalAlpha = fade; ctx.strokeStyle = tint; ctx.fillStyle = tint; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0] - dx * head, b[1] - dy * head); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(b[0], b[1]);
+      ctx.lineTo(b[0] - dx * head - dy * head / 2, b[1] - dy * head + dx * head / 2);
+      ctx.lineTo(b[0] - dx * head + dy * head / 2, b[1] - dy * head - dx * head / 2);
+      ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+    } else if (kind === "text" || kind === "counter") {
+      n = kind === "text" ? it.text || "" : own(values, it.id) || "--";
+      size = (it.font_size || (kind === "text" ? 11 : 14)) * 4 / 3;
+      /* Never smaller than a block label (11 px) and only scaled up, so a client can read a counter
+         on any fit; the text may run past its box rather than shrink. */
+      if (p) { gtext(n, 0, 0, Math.max(11, Math.min(h * 0.8, size * s / 6)), tint, kind === "counter", true); } else {
+        size = Math.max(11, size * Math.max(1, Math.min(s, 3)));
+        gtext(n, view.x + it.position[0] * s, view.y + it.position[1] * s, size, tint, kind === "counter", false);
+        if (it.u && n === "--" && !gnoted) { gnoted = true; gtext(it.u, view.x + it.position[0] * s, view.y + it.position[1] * s + size * 1.3, 11, MUTED, false, false); }
+      }
+    }
+  }
+  /* Behind the blocks the frames, zones and pictures; over them the text, arrows and counters. */
+  function graphics(view, frame, under) {
+    var values = (run().frames[frame.k] || {}).gv || {};
+    gnoted = false;
+    GX.forEach(function (it) {
+      if ((it.kind === "frame" || it.kind === "zone" || it.kind === "image") !== under) { return; }
+      ctx.save();
+      gdraw(it, view, values);
+      ctx.restore();
+    });
+  }
+
+"""
+
+
+def _with_graphics(script: str) -> str:
+    """*script* (the player's, mailed or hosted) with the graphics drawn: the box takes the items in,
+    frames, zones and pictures go behind the blocks, text, arrows and counters over them."""
+    box = "/* The scene's box, grown to hold the floor plan: the whole plan shows, not only the part with blocks. */"
+    return _swapped(
+        script,
+        ("  " + box, "  " + _GRAPHICS_JS + box),
+        ("    var f = art.floor, b = scene.box;", "    var f = art.floor, b = gbox(scene.box);"),
+        ("    /* A label or chip line is no wider than the gap to the next block's centre (#846). */",
+         "    graphics(view, frame, true);\n"
+         "    /* A label or chip line is no wider than the gap to the next block's centre (#846). */"),
+        ("    followRing(slabOf);\n    hoverCard();\n  }",
+         "    graphics(view, frame, false);\n    followRing(slabOf);\n    hoverCard();\n  }"))
+
+
+_GX_KEYS = ("kind", "id", "position", "rect", "points", "place_3d", "text", "title", "color", "opacity",
+            "font_size", "label", "unit", "decimals")
+
+
+def _graphics(layout: dict, view: str, images: list) -> list:
+    """The model's graphics as the page draws them in *view*: `graphics.drawable` (checked, defaults
+    filled, a refused or over-budget picture already without its image), only the keys the page
+    reads, the place of this view alone, and each picture a `data:` URI appended to *images* (`i`).
+    A counter's source stays out: its values ride the tape (`gv`)."""
+    out = []
+    floor = view == "layout"
+    for item in graphics.drawable((layout or {}).get("annotations"), "3d" if floor else "2d"):
+        row = {key: item[key] for key in _GX_KEYS if key in item}
+        if item["kind"] == "counter" and (item.get("source") or {}).get("of") == "expr":
+            row["u"] = graphics.COUNTER_PREFIX + str(item.get("id"))    # `_prepare` keeps it only if unrecorded
+        for key in ("position", "rect", "points") if floor else ("place_3d",):
+            row.pop(key, None)
+        checked = graphics.checked_image(item.get("image"))
+        if checked is not None:
+            images.append(checked["png"] if "png" in checked else "data:image/svg+xml;base64,"
+                          + base64.b64encode(checked["svg"].encode("utf-8")).decode("ascii"))
+            row["i"] = len(images) - 1
+        out.append(row)
+    return out
+
+
+def _counter_series(frame) -> dict:
+    """`{"@<id>": (times, values)}` from a run's dashboard frame (the expression counters' rows of
+    its first replication), the shape `TapeWriter` takes; {} for no frame."""
+    table = frame.get("dashboard") if hasattr(frame, "get") else None
+    if table is None or getattr(table, "empty", True) or "Widget" not in table.columns:
+        return {}
+    if "Run" in table.columns:
+        table = table[table["Run"] == table["Run"].min()]
+    rows = table[table["Widget"].astype(str).str.startswith(graphics.COUNTER_PREFIX)]
+    out = {}
+    for name, part in rows.groupby("Widget"):
+        part = part.sort_values("Time")
+        out[str(name)] = (part["Time"].tolist(), part["Value"].tolist())
+    return out
+
 _PAGE = """<!doctype html>
 <html lang="{{lang}}">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-__CSS_HASH__'; script-src 'sha256-__THEME_HASH__' 'sha256-__HASH__'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; __CONNECT__img-src data:; style-src 'sha256-__CSS_HASH__'; script-src 'sha256-__THEME_HASH__' 'sha256-__HASH__'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{player.title}}</title>
 <style>__CSS__</style>
@@ -1811,7 +2026,7 @@ def csp_hash(text: str) -> str:
 
 def page_shell(script: str = SCRIPT, head: str = "", top: str = "", bottom: str = "",
            tokens: dict | None = None, rules: str | None = None, language: str | None = None,
-           areas: tuple = ()) -> str:
+           areas: tuple = (), connect: bool = False) -> str:
     """The constant page: everything but the data block. The policy pins the script and
     the style sheet by their sha256, so the browser applies these and no other. A page
     built on the player (the twin's monitor, `monitor.py`) gives its own constant
@@ -1821,13 +2036,15 @@ def page_shell(script: str = SCRIPT, head: str = "", top: str = "", bottom: str 
     (`pagetext.LANGUAGES`, default English, D1056): the markup's and, in the words block,
     the script's; the script itself is the same in every language, so its hash is too.
     *areas* are the table's key areas a page built on the player adds to its words block
-    (the monitor's `monitor.`, D1088)."""
+    (the monitor's `monitor.`, D1088). *connect* lets the page fetch from its own origin
+    (`connect-src 'self'`, the hosted site's data parts, D1549); a file asks nothing."""
     words = pagetext.table(language)
     css = style_sheet(tokens, rules)
     parts = {"CSS": css, "CSS_HASH": csp_hash(css), "HASH": csp_hash(script),
              "HEAD": pagetext.markup(head, words), "TOP": pagetext.markup(top, words),
              "BOTTOM": pagetext.markup(bottom, words), "SCRIPT": script, "THEME": THEME,
-             "THEME_HASH": csp_hash(THEME), "WORDS": embed(pagetext.page_words(words, areas))}
+             "THEME_HASH": csp_hash(THEME), "WORDS": embed(pagetext.page_words(words, areas)),
+             "CONNECT": "connect-src 'self'; " if connect else ""}
     page = pagetext.markup(_PAGE, {**words, "lang": language or pagetext.DEFAULT,
                                    "theme_auto": pagetext.say(words, "theme", theme=words["theme.auto"])})
     # One pass: a part is never searched for another part's mark; __TAPE__ stays.
@@ -2019,12 +2236,16 @@ def disk_pictures(layout: dict, model_path) -> dict | None:
 BUILDING_PX = 20        # the plan's pixels per metre on the page: vector, so only its byte size moves
 
 
-def with_building(layout: dict, pictures: dict | None) -> dict | None:
+def with_building(layout: dict, pictures: dict | None, view: str | None = None) -> dict | None:
     """*pictures* with the model's `building` as the floor plan when the caller gave none (D1051):
     the canvas draws the building where a background would be, and so does the page. A
-    building with errors is left out (the plain page), as a refused picture is."""
+    building with errors is left out (the plain page), as a refused picture is. Only in the
+    layout view (*view*, default `tape.default_view`): the plan is metres and the schematic's
+    box pixels, so the two never mix (#2092)."""
     building = layout.get("building") if isinstance(layout, dict) else None
     if not building or (pictures or {}).get("background") is not None:
+        return pictures
+    if (view or tape.default_view(layout)) != "layout":
         return pictures
     from nagasim.buildingplan import plan_svg
     from nagasim.core.building import validate_building
@@ -2163,7 +2384,6 @@ def trust_card(layout, results, experiment, names, overrides, rows, seeds, asked
         frames = experiment.results
     else:
         frames = {names[0]: results} if results is not None else {}
-    model_warmup = float((layout.get("simulation") or {}).get("warmup") or 0)
     texts = uncertainty.trust_texts(asked, language)
     out = {}
     for name in names:
@@ -2177,10 +2397,7 @@ def trust_card(layout, results, experiment, names, overrides, rows, seeds, asked
             mean, lo, hi = (first["yours"][key] for key in ("mean", "lo", "hi"))
             if mean and all(v is not None and math.isfinite(v) for v in (lo, hi)):
                 half = 50 * (hi - lo) / abs(mean)
-        # #1760: the warm-up the results were measured after (a run may override the file's).
-        used = (getattr(experiment, "warmups", {}).get(name) if experiment is not None
-                else vars(frames[name]).get("_warmup") if hasattr(frames[name], "__dict__") else None)
-        warmup = model_warmup if used is None else float(used)
+        warmup = _warmup(layout, frames[name], experiment, name)
         # S4-07: each warning as a plain sentence the page words by its law (no law names, no
         # numbers a reader cannot place), and a word for a precision too poor to use.
         why = [{"law": re.sub(r"[^a-z]+", "_", str(c.get("law", ""))).strip("_"),
@@ -2258,7 +2475,7 @@ def page_title(layout: dict, fallback: str = "Model") -> str:
 def build_player(layout: dict, recordings: dict, *, results=None, experiment=None,
                  title: str | None = None, view: str | None = None, pictures: dict | None = None,
                  samples: int = tape.SAMPLES, tokens: dict | None = None, start: str | None = None,
-                 path=None, asked=None, language: str | None = None) -> str:
+                 path=None, asked=None, language: str | None = None, loop: bool = False) -> str:
     """Return the player page of *recordings*; write it to *path* when given. *language* is
     the page's (`pagetext.LANGUAGES`, default English; D1056): one language per file. *asked* is the
     recorded tool answers of the model (`Workspace.asked`): the trust card's input-data and
@@ -2275,17 +2492,120 @@ def build_player(layout: dict, recordings: dict, *, results=None, experiment=Non
     *tokens* is the page's look (`DEFAULT_TOKENS` for the keys and the default); a
     value that is not a colour, a font stack or a radius is a ValueError. The first
     recording is the one the others are compared with; *start* is the one shown first
-    (default: the first).
+    (default: the first). *loop* makes playback wrap from the end to the warm-up's end
+    and keep playing (D1542); the author picks the window by the run's start and length.
 
     Over `MAX_BYTES` the tapes are written again with half the *samples*, down to
     `tape.MIN_SAMPLES`; a ValueError says so when even that does not fit.
     """
+    shell, tabs, runs_data = _prepare(
+        layout, recordings, results=results, experiment=experiment, title=title, view=view,
+        pictures=pictures, tokens=tokens, start=start, asked=asked, language=language, loop=loop,
+        script=SITE_SCRIPT if loop else SCRIPT)
+
+    def page_of(count: int):
+        page = _with_tabs(shell.replace("__TAPE__", embed(runs_data(count))), tabs)
+        return page, len(page)
+
+    page = _fitted(page_of, samples, MAX_BYTES, "player file")
+    if path is not None:
+        # Bytes, so the file is the same on every system and every build.
+        Path(path).write_bytes(page.encode("ascii"))
+    return page
+
+
+def build_player_site(layout: dict, recordings: dict, *, results=None, experiment=None,
+                      title: str | None = None, view: str | None = None, pictures: dict | None = None,
+                      tokens: dict | None = None, start: str | None = None, asked=None,
+                      language: str | None = None, loop: bool = True, bottom: str = "",
+                      script_tail: str = "", rules_tail: str = "", max_bytes: int = HOSTED_MAX_BYTES,
+                      part_bytes: int = PART_BYTES) -> dict[str, bytes]:
+    """The hosted player (D1541) as `{path: bytes}`: a constant `index.html` whose data block
+    is only `{"parts": n, "bytes": total}`, and the data itself, the same JSON a mailed page
+    embeds, cut into `data/part-000.json` and up of at most *part_bytes* each. The page
+    fetches them from its own origin (`connect-src 'self'`, D1549) and joins them before
+    reading. The arguments are `build_player`'s; the tape takes `HOSTED_SAMPLES` samples,
+    `HOSTED_TOKENS` tokens and `HOSTED_MOVES` moves per frame, and the page loops unless *loop*
+    is False. *bottom* is constant markup before the scripts; the policy pins no markup, so it
+    may hold no script, style element, style attribute or event handler (a ValueError names
+    the one found). *script_tail* is constant script after the player's and *rules_tail*
+    constant CSS after the player's rules; the policy pins both by their hashes. Over
+    *max_bytes* for the whole site the samples halve down to `tape.MIN_SAMPLES`; a ValueError
+    names the size past that."""
+    if part_bytes < 1:
+        raise ValueError(f"part_bytes must be at least 1, not {part_bytes}")
+    found = _INLINE.search(bottom)
+    if found:
+        raise ValueError(f"bottom holds {found.group(0).strip()!r}, which the page's policy blocks: "
+                         "put script in script_tail and style in rules_tail")
+    shell, tabs, runs_data = _prepare(
+        layout, recordings, results=results, experiment=experiment, title=title, view=view,
+        pictures=pictures, tokens=tokens, start=start, asked=asked, language=language, loop=loop,
+        script=SITE_SCRIPT + script_tail, bottom=bottom, connect=True,
+        rules=CSS + rules_tail if rules_tail else None,
+        max_tokens=HOSTED_TOKENS, max_moves=HOSTED_MOVES)
+
+    def site_of(count: int):
+        # The data is ASCII (`embed`), so a cut at any byte is a cut between characters.
+        text = embed(runs_data(count)).encode("ascii")
+        parts = [text[at:at + part_bytes] for at in range(0, len(text), part_bytes)]
+        index = _with_tabs(shell.replace("__TAPE__", embed({"parts": len(parts), "bytes": len(text)})), tabs)
+        site = {"index.html": index.encode("ascii")}
+        site.update(("data/part-%03d.json" % number, part) for number, part in enumerate(parts))
+        return site, sum(len(body) for body in site.values())
+
+    return _fitted(site_of, HOSTED_SAMPLES, max_bytes, "hosted site")
+
+
+# What the hosted page's policy would block in *bottom*: inline script, style and handlers.
+_INLINE = re.compile(r"<script|<style|\sstyle\s*=|\son[a-z]+\s*=", re.I)
+
+
+def _fitted(make, samples: int, limit: int, what: str):
+    """*make(samples)* -> (output, size), tried with half the *samples* while the size is over
+    *limit*, down to `tape.MIN_SAMPLES`; past that a ValueError names the size and the limit."""
+    samples = max(int(samples), 1)
+    while True:
+        out, size = make(samples)
+        if size <= limit:
+            return out
+        if samples <= tape.MIN_SAMPLES:
+            raise ValueError(f"the {what} is {size} bytes at {samples} samples, over "
+                             f"the {limit} byte limit and cannot take fewer samples: use a smaller "
+                             "model, fewer scenarios or no pictures")
+        samples = max(samples // 2, tape.MIN_SAMPLES)
+
+
+def _with_tabs(page: str, tabs: str) -> str:
+    # After the tape is in: a scenario name that reads "__TAPE__" must not meet the placeholder.
+    return re.sub(r'(<div id="tabs" class="tabs"[^>]*>)', lambda found: found.group(1) + tabs, page, count=1)
+
+
+def _warmup(layout, results, experiment, name) -> float:
+    """The warm-up the results of *name* were measured after (#1760: a run may override the
+    file's), else the model's."""
+    used = (getattr(experiment, "warmups", {}).get(name) if experiment is not None
+            else vars(results).get("_warmup") if hasattr(results, "__dict__") else None)
+    return float((layout.get("simulation") or {}).get("warmup") or 0) if used is None else float(used)
+
+
+def _prepare(layout, recordings, *, results, experiment, title, view, pictures, tokens, start, asked,
+             language, loop, script, bottom: str = "", connect: bool = False, rules: str | None = None,
+             max_tokens: int | None = None, max_moves: int | None = None):
+    """What a mailed page and a hosted site share: the constant shell, the scenario tabs, and
+    `runs_data(samples)`, the page's data with each run's tape at that many samples."""
     from nagasim.experiments import apply_overrides, scenarios_of
 
     if not recordings:
         raise ValueError("the player needs at least one recorded run")
-    shell = page_shell(tokens=tokens, language=language)   # a bad token or language: refused first
+    # The sentence a part that does not load shows is only in a page whose script can say it.
+    areas = () if script == SCRIPT else ("site.",)
     view = view or tape.default_view(layout)
+    images, art = _art(with_building(layout, pictures, view))
+    gx = _graphics(layout, view, images)
+    # A bad token or language: refused first.
+    shell = page_shell(_with_graphics(script) if gx else script, bottom=bottom, tokens=tokens,
+                       rules=rules, language=language, areas=areas, connect=connect)
     names = list(recordings)
     words = pagetext.table(language)
     shown = {"Baseline": words["name.baseline"], "Yours": words["name.yours"]}
@@ -2296,38 +2616,47 @@ def build_player(layout: dict, recordings: dict, *, results=None, experiment=Non
     seeds, rows = _replications(results, experiment, names, layout)
     rows_by_scenario = result_rows(layout, results, experiment, names)
     trust = trust_card(layout, results, experiment, names, overrides, rows_by_scenario, seeds, asked, language)
-    images, art = _art(with_building(layout, pictures))
     seats = {name: len(entry["sl"]) for name, entry in art["blocks"].items() if "sl" in entry}
     unit = units_of(layout.get("simulation")).time
-    samples = max(int(samples), 1)
-    while True:
+    first = start if start in recordings else names[0]
+    frames = experiment.results.get(first) if experiment is not None else results
+    scenario_frames = experiment.results if experiment is not None else {names[0]: results}
+    # An expression counter whose series no run recorded (a level below `series`) says why it
+    # shows "--", with the editor's sentence; any other counter drops the marker.
+    recorded = {key for frame in scenario_frames.values() for key in _counter_series(frame)}
+    for row in gx:
+        key = row.pop("u", None)
+        if key is not None and key not in recorded:
+            row["u"] = graphics.UNRECORDED_LINE
+
+    def runs_data(samples: int) -> dict:
         runs = {}
         for name, trace in recordings.items():
             changed = overrides.get(name)
             model = apply_overrides(layout, changed) if changed else layout
-            run = tape.TapeWriter(model, view, seats).run(trace, samples)
+            run = tape.TapeWriter(model, view, seats, max_tokens=max_tokens, max_moves=max_moves,
+                                  series=_counter_series(scenario_frames.get(name))).run(trace, samples)
             if name in seeds:
                 run["seed"], run["of"] = seeds[name]
             neck = _neck(run, model)
             if neck is not None:
                 run["neck"] = neck
             runs[name] = run
-        data = {"title": title or pagetext.table(language)["player.untitled"], "scenarios": names, "runs": runs, "kpis": rows,
+        data = {"title": title or words["player.untitled"], "scenarios": names, "runs": runs, "kpis": rows,
                 "results": rows_by_scenario, "trust": trust,
                 # The unit as the page names it (#1762); its length in seconds from the model's.
                 "unit": pagetext.unit(unit, words), "unit_s": UNITS.get(unit, 1), "pics": images, "art": art,
                 "start": start}
-        page = shell.replace("__TAPE__", embed(data))
-        # After the tape is in: a scenario name that reads "__TAPE__" must not meet the placeholder.
-        page = re.sub(r'(<div id="tabs" class="tabs"[^>]*>)', lambda found: found.group(1) + tabs, page, count=1)
-        if len(page) <= MAX_BYTES:
-            break
-        if samples <= tape.MIN_SAMPLES:
-            raise ValueError(f"the player file is {len(page)} bytes at {samples} samples, over "
-                             f"the {MAX_BYTES} byte limit and cannot take fewer samples: use a smaller "
-                             "model, fewer scenarios or no pictures")
-        samples = max(samples // 2, tape.MIN_SAMPLES)
-    if path is not None:
-        # Bytes, so the file is the same on every system and every build.
-        Path(path).write_bytes(page.encode("ascii"))
-    return page
+        if gx:
+            data["gx"] = gx
+        if loop:
+            # The tape's clock is the model's time unit; the loop starts where the run's warm-up
+            # ends. A recording alone does not say which warm-up it ran with (a run may override
+            # the file's), so without results the loop starts at 0.
+            data["loop"] = True
+            # One loop start for every tab: the shown-first scenario's warm-up (accepted at C1).
+            data["loop_from"] = 0.0 if frames is None and experiment is None else _warmup(
+                layout, frames, experiment, first)
+        return data
+
+    return shell, tabs, runs_data

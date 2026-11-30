@@ -274,6 +274,12 @@ absolute times; see "A state as a file" there.
 own (an unbounded CREATE, any failure, a repeating capacity schedule) needs an explicit one, or
 `naga run` raises a clear error rather than hanging.
 
+`queue_limit` stops a run whose queue grows without bound, which saves the run time an
+unstable model would spend: `{"on": true, "length": 100000}` (off when absent) ends the run with
+`E_QUEUE_LIMIT`, naming the block and the queue length, at the first check after one queue holds
+more than `length` entities. The check runs every 4,096 events, so the queue can be a little past
+the limit, and the stopped run gives no results.
+
 `calendar` is **optional** and absent by default; with it, model time 0 becomes a real instant,
 schedules may be written as weekday grids, time series and orders may carry ISO timestamps, and
 every axis, playback clock and export shows wall-clock time. A `calendar.end` instant replaces

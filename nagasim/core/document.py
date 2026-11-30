@@ -30,6 +30,7 @@ from nagasim.core.block_registry import BLOCK_REGISTRY, PLUGIN_BLOCK_TYPES
 from nagasim.core.expressions import ExpressionError, compile_expression
 from nagasim.core.quantities import SECTION_FIELDS, fill_units, time_expressions
 from nagasim.core.timeunits import convert, units_of
+from nagasim.core.graphics import GRAPHIC_KINDS
 # The model display settings in `view` (D1504, D1506) live with the schema's shape check, which
 # says a bad one as W_VIEW_SETTING to every validator (final review M1); re-exported here.
 from nagasim.core.schema.shape import (DRAW_GUARD, DRAW_GUARD_MAX, LAYER_KINDS, QUEUE_DISPLAYS,
@@ -53,6 +54,9 @@ _DEFAULT_SIMULATION = {"time_limit": None, "warmup": 0, "replications": 1, "time
 _INHERIT_KEYS = ("extends", "remove", "repeat")
 # The top-level keys a document holds itself; any other is kept verbatim (`kept`, D1193).
 _TOP_KEYS = frozenset({s.name for s in sections.SECTIONS} | {"schema_version"})
+# What a document holds: the sections and the model's provenance `meta` (D1560), which is no
+# section, so a file with a `meta` alone is still no model (#1722, the check in `load`).
+_HELD_KEYS = _TOP_KEYS | {"meta"}
 
 
 class _Part(NamedTuple):
@@ -97,6 +101,9 @@ _PARTS = (
     # U3d (D155): the editor's view state, set on save only (no undo step, no
     # dirty mark); its display settings (`VIEW_SETTINGS`) are edits, `set_view_settings`.
     _Part("view", dict, omit=lambda value: not value, blank=True),
+    # D1560: the model's provenance, no section; held here so every reader of `to_layout`
+    # (get_model_json, validate_model, undo, a template) has it, and saved only when set.
+    _Part("meta", lambda: None, omit=lambda value: value is None),
 )
 
 # Undo-label words for a keyed-record section: plural ("agent types") and
@@ -152,8 +159,10 @@ class BlockData:
 
 
 def block_layer(block: BlockData) -> str:
-    """The user layer *block* is on (D1513), or "" when it has none or a non-text one."""
-    return block.layer if isinstance(block.layer, str) else ""
+    """The user layer *block* is on (D1513), or "" when it has none, a non-text one, or one
+    named like a layer kind (an older file's "graphics", which W_VIEW_SETTING says)."""
+    layer = block.layer
+    return layer if isinstance(layer, str) and layer.strip().lower() not in LAYER_KINDS else ""
 
 
 # The block keys a BlockData holds; any other is kept in `extra`.
@@ -364,7 +373,7 @@ class ModelDocument:
         # D1193, D1220: a top-level key this build does not know is kept for the save, from a
         # file (`load`) or a layout an agent wrote whole (`write_model`) alike.
         self.kept = {key: copy.deepcopy(value) for key, value in (layout or {}).items()
-                     if key not in _TOP_KEYS}
+                     if key not in _HELD_KEYS}
 
     # -- persistence ----------------------------------------------------
     @classmethod
@@ -385,7 +394,7 @@ class ModelDocument:
         doc = cls(schema.load_layout(raw))   # utf-8 (#253), migrated (a copy: raw stays as read)
         # D1193: what this build does not know (a newer version's section, the editor's
         # `$schema` pointer) goes back into the file on save, as it was.
-        doc.kept = {key: value for key, value in raw.items() if key not in _TOP_KEYS}
+        doc.kept = {key: value for key, value in raw.items() if key not in _HELD_KEYS}
         # The writer's version is the file's, not the model's: kept off the document, so a
         # load and save round trip is the same model, and written again by `save`.
         doc.written_by = doc.info.pop("written_by", None)
@@ -1357,6 +1366,12 @@ class ModelDocument:
         if records == getattr(self, section):
             return
         self._push_undo(label or f"Edit {_SECTION_WORDS.get(section, section)}")
+        if section == "annotations":
+            # The top level's list lives in the level, not on the document (no setter).
+            self._levels[""].annotations = copy.deepcopy(records)
+            self.dirty = True
+            self._notify("annotations", action="set", scope="")
+            return
         setattr(self, section, copy.deepcopy(records))
         self.dirty = True
         self._notify("tables", table=section)
@@ -1674,7 +1689,7 @@ class ModelDocument:
         return f"{kind}_{n}"
 
     def add_annotation(self, kind: str, *, scope: str = "", **fields) -> str:
-        if kind not in ("text", "frame"):
+        if kind not in GRAPHIC_KINDS:
             raise ValueError(f"unknown annotation kind: {kind}")
         level = self._level(scope)
         ann_id = self._next_annotation_id(kind, scope)

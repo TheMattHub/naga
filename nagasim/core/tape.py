@@ -39,16 +39,18 @@ and is in its target row from the landing (`n` and `s` stay the run's).
 """
 from __future__ import annotations
 
+import bisect
 import math
 import re
 
 import nagasim.settings.color_palette as cp
 from nagasim.core import cranes as cr
-from nagasim.core import playback, queuerow
+from nagasim.core import graphics, playback, queuerow
 from nagasim.core import stockpiles as sp
 from nagasim.core import pallets
 from nagasim.core.grouping import Grouping
-from nagasim.core.network import block_place, build_network, point_on_path
+from nagasim.core.network import (block_place, build_network, near_neighbours, on_plan, plan_place,
+                                  point_on_path)
 from nagasim.core.playback import Timeline
 from nagasim.core.seizing import QUEUEING_BLOCK_TYPES
 
@@ -121,9 +123,11 @@ def _buffer(block: dict, layout: dict) -> tuple[bool, float | None]:
 
 
 def default_view(layout: dict) -> str:
-    """"layout" for a model drawn on a floor plan (network nodes, or agents in a
-    space), else "schematic"."""
+    """"layout" for a model drawn on a floor plan (network nodes, agents in a space, or a
+    `building` with blocks placed on it, #2092), else "schematic"."""
     if (layout.get("network") or {}).get("nodes"):
+        return "layout"
+    if on_plan(layout):
         return "layout"
     if any(kind.get("space") for kind in layout.get("agent_types") or []):
         return "layout"
@@ -157,18 +161,30 @@ class TapeWriter:
     frames from a `Timeline` asked at rising times (a vehicle keeps the heading it
     last drove with, so the writer remembers one per vehicle)."""
 
-    def __init__(self, layout: dict, view: str, seats: dict | None = None):
+    def __init__(self, layout: dict, view: str, seats: dict | None = None, *,
+                 max_tokens: int | None = None, max_moves: int | None = None,
+                 series: dict | None = None):
         """*seats* is `{block: number of seats}` (D1057): a block's waiting row lists that many
-        more than ROW, so a player draws everyone on a seat as well as the row after them."""
+        more than ROW, so a player draws everyone on a seat as well as the row after them.
+        *max_tokens* and *max_moves* are the per-frame caps: the mailed file's (MAX_TOKENS,
+        MAX_MOVES) by default, the hosted site's higher ones (`player.HOSTED_TOKENS`,
+        `player.HOSTED_MOVES`, D1541). *series* is `{"@<id>": (times, values)}`, the recorded
+        dashboard rows of the expression counters (D1557): a frame's `gv` is `{id: counter text}`
+        of the counters the view draws, "--" where there is no value."""
         if view not in VIEWS:
             raise ValueError(f"unknown view '{view}'; use one of: {', '.join(VIEWS)}")
         self.view = view
+        # None reads the module's caps when the writer is made, not when the module loads.
+        self._max_tokens = MAX_TOKENS if max_tokens is None else int(max_tokens)
+        self._max_moves = MAX_MOVES if max_moves is None else int(max_moves)
         self._seats = dict(seats or {})
         self._floor = view == "layout"
         network_section = layout.get("network") or {}
         nodes = {node.get("name"): node for node in network_section.get("nodes") or []}
         self._network = build_network(network_section)
         width, height = _BOX[view]
+        # A building-only plan draws a block with no plan place near its neighbours (#2092).
+        nearby = near_neighbours(layout) if self._floor else {}
 
         self._blocks: dict[str, int] = {}       # drawn block -> its index
         self._centres: list[tuple[float, float]] = []
@@ -178,7 +194,9 @@ class TapeWriter:
             name = str(block.get("name", ""))
             params = block.get("params") or {}
             if self._floor:
-                place = block_place(params, block.get("layout_position"), nodes)
+                # A bad layout_position ("x", NaN) is no place, as the plan's rule reads it.
+                own = plan_place(block.get("layout_position"))
+                place = block_place(params, own, nodes) or nearby.get(name)
             else:
                 place = block.get("position") or (0.0, 0.0)
             if place is None:
@@ -211,6 +229,11 @@ class TapeWriter:
             for segment in self._network.segments:
                 (x0, y0), (x1, y1) = self._network.point(segment.a), self._network.point(segment.b)
                 segments.append([_r(x0), _r(y0), _r(x1), _r(y1)])
+        self._counters = [e for e in graphics.drawable(layout.get("annotations"),
+                                                       "3d" if self._floor else "2d")
+                          if e["kind"] == "counter" and isinstance(e.get("id"), str)]
+        self._series = series or {}
+        self._block_resources = graphics.block_resources(layout)
         self._static = {"view": view, "blocks": blocks, "links": links, "segments": segments}
 
         self._sources = playback.asset_state_sources(layout)
@@ -307,6 +330,8 @@ class TapeWriter:
                  self._color(self._colors.get(category or status))]
                 for (pop, index), (x, y, status, category)
                 in sorted((state.get("agents") or {}).items())])
+        if self._counters:
+            frame["gv"] = self._counter_texts(state, timeline, t)
         if t_prev is not None:
             moves = [[self._type(e_type), self._blocks[source], self._blocks[target], when]
                      for entity, e_type, source, target, when, _branch
@@ -314,17 +339,28 @@ class TapeWriter:
                      # A delayed link draws its entity itself (`tok`), not as a hop.
                      if entity not in raw_transit and source in self._blocks
                      and target in self._blocks]
-            if len(moves) > MAX_MOVES:
+            if len(moves) > self._max_moves:
                 frame["mvx"] = len(moves)
             elif moves:
                 frame["mv"] = moves
         return frame
 
+    def _counter_texts(self, state: dict, timeline: Timeline, t: float) -> dict:
+        kpis = playback.kpi_snapshot(timeline, t)
+        latest = {}
+        for name, (times, values) in self._series.items():
+            i = bisect.bisect_right(times, t) - 1
+            if i >= 0 and values[i] == values[i]:       # a NaN sample reads as no value
+                latest[name] = float(values[i])
+        return {e["id"]: graphics.counter_text(
+            e, graphics.counter_value(e, state, kpis, latest, self._block_resources))
+            for e in self._counters}
+
     def _capped(self, frame: dict, key: str, entries: list) -> None:
         if entries:
-            frame[key] = entries[:MAX_TOKENS]
-        if len(entries) > MAX_TOKENS:
-            frame[key + "x"] = len(entries) - MAX_TOKENS
+            frame[key] = entries[:self._max_tokens]
+        if len(entries) > self._max_tokens:
+            frame[key + "x"] = len(entries) - self._max_tokens
 
     def _type(self, e_type) -> int:
         return self._types.index(str(e_type).upper())

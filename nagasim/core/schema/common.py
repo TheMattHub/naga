@@ -44,6 +44,13 @@ def _dist_hint() -> str:
     return f"use one of: {', '.join(sorted(_known_distributions()))}"
 
 
+def _rising_edges(value) -> bool:
+    return (isinstance(value, (list, tuple)) and len(value) >= 2
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+                    for v in value)
+            and all(a < b for a, b in zip(value, value[1:])))
+
+
 def _check_dist_param_keys(problems: list, dist, dist_params, label: str, path: str,
                            block: str | None = None) -> None:
     """#422: a sampler reads only the parameters its distribution declares, so any other
@@ -72,6 +79,8 @@ def _check_dist_param_keys(problems: list, dist, dist_params, label: str, path: 
             continue        # absent, or an expression resolved at run time
         if param.kind == "choice" and value not in (param.choices or ()):
             bad = f"'{value}' is not one of {', '.join(param.choices or ())}"
+        elif param.name == "quantiles" and not _rising_edges(value):
+            bad = f"quantiles must be 2 or more numbers that rise; got {value!r}"
         elif param.name == "jitter" and not (isinstance(value, (int, float)) and math.isfinite(value)
                                              and value >= 0):
             bad = f"jitter must be a number, 0 or more; got {value!r}"
@@ -80,6 +89,15 @@ def _check_dist_param_keys(problems: list, dist, dist_params, label: str, path: 
         problems.append(problem("E_DIST_PARAM_VALUE", f"{label}: {dist} {param.name}: {bad}",
                                 f"{path}/{param.name}", block=block, hint=param.hint,
                                 fields={"case": "setting", "label": label, "dist": dist, "param": param.name}))
+    # D1562: `quantiles` wins over `values`/`probs`; typed beside the default pair it is the
+    # form chosen, beside other values the run silently drops what a person last typed.
+    if dist_params.get("quantiles") is not None:
+        defaults = {p.name: p.default for p in spec.params}
+        if any(key in dist_params and dist_params[key] != defaults.get(key) for key in ("values", "probs")):
+            problems.append(problem("W_EMPIRICAL_CONTINUOUS",
+                                    f"{label}: {dist} quantiles is used; values and probs are ignored",
+                                    path, block=block, hint="remove values and probs, or remove quantiles",
+                                    fields={"case": "both", "label": label}))
     # #1766 (D1221): the registry's bounds, the same the Properties field reads; a negative
     # or zero rate, or a field left empty, died at run time with a bare library message.
     hints = {p.name: p.hint for p in spec.params}

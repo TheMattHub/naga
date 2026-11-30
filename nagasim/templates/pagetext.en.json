@@ -13,6 +13,7 @@
 
   "player.title": "Run player",
   "player.untitled": "Run",
+  "site.parts_failed": "The run did not load: reload the page.",
   "player.play": "Play",
   "player.pause": "Pause",
   "player.back": "Step back",

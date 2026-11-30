@@ -33,6 +33,7 @@ An entity type is named by the `e_type` of a CREATE block. A `holding_cost` char
 | `key_mode` | choice |  | `"exact"` |  | exact (the key must be present), step (largest numeric key &lt;= x) or linear (interpolate); step and linear clamp at both ends. One of `exact`, `step`, `linear`. |
 | `column_mode` | choice |  | `"exact"` |  | How a lookup treats a column key between the listed ones: exact match, the step below, or linear. One of `exact`, `step`, `linear`. |
 | `default` | number or null |  |  |  | Value for a missing exact key; without one a miss is a run-time model error. |
+| `meta` | meta |  |  |  | Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
 

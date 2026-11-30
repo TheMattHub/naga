@@ -7,7 +7,7 @@ from __future__ import annotations
 import dataclasses
 from importlib import import_module
 
-from nagasim.core import agents, blocking, itemlogic, sd, submodels, units
+from nagasim.core import agents, blocking, graphics, itemlogic, sd, submodels, units
 from nagasim.core.arealink import is_area_link
 from nagasim.core.utils import is_number
 from nagasim.core.block_registry import BLOCK_REGISTRY, duration_types, validate_params
@@ -91,15 +91,18 @@ def _validate_variables(layout: dict, problems: list) -> set[str]:
     return declared
 
 
-_ANNOTATION_KINDS = ("text", "frame")      # a tuple: the message lists them (#263)
+_ANNOTATION_KINDS = graphics.GRAPHIC_KINDS      # a tuple: the message lists them (#263)
 
 
 def _validate_annotations(layout: dict, problems: list) -> None:
     """Shape only (ROADMAP 2.3 part A #4): the engine never reads this
     section, so there is nothing to cross-check against blocks/links -- just
-    that each entry has a unique id, a known kind, and that kind's required
-    fields."""
+    that each entry has a unique id, a known kind, and that a text note or a
+    frame has its geometry (or a 3D place). Everything else a graphic holds is
+    editor-only: what `graphics.check_graphic` finds is one W_GRAPHIC warning
+    per item, and the drawers leave the bad part out."""
     seen: set[str] = set()
+    over = graphics.over_budget(layout.get("annotations", []))
     for index, entry in enumerate(layout.get("annotations", [])):
         at = f"/annotations/{index}"
         ann_id = entry.get("id", "")
@@ -121,14 +124,16 @@ def _validate_annotations(layout: dict, problems: list) -> None:
                 f"{at}/kind", hint=f"use one of: {', '.join(_ANNOTATION_KINDS)}",
                 fields={"case": "kind", "id": ann_id}))
             continue
-        if kind == "text":
+        placed_3d = "place_3d" in entry
+        if kind == "text" and not placed_3d:
             pos = entry.get("position")
             if not (isinstance(pos, (list, tuple)) and len(pos) == 2):
                 problems.append(problem(
                     "E_ANNOTATION_SHAPE", f"annotation '{ann_id}': text needs a 2-element position",
                     f"{at}/position", hint="set \"position\": [x, y]",
                     fields={"case": "text", "id": ann_id}))
-        else:  # frame
+                continue
+        elif kind == "frame" and not placed_3d:
             rect = entry.get("rect")
             if not (isinstance(rect, (list, tuple)) and len(rect) == 4):
                 problems.append(problem(
@@ -136,6 +141,17 @@ def _validate_annotations(layout: dict, problems: list) -> None:
                     f"annotation '{ann_id}': frame needs a 4-element rect [x, y, w, h]",
                     f"{at}/rect", hint="set \"rect\": [x, y, width, height]",
                     fields={"case": "frame", "id": ann_id}))
+                continue
+        reasons = graphics.check_graphic(entry)
+        if index in over:
+            reasons.append(f"the model's images pass {graphics.IMAGES_MAX_CHARS:,} characters or "
+                           f"{graphics.IMAGES_MAX_PIXELS:,} pixels in all, so it is drawn "
+                           "without its picture")
+        if reasons:
+            problems.append(problem(
+                "W_GRAPHIC", f"graphic '{ann_id}': {'; '.join(reasons)}; the view leaves that "
+                "part out"[:300], at, hint="fix it in Properties, or remove the item",
+                fields={"case": "item", "id": ann_id, "reason": reasons[0]}))
 
 
 def _validate_background(layout: dict, problems: list) -> None:

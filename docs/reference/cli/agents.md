@@ -94,13 +94,14 @@ options:
 ```text
 usage: naga skill [-h] [--copy DIR] [--force]
 
-Show where the simulation-study guide is, or copy it so an assistant that
-reads Agent Skills (a skills folder) can use it.
+Show where the simulation-study guide is, or copy the engine's skills so an
+assistant that reads Agent Skills (a skills folder) can use them.
 
 options:
   -h, --help  show this help message and exit
-  --copy DIR  copy the folder to DIR/simulation-study (writes only there)
-  --force     replace DIR/simulation-study if it exists
+  --copy DIR  copy simulation-study and emulating-plc-logic-in-oip into DIR
+              (writes only there)
+  --force     replace those folders in DIR if they exist
 ```
 
 ## naga study

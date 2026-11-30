@@ -27,7 +27,7 @@ from nagasim.core.expressions import FUNCTION_NOTES, FUNCTIONS
 from nagasim.core.timeunits import LENGTH_UNITS, UNITS
 
 from .core import (MAX_PROBLEMS, ToolError, _brief_problems, _document_args, _first_sentence,
-                   _problems, tool, workspace)
+                   _problems, _tell, tool, workspace)
 
 # The sections an overview spells out field by field; any other is one get_model_format call
 # away. Chosen by what the study's twelve tasks and the bundled examples use most.
@@ -282,4 +282,4 @@ def write_model(layout: dict, model: str | None = None, name: str | None = None)
     return {"ok": not errors, "model": model, "blocks": len(doc.blocks), "errors": errors,
             "warnings": len(problems) - errors,
             "requires_run_length": schema_mod.requires_run_length(doc.to_layout()),
-            "problems": _brief_problems(problems[:MAX_PROBLEMS])}
+            "problems": _tell(doc, _brief_problems(problems[:MAX_PROBLEMS]))}

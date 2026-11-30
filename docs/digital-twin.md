@@ -93,7 +93,7 @@ monitored, and the state or forecast that needs it is refused by name, never sta
 - the end of the run
 - a swap station
 - a conveyor with photo-eyes or a robot pick
-- a typed conveyor
+- a typed conveyor with stops, diverts or merges
 - a conveyor with zones
 - a conveyor with a release rule
 - a reversible conveyor
@@ -688,14 +688,15 @@ npm run test-project --silent -- my-line --only record --trace all --json > trac
 python tools/oip_trace_to_log.py trace.json plant.jsonl
 ```
 
-### The live route (untested)
+### The live route
 
 OIP's desktop app can publish the running program's variables as an OPC UA server, with security
 `None` and anonymous sessions, on this machine only (its panel shows the endpoint; the example
-below assumes port 4843). Our `opcua` reader ([Live data](live-data.md)) supports exactly that
-for a connection you mark `private` (a loopback address is refused without it), and the pieces
-that need no server are tested. **Nothing here has been run against OIP desktop**: the port, the namespace index and the
-node names are to be read from its panel, or from any OPC UA browser.
+below assumes port 4843). The `opcua` reader ([Live data](live-data.md)) supports exactly that
+for a connection you mark `private` (a loopback address is refused without it). The twin has read
+OIP desktop 0.1.0 this way and counted what its counters counted, box for box; each program
+variable is the node `ns=1;s=<name>`. [Emulating PLC logic](emulating-plc-logic.md) builds a line in
+OIP with an assistant and reads it live end to end.
 
 ```json
 {"format": 1, "connections": {
@@ -707,13 +708,13 @@ start: model time 0):
 
 ```json
 {"name": "oip", "kind": "opcua", "connection": "oip", "options": {"interval_ms": 500},
- "location": "ns=1;s=/SpawnCount\nns=1;s=/SinkCount"}
+ "location": "ns=1;s=SpawnCount\nns=1;s=SinkCount"}
 ```
 
 ```json
 {"format": 1, "time": {"epoch": "2026-10-22T09:00:00+00:00", "unit": "seconds"}, "signals": [
-  {"source": "oip", "key": "ns=1;s=/SpawnCount", "as": "counter", "block": "Infeed"},
-  {"source": "oip", "key": "ns=1;s=/SinkCount", "as": "counter", "block": "Belt"}]}
+  {"source": "oip", "key": "ns=1;s=SpawnCount", "as": "counter", "block": "Infeed"},
+  {"source": "oip", "key": "ns=1;s=SinkCount", "as": "counter", "block": "Belt"}]}
 ```
 
 <!-- no-run: needs OIP desktop with its OPC UA server on, and nagasim[opcua] -->

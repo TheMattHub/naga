@@ -65,7 +65,8 @@ def test_table_still_holds_the_old_hand_lists():
 def test_every_section_is_in_the_json_schema_and_back():
     json_schema = build_json_schema()
     top = json_schema["properties"]
-    assert set(top) - {"$schema", "schema_version"} == {s.name for s in sections.SECTIONS}
+    # `meta` (D1560), like `$schema`, is no section: the document holds it as a part of its own.
+    assert set(top) - {"$schema", "schema_version", "meta"} == {s.name for s in sections.SECTIONS}
     # The default shape names a `$def` after the row: it must exist.
     for name, spec in top.items():
         ref = (spec.get("items") or spec).get("$ref")

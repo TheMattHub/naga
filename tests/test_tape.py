@@ -12,7 +12,7 @@ import pytest
 
 from nagasim import api
 from nagasim.core import tape, trace as trace_module
-from nagasim.core.network import build_network, point_on_path
+from nagasim.core.network import GRID_CELL_M, build_network, near_neighbours, point_on_path
 from nagasim.core.playback import Timeline
 from nagasim.core.schema import load_layout
 from nagasim.core.trace import TraceRecorder
@@ -237,8 +237,122 @@ def test_views_and_the_default_view():
     assert tape.default_view({"network": {"nodes": [{"name": "a", "x": 0, "y": 0}]}}) == "layout"
     assert tape.default_view({"agent_types": [{"name": "A"}]}) == "schematic"
     assert tape.default_view({"agent_types": [{"name": "A", "space": {"kind": "grid"}}]}) == "layout"
+    building = {"extent": [0, 0, 10, 10]}
+    assert tape.default_view({"building": building, "blocks": [{"name": "a"}]}) == "schematic"
+    assert tape.default_view({"building": building, "blocks": [{"name": "a", "layout_position": [1, 1]}]}) == "layout"
     with pytest.raises(ValueError, match="unknown view 'top'"):
         tape.TapeWriter({}, "top")
+
+
+def test_a_block_with_no_plan_place_goes_a_cell_from_its_nearest_placed_neighbour():
+    """#2092 (D1559): one cell past the upstream neighbour, else before the downstream one, bumped
+    off other blocks; a chain from both ends; an unlinked block past the plan's right edge."""
+    c = GRID_CELL_M
+    names = ["src", "a", "b", "c", "d", "sink", "lone"]
+    at = {"src": [0, 0], "d": [c, 0], "sink": [100, 0]}
+    layout = {"building": {"extent": [0, 0, 120, 40]},
+              "blocks": [{"name": n, **({"layout_position": at[n]} if n in at else {})} for n in names],
+              "links": [{"source": "src", "target": "a"}, ["a", "b"], ["b", "c"], ["c", "sink"]]}
+    placed = near_neighbours(layout)
+    assert placed == {"a": (c, c),                   # (c, 0) is d's: bumped a cell
+                      "b": (2 * c, c),               # one cell past a
+                      "c": (100 - c, 0.0),           # one hop from sink, two from a
+                      "lone": (100 + c, 0.0)}
+    assert near_neighbours(layout) == placed         # deterministic
+    assert near_neighbours({**layout, "network": {"nodes": [{"name": "n", "x": 0, "y": 0}]}}) == {}
+    odd = {**layout, "links": [{"source": ["src"], "target": "a"}, [{"x": 1}, "b"]] + layout["links"]}
+    assert near_neighbours(odd) == placed            # malformed link ends are skipped
+
+
+def test_a_fan_out_of_2000_unplaced_blocks_gets_2000_places():
+    """Review fix: 2,000 blocks off one source each get a place of their own, the first one cell
+    past the source (the bump reads nearby cells only; no wall-clock budget in the fast set)."""
+    blocks = [{"name": "src", "layout_position": [0, 0]}] + [{"name": f"b{i}"} for i in range(2000)]
+    layout = {"building": {"extent": [0, 0, 10, 10]}, "blocks": blocks,
+              "links": [["src", f"b{i}"] for i in range(2000)]}
+    placed = near_neighbours(layout)
+    assert len(set(placed.values())) == 2000 and placed["b0"] == (GRID_CELL_M, 0.0)
+
+
+def _lines_run(fn, *args):
+    """How many lines of nagasim/core/network.py run in fn(*args): a work count, not a time."""
+    import sys
+    from nagasim.core import network
+    count = [0]
+
+    def tracer(frame, event, _arg):
+        if frame.f_code.co_filename != network.__file__:
+            return None
+
+        def local(_frame, kind, _a):
+            count[0] += kind == "line"
+            return local
+        return local(frame, event, None)
+    before = sys.gettrace()
+    sys.settrace(tracer)
+    try:
+        result = fn(*args)
+    finally:
+        sys.settrace(before)
+    return result, count[0]
+
+
+def test_a_chain_of_unplaced_blocks_is_placed_in_linear_work():
+    """M5: a chain of n unplaced blocks off one placed end is placed one cell further per hop, and
+    the work grows with n, not n squared (each pass reads only what the last one placed)."""
+    def chain(n):
+        blocks = [{"name": "p", "layout_position": [0, 0]}] + [{"name": f"c{i}"} for i in range(n)]
+        links = [["p", "c0"]] + [[f"c{i}", f"c{i + 1}"] for i in range(n - 1)]
+        return {"building": {"extent": [0, 0, 10, 10]}, "blocks": blocks, "links": links}
+    placed, small = _lines_run(near_neighbours, chain(200))
+    assert [placed[f"c{i}"] for i in (0, 199)] == [(GRID_CELL_M, 0.0), (200 * GRID_CELL_M, 0.0)]
+    _, large = _lines_run(near_neighbours, chain(800))
+    assert large < 5 * small          # four times the blocks; quadratic work would be 16 times
+
+
+def test_a_bad_layout_position_counts_as_no_place(tmp_path):
+    """Review fix: "x", NaN or inf is no plan place; the player still builds."""
+    from nagasim import player
+    from nagasim.experiments import BASELINE
+    layout = json.loads((Path(tape.__file__).parents[1] / "models" / "decide_routing.json").read_text("utf-8"))
+    layout["building"] = {"extent": [0, 0, 150, 60]}
+    bad = iter(["x", [float("nan"), 1], [1, float("inf")]])
+    for block in layout["blocks"]:
+        block["layout_position"] = [10, 30] if block["name"] == "create_1" else next(bad, [130, 30])
+    assert tape.default_view(layout) == "layout"
+    path = tmp_path / "m.json"
+    path.write_text(json.dumps(layout), encoding="utf-8")
+    recorder = TraceRecorder(None)
+    api.run_model(str(path), replications=1, seed=0, warmup=0, run_length=20, trace=recorder)
+    page = player.build_player(load_layout(str(path)), {BASELINE: recorder}, samples=60)
+    assert "decide_1" in page
+
+
+def test_plan_places_final_review_m5():
+    """M5: a block set one cell beside another clears the layout view's 6 x 3 box; a place
+    [x, y, z] counts by its first two numbers (as it did before #2092); a place past 1e9 m is
+    no place, so the bump always ends."""
+    from nagasim.core.network import plan_place
+    width, height = tape._BOX["layout"]
+    assert GRID_CELL_M >= width + 1 and GRID_CELL_M >= height + 1
+    assert plan_place([1, 2, 3]) == (1.0, 2.0) and plan_place([1]) is None
+    assert plan_place([1e300, 0]) is None and plan_place([1e9, 0]) == (1e9, 0.0)
+    layout = {"building": {"extent": [0, 0, 10, 10]},
+              "blocks": [{"name": "far", "layout_position": [1e300, 0]}, {"name": "a", "layout_position": [0, 0]},
+                         {"name": "b"}], "links": [["far", "b"], ["a", "b"]]}
+    # "far" is unplaced and set before its downstream b; the call returns (it hung before)
+    assert near_neighbours(layout) == {"b": (GRID_CELL_M, 0.0), "far": (0.0, GRID_CELL_M)}
+
+
+def test_a_three_number_place_is_drawn_in_a_network_models_layout_view():
+    """M5b: a [x, y, z] layout_position (valid, kept by load_layout) drew the block at the base."""
+    layout = json.loads((Path(tape.__file__).parents[1] / "models" / "decide_routing.json").read_text("utf-8"))
+    layout["network"] = {"nodes": [{"name": "n0", "x": 0, "y": 0}, {"name": "n1", "x": 50, "y": 0}],
+                         "segments": [{"from": "n0", "to": "n1"}]}
+    for i, block in enumerate(layout["blocks"]):
+        block["layout_position"] = [10.0 * i, 5.0, 1.0]
+    writer = tape.TapeWriter(layout, "layout")
+    assert set(writer._blocks) == {b["name"] for b in layout["blocks"]}
 
 
 def test_the_writer_never_names_a_trace_event():

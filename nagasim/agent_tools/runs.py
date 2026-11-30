@@ -4,6 +4,7 @@ surrogate fitting and export (F2: runs and studies).
 """
 from __future__ import annotations
 
+import re
 from contextlib import contextmanager
 
 import numpy as np
@@ -11,15 +12,16 @@ from typing import Literal
 
 from nagasim import api, experiments, explain, investment, laws, loopdominance, modelcheck, uncertainty
 from nagasim import optimize as optimize_mod
-from nagasim.core import loglevels
-from nagasim.core.schema import ModelValidationError
+from nagasim import logcapture
+from nagasim.core import loglevels, plainlines
+from nagasim.core.schema import ModelValidationError, format_problems
 from nagasim.exporters import EXPORTER_REGISTRY
 from nagasim.settings import trusted
 
 from .core import (
-    MAX_ROWS, ToolError, _budget, _document_args, report as _progress, _edit_result, _finite, _digest, _open,
+    MAX_ROWS, ToolError, _budget, _problems, _document_args, report as _progress, _edit_result, _finite, _digest, _open,
     _records, _results_of, _rows, _runnable_layout, _upsert, not_recorded_error, note_asked, override_hint,
-    recorded, run_failed, tool, workspace,
+    recorded, run_failed, told_messages, tool, workspace,
 )
 
 # Closed sets are Literals (D1219): the values are in the schema a client reads, not only in prose.
@@ -167,6 +169,7 @@ def run_model(model: str, replications: int | None = None, run_length: float | N
         raise ToolError("E_NO_RESULTS", "the run produced no completed replication",
                         "raise max_seconds, or lower replications/run_length")
     ws.results[model] = results
+    _drop_repeated_problems(doc)
     digest = _digest(results)
     digest.update({"model": model, "frames": sorted(results), "laws": _run_laws(layout, results, warmup),
                    "log_level": results.log_level})
@@ -177,6 +180,32 @@ def run_model(model: str, replications: int | None = None, run_length: float | N
     note_asked(model, {"tool": "run_model", "warnings": [{"name": c["name"], "why": c["why"]}
                                                          for c in digest["laws"]["partial"]]})
     return digest
+
+
+def _drop_repeated_problems(doc) -> None:
+    """#2093: a warning the run logged that an earlier answer on this document already returned
+    as a problem (`told`: open_model, validate_model, write_model, an edit's `introduced`) is not
+    repeated in `log`; one the caller was never given (past MAX_PROBLEMS, or a model no tool
+    answer listed) stays. Matched on the text as `log` carries it, cut at 300 characters. The
+    engine's own log (naga run, the Python API) keeps its single line."""
+    cap = logcapture.current()
+    told = told_messages(doc)
+    if cap is None or not told or not cap.entries():
+        return
+    known = set()
+    current = _problems(doc)
+    for found in current:
+        if found.message in told:
+            for text in (found.message, plainlines.plain(found), *format_problems([found])):
+                known.update((text, logcapture.cut(text)))
+    # a problem since fixed is forgotten, so the set stays the size of the model's problems
+    # and a problem that comes back is told again (final review M1)
+    told &= {found.message for found in current}
+
+    def repeats(message: str) -> bool:
+        text = message.removeprefix("warning: ").removeprefix("error: ")
+        return message in known or text in known or re.sub(r"^[EW]_[A-Z0-9_]+: ", "", text) in known
+    cap.forget(repeats)
 
 
 def _binding_problems(results) -> dict | None:

@@ -167,6 +167,7 @@ nav:
           - Digital twin: digital-twin.md
           - A plant as a timeline: plant-timeline.md
           - Live data: live-data.md
+          - Emulating PLC logic: emulating-plc-logic.md
       - Coming from:
           - SimPy: coming-from/simpy.md
           - salabim: coming-from/salabim.md
@@ -358,6 +359,7 @@ nav:
           - Model: reference/api/Model.md
           - Results: reference/api/Results.md
           - export_python: reference/api/export_python.md
+          - weekly_points: reference/api/weekly_points.md
           - minimal: reference/api/minimal.md
           - ModelDocument: reference/api/ModelDocument.md
           - SimSession: reference/api/SimSession.md

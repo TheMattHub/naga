@@ -426,7 +426,7 @@
             }
           },
           "additionalProperties": false,
-          "description": "The 3D view pauses playback before drawing more than limit items (default 20000); the 2D canvas skips a frame's new moves past limit_2d tokens (default 5000). On by default."
+          "description": "The 3D view pauses playback before drawing more than limit items (default 20000); the 2D canvas draws every k-th new move over limit_2d tokens (default 30000). On by default."
         },
         "layers": {
           "type": "object",
@@ -461,6 +461,10 @@
         }
       },
       "additionalProperties": false
+    },
+    "meta": {
+      "$ref": "#/$defs/meta",
+      "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
     }
   },
   "additionalProperties": false,
@@ -598,6 +602,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -682,6 +690,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -742,6 +754,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -826,6 +842,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -886,6 +906,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -934,6 +958,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -982,6 +1010,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1023,6 +1055,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1083,6 +1119,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1092,7 +1132,7 @@
         },
         {
           "title": "EmpiricalContinuous",
-          "description": "Measured data as a histogram: a bin is picked by its weight, then a value is drawn evenly within it (a continuous draw, not a resample of points). Params: values (float list of bin edges, length = len(probs) + 1), probs (bin weights summing to 1).",
+          "description": "Measured data as a histogram: a bin is picked by its weight, then a value is drawn evenly within it (a continuous draw, not a resample of points). Params: values (float list of bin edges, length = len(probs) + 1), probs (bin weights summing to 1); or quantiles alone (rising edges, equal mass per bin).",
           "type": "object",
           "properties": {
             "distribution": {
@@ -1121,6 +1161,13 @@
                     1.0
                   ],
                   "description": "bin weights, summing to 1"
+                },
+                "quantiles": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "rising edges, equal mass per bin; instead of values and probs"
                 }
               },
               "additionalProperties": false
@@ -1140,6 +1187,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1196,6 +1247,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1256,6 +1311,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1304,6 +1363,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1369,6 +1432,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1429,6 +1496,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1477,6 +1548,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1549,6 +1624,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1609,6 +1688,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1693,6 +1776,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1777,6 +1864,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1837,6 +1928,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1897,6 +1992,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -1957,6 +2056,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -2017,6 +2120,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -2077,6 +2184,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -2149,6 +2260,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -2197,6 +2312,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -2245,6 +2364,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -2317,6 +2440,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -2377,6 +2504,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -2437,6 +2568,10 @@
               ],
               "default": "base",
               "description": "Unit the sampled duration is expressed in."
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -2601,6 +2736,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -3034,6 +3173,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -3214,6 +3357,10 @@
                 "capacity"
               ],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -3551,6 +3698,10 @@
                 "max_power"
               ],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -4519,6 +4670,10 @@
                 "spacing"
               ],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -5080,6 +5235,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -5469,6 +5628,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -5730,6 +5893,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -5971,6 +6138,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -6226,6 +6397,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -6390,6 +6565,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -6623,6 +6802,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -6798,6 +6981,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -7018,6 +7205,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -7661,6 +7852,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -8285,6 +8480,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -8490,6 +8689,10 @@
                 "stat_name"
               ],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -8761,6 +8964,10 @@
                 "resource_name"
               ],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -9056,6 +9263,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -9496,6 +9707,10 @@
                 "resource_name"
               ],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -9686,6 +9901,10 @@
                 "message"
               ],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -10055,6 +10274,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -10310,6 +10533,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -10499,6 +10726,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -10688,6 +10919,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -10849,6 +11084,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -11010,6 +11249,10 @@
               },
               "required": [],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -11222,6 +11465,10 @@
                 "level"
               ],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -11427,6 +11674,10 @@
                 "fleet"
               ],
               "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
             }
           },
           "required": [
@@ -11597,6 +11848,10 @@
             }
           },
           "additionalProperties": false
+        },
+        "meta": {
+          "$ref": "#/$defs/meta",
+          "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
         }
       },
       "required": [
@@ -11864,6 +12119,10 @@
             ],
             "additionalProperties": false
           }
+        },
+        "meta": {
+          "$ref": "#/$defs/meta",
+          "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
         }
       },
       "required": [
@@ -11957,6 +12216,10 @@
             "null"
           ],
           "description": "Value for a missing exact key; without one a miss is a run-time model error."
+        },
+        "meta": {
+          "$ref": "#/$defs/meta",
+          "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
         }
       },
       "required": [
@@ -16104,6 +16367,10 @@
           "$ref": "#/$defs/duration",
           "x-quantity": "time",
           "x-unit-key": "downtime.time_unit"
+        },
+        "meta": {
+          "$ref": "#/$defs/meta",
+          "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
         }
       },
       "required": [
@@ -16793,24 +17060,28 @@
     },
     "annotation": {
       "type": "object",
-      "description": "A canvas note or frame; the engine ignores this section.",
+      "description": "A graphic item on the canvas or in the 3D view (a note, frame, counter, image, arrow or zone); the engine ignores this section.",
       "properties": {
         "id": {
           "type": "string",
           "minLength": 1,
-          "description": "The note's identifier, unique among the annotations."
+          "description": "The item's identifier, unique among the annotations."
         },
         "kind": {
           "type": "string",
           "enum": [
             "text",
-            "frame"
+            "frame",
+            "counter",
+            "image",
+            "arrow",
+            "zone"
           ],
-          "description": "\"text\" is a note, \"frame\" a titled box around part of the canvas."
+          "description": "\"text\" is a note, \"frame\" a titled box, \"counter\" a live value, \"image\" an embedded picture, \"arrow\" a pointer, \"zone\" a shaded area."
         },
         "position": {
           "$ref": "#/$defs/point",
-          "description": "The canvas point of a text note."
+          "description": "The canvas point of a text note or a counter."
         },
         "rect": {
           "type": "array",
@@ -16819,7 +17090,16 @@
           },
           "minItems": 4,
           "maxItems": 4,
-          "description": "A frame's [x, y, width, height] on the canvas."
+          "description": "The [x, y, width, height] on the canvas of a frame, image or zone."
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "An arrow's tail and head on the canvas, [[x1, y1], [x2, y2]]."
         },
         "text": {
           "type": "string",
@@ -16831,7 +17111,7 @@
         },
         "color": {
           "type": "string",
-          "description": "The note's or frame's colour, as a hex string."
+          "description": "The item's colour, as a hex string."
         },
         "font_size": {
           "type": "number",
@@ -16841,7 +17121,113 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "How opaque the note or frame is, from 0 (clear) to 1 (solid)."
+          "description": "How opaque the item is, from 0 (clear) to 1 (solid)."
+        },
+        "label": {
+          "type": "string",
+          "description": "The words before a counter's value."
+        },
+        "unit": {
+          "type": "string",
+          "description": "The words after a counter's value."
+        },
+        "decimals": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "The decimals a counter shows, 0 to 4 (default 0)."
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "of": {
+              "type": "string",
+              "enum": [
+                "count",
+                "queue",
+                "busy",
+                "util",
+                "wip",
+                "created",
+                "completed",
+                "expr"
+              ],
+              "description": "What the counter shows: entities in a block (count), waiting at it (queue), a resource's units in use (busy), utilisation in percent of a resource or a block (util), the run's wip, created or completed, or an expression (expr)."
+            },
+            "block": {
+              "type": "string",
+              "description": "The block counted."
+            },
+            "resource": {
+              "type": "string",
+              "description": "The resource counted."
+            },
+            "expr": {
+              "type": "string",
+              "description": "The expression an expr counter shows."
+            }
+          },
+          "required": [
+            "of"
+          ],
+          "additionalProperties": false,
+          "description": "What a counter shows."
+        },
+        "image": {
+          "type": "object",
+          "properties": {
+            "svg": {
+              "type": "string",
+              "maxLength": 512000,
+              "description": "SVG text, checked like an asset graphic."
+            },
+            "png": {
+              "type": "string",
+              "maxLength": 512000,
+              "pattern": "^data:image/png;base64,",
+              "description": "A PNG as a data URI, at most 4096 px a side."
+            }
+          },
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "description": "The picture of an image item, embedded: svg text or a png data URI."
+        },
+        "place_3d": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/point",
+              "description": "Where it stands, in the units of a block's layout_position."
+            },
+            "elevation": {
+              "type": "number",
+              "description": "Height above the floor, in m (default 0)."
+            },
+            "size": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Width and depth in m (width and height when upright), each above 0 and at most 1000."
+            },
+            "yaw": {
+              "type": "number",
+              "description": "Clockwise turn seen from above, in degrees, like layout_rotation (default 0)."
+            },
+            "upright": {
+              "type": "boolean",
+              "description": "Stands up like a sign instead of lying on the floor (default false)."
+            }
+          },
+          "required": [
+            "at",
+            "size"
+          ],
+          "additionalProperties": false,
+          "description": "Its place in the 3D view; an item without one shows only on the canvas."
         }
       },
       "required": [
@@ -17345,7 +17731,7 @@
         },
         "blocks": {
           "type": "object",
-          "description": "Per block, what it carries: a changeover's setup key its last job left; a BATCH's running maximum wait, the time it falls due; a CONVEYOR's next free entry slot and when the last part left each of its points and its end; for a slot row that frees at move_end, when each load still moving out of it frees its slot.",
+          "description": "Per block, what it carries: a changeover's setup key its last job left; a BATCH's running maximum wait, the time it falls due; a CONVEYOR's next free entry slot and when the last part left each of its points and its end (occ: on a typed belt, the length each of those parts took); for a slot row that frees at move_end, when each load still moving out of it frees its slot.",
           "additionalProperties": {
             "type": "object",
             "properties": {
@@ -17377,6 +17763,12 @@
                   "items": {
                     "type": "number"
                   }
+                }
+              },
+              "occ": {
+                "type": "array",
+                "items": {
+                  "type": "number"
                 }
               },
               "frees": {
@@ -18099,6 +18491,31 @@
         }
       },
       "additionalProperties": false
+    },
+    "meta": {
+      "type": "object",
+      "description": "Where this part's values come from, for a person or an agent reading the model; the run never reads it and the editor shows it on hover. Extra keys are kept; every value is text, at most 2,000 characters in all (compact JSON). A bad one is a W_META warning, never an error.",
+      "properties": {
+        "status": {
+          "enum": [
+            "data",
+            "uncertain",
+            "assumed"
+          ],
+          "description": "data: measured; uncertain: measured but doubtful; assumed: no data behind it."
+        },
+        "source": {
+          "type": "string",
+          "description": "Where the values come from, such as \"plant log, Nov 2026\"."
+        },
+        "note": {
+          "type": "string",
+          "description": "Anything else worth knowing, such as \"n=12\"."
+        }
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
     }
   }
 }

@@ -35,11 +35,14 @@ from pathlib import Path
 
 from nagasim.core.block_registry import BLOCK_REGISTRY
 from nagasim.core.loglevels import NAMES as LOG_LEVEL_NAMES
+from nagasim.core.meta import STATUSES as META_STATUSES
 from nagasim.core.blocks.create import ARRIVAL_MODES
 from nagasim.core.blocks.transfer_piece import MECHANISMS as TRANSFER_MECHANISMS
 from nagasim.core.calendar import WEEKDAYS
 from nagasim.core.conveyor_types import TYPES as CONVEYOR_TYPES
 from nagasim.core.distributions import DISTRIBUTION_REGISTRY
+from nagasim.core.graphics import (COUNTER_SOURCES, DECIMALS_MAX, GRAPHIC_KINDS, IMAGE_MAX_CHARS,
+                                   IMAGE_MAX_SIDE, PLACE_MAX_SIZE)
 from nagasim.core.resource_manager import DISCIPLINES, ENERGY_STATES, SELECTION_RULES
 from nagasim.core.schedules import SCHEDULE_KINDS
 from nagasim.core.schema import (
@@ -375,6 +378,8 @@ def _distribution_variant(name: str, spec) -> dict:
                                       "default": param.default}
         else:
             properties[param.name] = dict(_NUMBER_OR_EXPRESSION, default=param.default)
+        if param.default is None:     # an optional alternative form (quantiles): no null default on an array
+            properties[param.name].pop("default")
         if param.hint:
             properties[param.name]["description"] = param.hint
     return {
@@ -2713,18 +2718,77 @@ def _defs() -> dict:
         },
         "annotation": {
             "type": "object",
-            "description": "A canvas note or frame; the engine ignores this section.",
+            "description": "A graphic item on the canvas or in the 3D view (a note, frame, "
+                           "counter, image, arrow or zone); the engine ignores this section.",
             "properties": {
                 "id": {"type": "string", "minLength": 1},
-                "kind": {"type": "string", "enum": ["text", "frame"]},
+                "kind": {"type": "string", "enum": list(GRAPHIC_KINDS)},
                 "position": {"$ref": "#/$defs/point"},
                 "rect": {"type": "array", "items": {"type": "number"},
                          "minItems": 4, "maxItems": 4},
+                "points": {"type": "array", "items": {"$ref": "#/$defs/point"},
+                           "minItems": 2, "maxItems": 2},
                 "text": {"type": "string"},
                 "title": {"type": "string"},
                 "color": {"type": "string"},
                 "font_size": {"type": "number"},
                 "opacity": {"type": "number", "minimum": 0, "maximum": 1},
+                "label": {"type": "string"},
+                "unit": {"type": "string"},
+                "decimals": {"type": "integer", "minimum": 0, "maximum": DECIMALS_MAX},
+                "source": {
+                    "type": "object",
+                    "properties": {
+                        "of": {"type": "string", "enum": list(COUNTER_SOURCES),
+                               "description": "What the counter shows: entities in a block "
+                                              "(count), waiting at it (queue), a resource's "
+                                              "units in use (busy), utilisation in percent of a "
+                                              "resource or a block (util), the run's wip, "
+                                              "created or completed, or an expression (expr)."},
+                        "block": {"type": "string", "description": "The block counted."},
+                        "resource": {"type": "string", "description": "The resource counted."},
+                        "expr": {"type": "string",
+                                 "description": "The expression an expr counter shows."},
+                    },
+                    "required": ["of"],
+                    "additionalProperties": False,
+                },
+                "image": {
+                    "type": "object",
+                    "properties": {
+                        "svg": {"type": "string", "maxLength": IMAGE_MAX_CHARS,
+                                "description": "SVG text, checked like an asset graphic."},
+                        "png": {"type": "string", "maxLength": IMAGE_MAX_CHARS,
+                                "pattern": "^data:image/png;base64,",
+                                "description": "A PNG as a data URI, at most "
+                                               f"{IMAGE_MAX_SIDE} px a side."},
+                    },
+                    "minProperties": 1, "maxProperties": 1,
+                    "additionalProperties": False,
+                },
+                "place_3d": {
+                    "type": "object",
+                    "properties": {
+                        "at": {"$ref": "#/$defs/point",
+                               "description": "Where it stands, in the units of a block's "
+                                              "layout_position."},
+                        "elevation": {"type": "number",
+                                      "description": "Height above the floor, in m (default 0)."},
+                        "size": {"type": "array", "items": {"type": "number"},
+                                 "minItems": 2, "maxItems": 2,
+                                 "description": "Width and depth in m (width and height "
+                                                "when upright), each above 0 and at most "
+                                                f"{PLACE_MAX_SIZE:g}."},
+                        "yaw": {"type": "number",
+                                "description": "Clockwise turn seen from above, in degrees, "
+                                                   "like layout_rotation (default 0)."},
+                        "upright": {"type": "boolean",
+                                    "description": "Stands up like a sign instead of lying on "
+                                                   "the floor (default false)."},
+                    },
+                    "required": ["at", "size"],
+                    "additionalProperties": False,
+                },
             },
             "required": ["id", "kind"],
             "additionalProperties": False,
@@ -2991,7 +3055,8 @@ def _defs() -> dict:
                     "description": "Per block, what it carries: a changeover's setup key its "
                                    "last job left; a BATCH's running maximum wait, the time it "
                                    "falls due; a CONVEYOR's next free entry slot and when "
-                                   "the last part left each of its points and its end; for "
+                                   "the last part left each of its points and its end (occ: on "
+                                   "a typed belt, the length each of those parts took); for "
                                    "a slot row that frees at move_end, when each load still "
                                    "moving out of it frees its slot.",
                     "additionalProperties": {
@@ -3004,6 +3069,7 @@ def _defs() -> dict:
                                        "sections": {"type": "array",
                                                     "items": {"type": "array",
                                                               "items": {"type": "number"}}},
+                                       "occ": {"type": "array", "items": {"type": "number"}},
                                        "frees": {"type": "array", "items": {"type": "number"}}},
                         "additionalProperties": False}},
                 "variables": {"type": "object",
@@ -3423,15 +3489,23 @@ _FILLED_DESCRIPTIONS = {
         "name": "The check's name, as its result lists it.",
         "description": "What the check tests; the run does not read it."},
     "annotation": {
-        "id": "The note's identifier, unique among the annotations.",
-        "kind": "\"text\" is a note, \"frame\" a titled box around part of the canvas.",
-        "position": "The canvas point of a text note.",
-        "rect": "A frame's [x, y, width, height] on the canvas.",
+        "id": "The item's identifier, unique among the annotations.",
+        "kind": "\"text\" is a note, \"frame\" a titled box, \"counter\" a live value, "
+                "\"image\" an embedded picture, \"arrow\" a pointer, \"zone\" a shaded area.",
+        "position": "The canvas point of a text note or a counter.",
+        "rect": "The [x, y, width, height] on the canvas of a frame, image or zone.",
+        "points": "An arrow's tail and head on the canvas, [[x1, y1], [x2, y2]].",
         "text": "The note's text.",
         "title": "The frame's title.",
-        "color": "The note's or frame's colour, as a hex string.",
+        "color": "The item's colour, as a hex string.",
         "font_size": "The text size, in canvas units.",
-        "opacity": "How opaque the note or frame is, from 0 (clear) to 1 (solid)."},
+        "opacity": "How opaque the item is, from 0 (clear) to 1 (solid).",
+        "label": "The words before a counter's value.",
+        "unit": "The words after a counter's value.",
+        "decimals": "The decimals a counter shows, 0 to 4 (default 0).",
+        "source": "What a counter shows.",
+        "image": "The picture of an image item, embedded: svg text or a png data URI.",
+        "place_3d": "Its place in the 3D view; an item without one shows only on the canvas."},
     "submodel": {
         "info": "The definition's own details, such as its title and description.",
         "parameters": "The arguments an instance sets; blocks inside read them by name.",
@@ -3480,8 +3554,8 @@ _FILLED_DESCRIPTIONS = {
         "queue_display": "How the 3D view stacks waiting items: compact (per-form limits, the "
                          "default) or tall (layers without limit).",
         "draw_guard": "The 3D view pauses playback before drawing more than limit items "
-                      "(default 20000); the 2D canvas skips a frame's new moves past limit_2d "
-                      "tokens (default 5000). On by default.",
+                      "(default 20000); the 2D canvas draws every k-th new move over limit_2d "
+                      "tokens (default 30000). On by default.",
         "layers": "Which 3D layers show: a kind (equipment, tiles, names, pads, items, floor, "
                   "building, network) or a block's user layer, to true or false; missing is shown."},
 }
@@ -3495,6 +3569,37 @@ def _describe(defs: dict, shaped: dict) -> None:
             prop = node["properties"][field]
             if not prop.get("description"):
                 prop["description"] = sentence
+
+
+# D1560: the parts a provenance `meta` may sit on, as their $defs (a block's variants, a duration's).
+_META_ON = ("block", "duration", "resource", "schedule", "table", "failure")
+
+
+def _add_meta(defs: dict) -> dict:
+    """`$defs/meta` and a `meta` key, by reference, on every part `_META_ON` names; the
+    model's top level gets the returned property too."""
+    defs["meta"] = {
+        "type": "object",
+        "description": "Where this part's values come from, for a person or an agent reading "
+                       "the model; the run never reads it and the editor shows it on hover. "
+                       "Extra keys are kept; every value is text, at most 2,000 characters in "
+                       "all (compact JSON). A bad one is a W_META warning, never an error.",
+        "properties": {
+            "status": {"enum": list(META_STATUSES),
+                       "description": "data: measured; uncertain: measured but doubtful; "
+                                      "assumed: no data behind it."},
+            "source": {"type": "string",
+                       "description": "Where the values come from, such as \"plant log, Nov 2026\"."},
+            "note": {"type": "string", "description": "Anything else worth knowing, such as \"n=12\"."}},
+        "additionalProperties": {"type": "string"},
+    }
+    ref = {"$ref": "#/$defs/meta", "description": "Where the values come from: status (data, "
+           "uncertain, assumed), source and note, extra text keys kept. The run ignores it."}
+    for name in _META_ON:
+        node = defs[name]
+        for variant in node.get("oneOf", [node]):
+            variant["properties"]["meta"] = dict(ref)
+    return dict(ref)
 
 
 def _list_of(definition: str) -> dict:
@@ -3623,6 +3728,7 @@ def build_json_schema() -> dict:
         "pairs. A taken state writes it.",
         "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}}
     _annotate_sections(defs)
+    meta = _add_meta(defs)
     arrival_modes = ", ".join(ARRIVAL_MODES)
     # Top-level properties from the section table (core/sections.py): a list of
     # the row's `$def` (named after its item, else its singular) unless shaped here.
@@ -3738,6 +3844,7 @@ def build_json_schema() -> dict:
                                "description": "Older files migrate on load; a newer one is refused."},
             **{s.name: shaped.get(s.name) or _list_of(s.item or s.name[:-1])
                for s in SECTIONS},
+            "meta": meta,       # D1560: the model's own provenance, kept by the document as is
         },
         "additionalProperties": False,
         "$defs": defs,

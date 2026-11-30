@@ -182,7 +182,7 @@ SECTIONS: tuple[Section, ...] = (
             "constraint the model must then satisfy."),
     Section("network", None, doc="Optional path network: nodes at layout coordinates and "
                                  "the segments joining them."),
-    Section("annotations", [],
+    Section("annotations", [], "id",
             doc="Text notes and frames drawn behind blocks on the canvas; ignored by the engine.",
             validate=f"{_LAYOUT}:_validate_annotations"),
     Section("submodels", {}, doc="Reusable definitions (parameters, inner blocks/links/ports), "

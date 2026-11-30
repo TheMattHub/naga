@@ -385,7 +385,8 @@ def _distribution_page(name: str, product: bool) -> list[str]:
 
     spec = DISTRIBUTION_REGISTRY[name]
     params = DISTRIBUTION_EXAMPLES[name]
-    assert set(params) == {p.name for p in spec.params}, f"DISTRIBUTION_EXAMPLES[{name!r}] names other parameters than the registry"
+    # a parameter whose default is None is an optional alternative form (quantiles, D1562)
+    assert {p.name for p in spec.params if p.default is not None} <= set(params) <= {p.name for p in spec.params}, f"DISTRIBUTION_EXAMPLES[{name!r}] names other parameters than the registry"
     analytic, draws = _draws(name)
     x = np.array(draws)
     lines = [f"# {name}", "", *sum(([p.replace("\n", "  \n"), ""] for p in spec.use_case.split("\n\n")), [])]
@@ -1732,7 +1733,7 @@ API = ("nagasim.api.run_model", "nagasim.experiments.run_scenarios",
        "nagasim.calibrate.calibrate", "nagasim.forecast.forecast",
        "nagasim.inputfit.best_fit", "nagasim.modelcheck.assert_model",
        "nagasim.modelschema.build_json_schema", "nagasim.build.Model", "nagasim.results.Results",
-       "nagasim.build.export_python", "nagasim.modelfmt.minimal",
+       "nagasim.build.weekly_points", "nagasim.build.export_python", "nagasim.modelfmt.minimal",
        "nagasim.core.document.ModelDocument", "nagasim.core.session.SimSession", "nagasim.rl.SimEnv",
        "nagasim.laws.checks", "nagasim.state.take", "nagasim.state.start",
        "nagasim.uncertainty.input_uncertainty", "nagasim.uncertainty.input_uncertainty_frame",
@@ -3171,7 +3172,9 @@ def build_stub() -> str:
            "    def __init__(self, name: str, params: dict[str, Any] | None = ...) -> None: ...",
            "", ""]
     for name, spec in DISTRIBUTION_REGISTRY.items():
-        params = [f"{nb._keyword(p.name)}: {_DIST_KINDS.get(p.kind, 'Any')} = {_default(p.default)}"
+        # a None default is an optional alternative form (quantiles, D1562), so its type admits None
+        params = [f"{nb._keyword(p.name)}: {_DIST_KINDS.get(p.kind, 'Any')}{' | None' if p.default is None else ''}"
+                  f" = {_default(p.default)}"
                   for p in spec.params]
         doc = [spec.use_case, ""] + [f"{nb._keyword(p.name)}: {p.hint}" for p in spec.params]
         out += _signature(name, ["*"] + params, "Distribution", doc, self_=False, indent="")
@@ -3241,6 +3244,7 @@ def build_stub() -> str:
             "    def to_dict(self) -> dict[str, Any]: ...",
             "    def save(self, path: str | PathLike[str]) -> Path: ...",
             *_run_stub(), "", "",
+            "def weekly_points(values_168: list[float], unit: str = \"minutes\") -> dict[str, Any]: ...",
             "def export_python(layout: str | PathLike[str] | dict[str, Any]) -> str: ...",
             "def main(argv: list[str] | None = None) -> int: ..."]
     return "\n".join(out) + "\n"

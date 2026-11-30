@@ -82,7 +82,7 @@ COMMANDS = {
     "loops": ("loopdominance", "main", "loop dominance (Loops That Matter) of an SD model"),
     "study": ("studyrerun", "main", "check a study folder: rerun its versions (its reproduce steps with --steps), check its numbers, record your own validation"),
     "room": ("studyroom", "main", "the live control room of a study in your browser"),
-    "skill": ("skillcli", "main", "show or copy the simulation-study guide for an assistant"),
+    "skill": ("skillcli", "main", "show the study guide, or copy the engine's skills for an assistant"),
     "mcp": ("mcp_server", "main", "Model Context Protocol server over stdio"),
     "assist": ("assistant", "main", "one headless assistant turn"),
 }
@@ -92,7 +92,7 @@ COMMANDS = {
 # engine-only install can still print a one-line hint instead of "unknown
 # command" for them.
 _PRODUCT_COMMAND_NAMES = ("asset", "building", "film", "hero", "library", "mes", "package",
-                          "render", "seed")   # the product's, but one the engine may not name (D1014); a test keeps them equal (#1718)
+                          "publish", "render", "seed")   # the product's, but one the engine may not name (D1014); a test keeps them equal (#1718)
 
 # An ordinary input-shape failure (bad path, malformed model file, wrong
 # --policy/--method name, a missing optional backend), turned into a one-line

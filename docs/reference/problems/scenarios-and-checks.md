@@ -8,8 +8,8 @@ Scenarios, assertions, path checks, dashboards, annotations, cranes and piles dr
 | Code | Severity | Meaning | About |
 |---|---|---|---|
 | <span id="e_annotation_id"></span>`E_ANNOTATION_ID` | error | An annotation has an empty id. On screen: "An annotation has no id" | [`annotations`](../model-file/annotations.md) |
-| <span id="e_annotation_kind"></span>`E_ANNOTATION_KIND` | error | An annotation's kind is neither text nor frame. On screen: "Annotation {id} has an unknown kind" | [`annotations`](../model-file/annotations.md) |
-| <span id="e_annotation_shape"></span>`E_ANNOTATION_SHAPE` | error | An annotation lacks the geometry its kind needs. On screen: "Text annotation {id} needs a position" / "Frame annotation {id} needs a rectangle" | [`annotations`](../model-file/annotations.md) |
+| <span id="e_annotation_kind"></span>`E_ANNOTATION_KIND` | error | An annotation's kind is not one of text, frame, counter, image, arrow or zone. On screen: "Annotation {id} has an unknown kind" | [`annotations`](../model-file/annotations.md) |
+| <span id="e_annotation_shape"></span>`E_ANNOTATION_SHAPE` | error | A text note or frame without a 3D place lacks its canvas geometry. On screen: "Text annotation {id} needs a position" / "Frame annotation {id} needs a rectangle" | [`annotations`](../model-file/annotations.md) |
 | <span id="e_assertion_confidence"></span>`E_ASSERTION_CONFIDENCE` | error | An assertion's "confidence" is not a number between 0 and 1. On screen: "Assertion {name}: confidence must be between 0 and 1" | [`assertions`](../model-file/assertions.md) |
 | <span id="e_assertion_kpi"></span>`E_ASSERTION_KPI` | error | An assertion's "kpi" field is empty. On screen: "Assertion {name}: no KPI named" | [`assertions`](../model-file/assertions.md) |
 | <span id="e_assertion_name"></span>`E_ASSERTION_NAME` | error | An assertion has an empty or duplicate name. On screen: "An assertion has no name" | [`assertions`](../model-file/assertions.md) |

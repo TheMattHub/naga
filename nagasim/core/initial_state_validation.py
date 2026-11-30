@@ -420,7 +420,12 @@ def _check_blocks(c) -> None:
         if kind == "CONVEYOR":                                      # D430
             fits["next_entry"] = is_finite_number
             # #1336: one leave time per point, then the end's, each null or at or before
-            # the clock; the points come with their stages (D922)
+            # the clock; the points come with their stages (D922). D1576: on a typed belt,
+            # beside it, the length each of those parts took
+            if params.get("type"):
+                fits["occ"] = lambda v, n=sum(len(params[f]) for f in ("stops", "diverts", "merges")
+                                              if isinstance(params.get(f), list)) + 1:                     isinstance(v, list) and len(v) == n and all(
+                        is_finite_number(o) and o > 0 for o in v)
             points = sum(len(params[f]) for f in ("stops", "diverts", "merges")
                          if isinstance(params.get(f), list))
             fits["left"] = lambda v, n=points + 1: isinstance(v, list) and len(v) == n \
@@ -1585,10 +1590,14 @@ def _validate_belts(layout, state, blocks, start, problems) -> None:
     pointed = {name for name, block in blocks.items() if kind(name) == "CONVEYOR"
                and any((block.get("params") or {}).get(field)
                        for field in ("stops", "diverts", "merges"))}
+    # D1576: a typed belt with points counts each part's cells per section, which no state
+    # carries; a typed belt without points is read as any other
+    typed_points = {name for name in pointed if (blocks[name].get("params") or {}).get("type")}
     # D1347, D1343, D1356: no stage is read for a part on a belt with photo-eyes, a robot
     # pick, zones, a release rule (D1357) or one load at a time (D1439: the gate is not carried)
     unread = {name for name, block in blocks.items() if kind(name) == "CONVEYOR" and (
-        (block.get("params") or {}).get("eyes") or (block.get("params") or {}).get("type")
+        (block.get("params") or {}).get("eyes")
+        or name in typed_points
         or (block.get("params") or {}).get("zones")
         or (block.get("params") or {}).get("release")
         or (block.get("params") or {}).get("one_load")
@@ -1611,12 +1620,12 @@ def _validate_belts(layout, state, blocks, start, problems) -> None:
         # a part on such a belt, or one its end still hands over (held by it)
         refused = name if isinstance(name, str) and name in unread else \
             holder if isinstance(holder, str) and holder in unread else None
-        if refused is not None and (blocks[refused].get("params") or {}).get("type"):
-            # D1355: a documented limit, not a bug: a state has no words for an item's cells
+        if refused is not None and refused in typed_points:
             problems.append(problem(
-                "E_INITIAL_BELT", f"initial_state: belt '{refused[:80]}' is typed, and a state "
-                f"does not carry parts on a typed belt yet", f"/{SECTION}/entities/{index}",
-                block=refused, hint="start the part before the belt, or take the type off",
+                "E_INITIAL_BELT", f"initial_state: belt '{refused[:80]}' is typed and has stops, "
+                f"diverts or merges, and a state does not carry parts on such a belt yet",
+                f"/{SECTION}/entities/{index}", block=refused,
+                hint="start the part before the belt, or take the type off",
                 fields={"case": "typed"}))
             continue
         if refused is not None:
@@ -1712,6 +1721,38 @@ def _validate_belts(layout, state, blocks, start, problems) -> None:
                 fields={"case": "times"}))
 
 
+class _OfType:
+    """An item of one entity type, as `Conveyor.cells_of` reads it."""
+    __slots__ = ("e_type",)
+
+    def __init__(self, e_type):
+        self.e_type = e_type
+
+
+def typed_belts(layout) -> dict:
+    """D1576: {name: the built Conveyor} of each typed accumulating CONVEYOR of *layout*,
+    built once by the engine, so a part's cells, the belt's speed and its ride are the belt's
+    own (`occupied`). {} when there is none, or the model does not build (its validation says
+    why)."""
+    if not any(str(b.get("type", "")).upper() == "CONVEYOR" and (b.get("params") or {}).get("type")
+               for b in layout.get("blocks") or [] if isinstance(b, dict)):
+        return {}
+    try:
+        from nagasim.core.session import SimSession
+        session = SimSession(layout, 0)
+    except Exception:       # noqa: BLE001 -- a model that does not build has its own problems
+        return {}
+    return {belt.name: belt for belt in session.ctx.conveyors.values()
+            if belt.type and belt.accumulating}
+
+
+def occupied(belt, e_type) -> tuple:
+    """D1576: (cells, belt length) an item of *e_type* takes on the typed *belt*, as it boards:
+    at most the belt's cells (`_CellSpace.take`)."""
+    cells = min(belt.cells_of(_OfType(e_type)), belt.capacity)
+    return cells, belt.cells_of(_OfType(e_type)) * belt.cell_length
+
+
 def geometry_of(params: dict, units, network) -> tuple | None:
     """(cells, entry gap, ride) of a belt from its layout, as `Conveyor.capacity`,
     `spacing / speed` and `travel_time` count them; None when its length cannot be known
@@ -1722,6 +1763,10 @@ def geometry_of(params: dict, units, network) -> tuple | None:
         return scaled(float(params.get(key, default) or default),
                       field_factor(param(SPEC, key), params, units, SPEC.params))
 
+    if params.get("type"):
+        # D1576: a typed belt's cells and entry gaps are each part's own (`cells_of`), which
+        # its entity type says; the belt checks them when it puts the parts back
+        return None
     try:
         length, spacing, speed = value("length", 0.0), value("spacing", 1.0), value("speed", 1.0)
         if not length > 0:

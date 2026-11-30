@@ -36,6 +36,7 @@ A schedule or a failure never interrupts a job in service. The unit goes out of 
 | `weekly` | object |  |  |  | Weekday grid in LOCAL wall-clock time, instead of "points" . Needs "simulation.calendar". Keyed by weekday (mon..sun); each value is a list of ["06:00", "14:00", value] bands. A day with no bands is off. |
 | `off_value` | number |  | `0.0` |  | Value outside every band of a weekday schedule. |
 | `exceptions` | list of object |  |  |  | Dated overrides of a weekday grid -- holidays, shutdowns. Whole LOCAL days, "end" inclusive; last match wins. |
+| `meta` | meta |  |  |  | Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
 

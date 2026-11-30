@@ -208,9 +208,9 @@ def _refuse_kinds(session) -> None:
     for belt in ctx.conveyors.values():
         if belt.eyes or any(divert.intercept for divert in belt.diverts):
             raise _unsupported("a conveyor with photo-eyes or a robot pick", f"'{belt.name}'")
-        if belt.type:           # D1355: an item's cells are not in the vocabulary
-            raise _unsupported("a typed conveyor", f"'{belt.name}' (a state does not carry "
-                               f"an item's cells yet)")
+        if belt.type and (belt.stops or belt.diverts or belt.merges):
+            # D1576: a typed belt's sections count each part's cells, which no state carries
+            raise _unsupported("a typed conveyor with stops, diverts or merges", f"'{belt.name}'")
         if belt.zones:          # D1356: nor a part's stand in its zone
             raise _unsupported("a conveyor with zones", f"'{belt.name}'")
         if belt.release:        # D1357: nor where a part stands in its release rule
@@ -557,12 +557,17 @@ def _belt_history(belt, now) -> dict:
     """What the parts ahead left behind on an accumulating *belt* (D922, #1336): `left`, when
     the last part left each point and the end, and `sections`, the recent leave times of each
     section with a lag. A time that can no longer act is dropped: every reader compares
-    `left + spacing / speed` or `leave + lag` with a time at or after the clock."""
-    gap, out = belt.cell_length / belt.speed, {}
-    left = [float(t) if t + gap > now else None
-            for t in [point.left for point in belt._points] + [belt._end_left]]
+    `left + occ / speed` or `leave + lag` with a time at or after the clock. On a typed belt
+    `occ` is the length the part that left took, so it rides with `left` (D1576); on an
+    untyped one it is always the spacing and is not written."""
+    occ = [point.occ for point in belt._points] + [belt._end_occ]
+    left = [float(t) if t + o / belt.speed > now else None
+            for t, o in zip([point.left for point in belt._points] + [belt._end_left], occ)]
+    out = {}
     if any(t is not None for t in left):
         out["left"] = left
+        if belt.type:
+            out["occ"] = [float(o) for o in occ]
     sections = [[float(e.value) for e in section.entrants
                  if e.triggered and e.value + section.lag > now] if section.lag else []
                 for section in belt._sections]
@@ -586,7 +591,7 @@ def _entities(session, tap: Tap, trips: dict | None = None) -> list:
              for place, (amount, _mode, event) in enumerate(level.pending)}
     asking = {id(request.entity): (order, place) for order, node in enumerate(
                   ctx.blocking_nodes.values()) if node.space is not None and node.space.capacity
-              for place, request in enumerate(node.space._pool.queue)}
+              for place, request in enumerate(node.space.queued())}
     live = ctx.live_entities._items
     for entity_id, (block_name, arrives, since) in tap.where.items():
         entity = live.get(entity_id)
@@ -1396,30 +1401,46 @@ def _plant_belts(flat, blocks, entities, seen, clock, problems) -> tuple:
     except Exception:       # a broken network is the network section's own problem
         network = None
     out, entries = {}, {}
+    typed = initial_state_validation.typed_belts(flat)
     for name, block in blocks.items():
         on = [e for e in entities if e["block"] == name]
         if _kind(block) != "CONVEYOR":
             continue
         params = block.get("params") or {}
-        geometry = initial_state_validation.geometry_of(params, units, network)
-        if params.get("accumulating", True) is False or geometry is None:
-            continue
-        _cells, gap, travel = geometry
+        belt = typed.get(name)
+        if belt is not None:
+            # D1576: the belt's own ride; each part keeps the next its own length behind it,
+            # and the part at the end moves up the length of the last part out
+            travel = belt.travel_time
+            def gap_after(e, belt=belt):
+                return initial_state_validation.occupied(belt, e.get("e_type"))[1] / belt.speed
+            exit_occ = (seen.get("exit_occ") or {}).get(name)
+            gap = exit_occ / belt.speed if exit_occ else 0.0
+        else:
+            geometry = initial_state_validation.geometry_of(params, units, network)
+            if params.get("accumulating", True) is False or geometry is None:
+                continue
+            _cells, gap, travel = geometry
+            exit_occ = None
+            def gap_after(_e, gap=gap):
+                return gap
         left = (seen.get("exits") or {}).get(name)
         if left is not None and left + gap > clock:     # #1336: as a run's state says it
             entries.setdefault(name, {})["left"] = [float(left)]
+            if exit_occ:
+                entries[name]["occ"] = [float(exit_occ)]
         if not on or any(e["since"] is None for e in on):
             continue        # `start` refuses them with the section's own code
         stop = str(params.get("exit_resource") or "").strip()
         # The mapper's entry (`entered`) carries the cells and the infeed rhythm of the parts
         # already gone; a part it gives none waits for a cell. The mapper always has the
         # layout when it gets here, so no rhythm is made up from `since` (M7).
-        entered, ahead = None, None
+        entered, ahead, last = None, None, None
         for entity in sorted(on, key=lambda e: e.get("entered", e["since"])):
             if "entered" not in entity:
                 out[id(entity)] = {"belt": {"stage": "cell"}}
                 continue
-            entered = entity["entered"]
+            entered, last = entity["entered"], entity
             end = entered + travel
             if entered > clock:
                 belt = {"stage": "slot", "until": entered}
@@ -1446,8 +1467,8 @@ def _plant_belts(flat, blocks, entities, seen, clock, problems) -> tuple:
                     continue
                 ahead = True
             out[id(entity)] = {"belt": belt}
-        if entered is not None and entered + gap > clock:
-            entries.setdefault(name, {})["next_entry"] = entered + gap
+        if entered is not None and entered + gap_after(last) > clock:
+            entries.setdefault(name, {})["next_entry"] = entered + gap_after(last)
     return out, entries
 
 

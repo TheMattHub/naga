@@ -348,6 +348,15 @@ def _choice(rng, p):
     return rng.choice(values, p=weights / weights.sum())
 
 
+def _edges_form(p):
+    """`quantiles` (D1562) is n + 1 rising edges with mass 1/n per bin: the same as `values`
+    edges with equal `probs`, so both samplers below read it as that pair."""
+    q = p.get("quantiles")
+    if not isinstance(q, (list, tuple)) or len(q) < 2:
+        return p
+    return {"values": q, "probs": [1.0 / (len(q) - 1)] * (len(q) - 1)}
+
+
 def _empirical_continuous(rng, p):
     """True piecewise-linear inverse-CDF sampling (ROADMAP 1.8): `values` are
     len(probs) + 1 bin edges and `probs` the probability mass in each bin --
@@ -359,6 +368,7 @@ def _empirical_continuous(rng, p):
     despite the "Continuous" name (a known misnomer). That shape keeps
     working exactly as before so old files still run; validation warns
     to migrate it to EmpiricalDiscrete or to bin-edge values."""
+    p = _edges_form(p)
     values = p.get("values", [])
     weights = np.asarray(p.get("probs", []), dtype=float)
     if weights.size and len(values) == weights.size + 1 and weights.sum() > 0:
@@ -378,6 +388,7 @@ def _mean_empirical_continuous(p):
     len(probs) + 1 bin edges -> weighted mean of each bin's midpoint
     (piecewise-uniform within it); legacy len(values) == len(probs) point
     values (pre-1.8 behaviour) -> their weighted mean."""
+    p = _edges_form(p)
     values = p.get("values", [])
     weights = np.asarray(p.get("probs", []), dtype=float)
     if not weights.size or weights.sum() <= 0:
@@ -664,10 +675,11 @@ _add("Hypergeometric", [_p("N", 10.0, hint="population size", **_NONNEG), _p("K"
     support_lower=0.0, mean=_mean_hypergeometric, order=(("K", "N"), ("n", "N")))
 
 _add("EmpiricalContinuous", [_p("values", [0.0, 1.0], "list", hint="bin edges, length = len(probs) + 1"),
-    _p("probs", [1.0], "list", hint="bin weights, summing to 1")],
+    _p("probs", [1.0], "list", hint="bin weights, summing to 1"),
+    _p("quantiles", None, "list", hint="rising edges, equal mass per bin; instead of values and probs")],
     _sample_empirical_continuous, "continuous",
     "Measured data as a histogram: a bin is picked by its weight, then a value is drawn evenly within it (a continuous draw, not a resample of points).\n"
-    "Params: values (float list of bin edges, length = len(probs) + 1), probs (bin weights summing to 1).",
+    "Params: values (float list of bin edges, length = len(probs) + 1), probs (bin weights summing to 1); or quantiles alone (rising edges, equal mass per bin).",
     arrival=True, delay=True, support_lower=0.0, mean=_mean_empirical_continuous)
 
 _add("EmpiricalDiscrete", [_p("values", [0], "list", hint="candidate integer values"),

@@ -123,12 +123,17 @@ class Space:
             yield from placed(entity)
         return request
 
-    def claim(self):
+    def claim(self, entity=None):
         """A place taken at once, for a state putting back what had one: the request to hand
-        back to `give_back`."""
+        back to `give_back`. *entity* is for a typed belt's cells (D1576); one place here."""
         request = self._pool.request()
         self._granted()
         return request
+
+    def queued(self) -> list:
+        """The requests waiting for a place, in their order, each with its `entity` (what a
+        state lists, D382)."""
+        return list(self._pool.queue) if self._pool is not None else []
 
     def room_for(self, entity) -> bool:
         """D1392: a place for *entity* now, nobody queueing for one (`take_now` takes it)."""

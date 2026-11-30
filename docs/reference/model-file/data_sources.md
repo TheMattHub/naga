@@ -52,7 +52,7 @@ m.add_data_source(name='Arrivals', kind='csv', location='arrivals.csv')
 
 Bundled models: [Berth: shore power](../../gallery/energy.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Walk-in clinic digital twin](../../gallery/services.md).
 
-Guides: [Live data](../../live-data.md), [Model file format](../../model-file-format.md), [Digital twin](../../digital-twin.md), [Semantic diff](../../semantic-diff.md).
+Guides: [Live data](../../live-data.md), [Model file format](../../model-file-format.md), [Digital twin](../../digital-twin.md), [Emulating PLC logic with Open Industry Project](../../emulating-plc-logic.md), [Semantic diff](../../semantic-diff.md).
 
 ## See also
 

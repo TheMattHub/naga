@@ -602,8 +602,11 @@ PLAN = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect wi
 
 
 def test_a_models_building_is_the_floor_plan_unless_a_background_is_given():
-    """D1051: the engine draws the building (data, not a file) where a background would be."""
-    layout = {"building": {"extent": [2, 1, 12, 7], "rooms": [{"name": "A", "rect": [3, 2, 8, 6]}]}}
+    """D1051: the engine draws the building (data, not a file) where a background would be, in
+    the layout view: a block placed on the plan (#2092; with none it stays schematic)."""
+    placed = [{"name": "a", "type": "DELAY", "layout_position": [5, 4]}]
+    layout = {"building": {"extent": [2, 1, 12, 7], "rooms": [{"name": "A", "rect": [3, 2, 8, 6]}]},
+              "blocks": placed}
     pics = player.with_building(layout, None)
     floor = pics["background"]
     assert (floor["x"], floor["y"], floor["w"], floor["h"]) == (2.0, 1.0, 10.0, 6.0)
@@ -611,7 +614,7 @@ def test_a_models_building_is_the_floor_plan_unless_a_background_is_given():
     assert art["floor"]["w"] == 10.0
     given = {"background": {"svg": PLAN, "x": 0, "y": 0, "w": 1, "h": 1}}
     assert player.with_building(layout, given) is given
-    broken = {"building": {"extent": [0, 0], "rooms": []}}
+    broken = {"building": {"extent": [0, 0], "rooms": []}, "blocks": placed}
     assert player.with_building(broken, None) is None
 
 

@@ -54,6 +54,9 @@ PROBLEM_CODES: dict[str, str] = {
                      "hint names the nearest valid key. The document keeps it through load and save "
                      "(D1193, D1220). Also a key the run does not read where it stands: a link's "
                      "capacity without a delay.",
+    "W_META": "A provenance `meta` (D1560) that is not an object of text values, has a status other "
+              "than data, uncertain or assumed, or is over 2,000 characters; one per meta. The run "
+              "never reads meta, and the document keeps it as written.",
     "W_WRITTEN_BY_NEWER": "The file was last saved by a newer nagasim than this one; sections this "
                           "build does not know are kept, but it may read others differently.",
     "E_PARAM_TYPE": "A param has the wrong Python type for its ParamSpec.",
@@ -71,7 +74,7 @@ PROBLEM_CODES: dict[str, str] = {
                           "a jitter that is negative or not a number, an empty value, or one "
                           "outside the bounds its registry entry states (rate > 0, low <= high).",
     "W_UNBOUNDED_DURATION": "A duration uses a distribution that can sample below 0; samples truncate to 0.",
-    "W_EMPIRICAL_CONTINUOUS": "EmpiricalContinuous given equal-length values/probs samples discrete points.",
+    "W_EMPIRICAL_CONTINUOUS": "EmpiricalContinuous given equal-length values/probs samples discrete points, or quantiles beside values/probs ignores them.",
     "E_DETERMINISTIC_NO_MEAN": "simulation.deterministic is set and a "
                               "duration spec's distribution has no finite mean for its params "
                               "(e.g. Cauchy, always; Exponential with rate <= 0).",
@@ -531,8 +534,13 @@ PROBLEM_CODES: dict[str, str] = {
                       "viewer of it has nothing to change or nothing to show.",
     "E_ANNOTATION_ID": "An annotation has an empty id.",
     "E_DUPLICATE_ANNOTATION": "Two annotations share an id.",
-    "E_ANNOTATION_KIND": "An annotation's kind is neither text nor frame.",
-    "E_ANNOTATION_SHAPE": "An annotation lacks the geometry its kind needs.",
+    "E_ANNOTATION_KIND": "An annotation's kind is not one of text, frame, counter, image, "
+                         "arrow or zone.",
+    "E_ANNOTATION_SHAPE": "A text note or frame without a 3D place lacks its canvas geometry.",
+    "W_GRAPHIC": "A graphic item holds a value the views cannot draw: a bad 3D place (at, size "
+                 "above 0 up to 1,000 m, elevation, yaw, upright), a counter's source or "
+                 "decimals (0 to 4), or a picture that is not a trusted PNG or SVG within the "
+                 "size caps. The views leave that part out; a run never reads it.",
     "E_BACKGROUND": "The background image section is malformed.",
     "E_BUILDING": "The building section is malformed (an extent, room, opening, label or "
                   "fixture of the wrong shape, an unknown colour or field, a room named twice).",
@@ -556,7 +564,10 @@ PROBLEM_CODES: dict[str, str] = {
     "W_VIEW_SETTING": "A display setting (the view section's queue_display, layers, or "
                       "draw_guard's on, limit or limit_2d; a block's layer, or its queue_row "
                       "count_at or cell) is not a value the editor accepts; the view uses that "
-                      "setting's default until it is set again.",
+                      "setting's default until it is set again. Also: a dashboard widget named like "
+                      "a graphic counter (@...), a block layer named like a layer kind, and a "
+                      "building model where only some blocks have a layout_position (the layout "
+                      "view places the rest near their neighbours).",
     "W_OPENING_OFF_WALL":"A building opening cuts no wall: it names a room, wall line or edge "
                           "that does not exist, is wider than its wall edge, or its two points "
                           "lie on no wall line (D1041).",
@@ -706,6 +717,8 @@ PROBLEM_CODES: dict[str, str] = {
                                 "entities of the one block that seizes it are taken as in service.",
     "W_PLANT_GAP": "The plant's log has a hole (events lost, or the stream broke): what was missed is "
                    "not in the observed timeline.",
+    "W_PLANT_EPOCH": "The plant mapping's time.epoch is still the 1970 placeholder from `naga plant init`: "
+                     "set it to the plant's real start so stamps read as dates.",
     # -- the twin cycle (PHASE7 7.12, D265-D276) ------------------------------
     "E_TWIN_STATE": "This model cannot be started from the plant's state yet (the message names the "
                     "kind): the twin goes on monitoring and makes no forecast.",

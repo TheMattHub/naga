@@ -46,6 +46,7 @@ from nagasim.core.calendar import run_horizon
 from nagasim.core.control import PausingController
 from nagasim.core.expressions import compile_expression
 from nagasim.core.export import plugin_outputs
+from nagasim.core.graphics import COUNTER_PREFIX
 from nagasim.core.outputs import calc_kpis, summarize_game_log
 from nagasim.core.schema import (ModelValidationError, requires_run_length,
                                  prepare, fatal_problems, format_problems)
@@ -341,13 +342,15 @@ class SimSession:
         """
         with peeking(self.ctx):
             rows = _take_dashboard_sample(self.ctx, self.now, self.warmup)
-        widgets = {}
+        widgets, counters = {}, {}
         for _t, name, label, value, _warm in rows:
-            if label == "":
+            if name.startswith(COUNTER_PREFIX):
+                counters[name] = value      # the editor's counters, not what people read
+            elif label == "":
                 widgets[name] = value
             else:
                 widgets.setdefault(name, {})[label] = value
-        return {"t": self.now, "widgets": widgets}
+        return {"t": self.now, "widgets": widgets, **({"graphics": counters} if counters else {})}
 
     # -- edits (D134) ---------------------------------------------------------
     def _log(self, action: str, target: str, value, **extra) -> None:

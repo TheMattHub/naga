@@ -16,11 +16,14 @@ from __future__ import annotations
 import json
 import re
 
+from nagasim.core.graphics import COUNTER_PREFIX
+from nagasim.core.meta import fault as meta_fault, holders as meta_holders
+from nagasim.core.network import unplaced_on_plan
 from nagasim.core.problems import Problem, problem
 from nagasim.core.suggest import did_you_mean
 
-__all__ = ["shape_problems", "asset_3d_problems", "type_problems_unsaid", "fields_at",
-           "QUEUE_DISPLAYS", "DRAW_GUARD", "DRAW_GUARD_MAX", "VIEW_SETTINGS", "view_settings",
+__all__ = ["shape_problems", "meta_problems", "asset_3d_problems", "type_problems_unsaid",
+           "fields_at", "QUEUE_DISPLAYS", "DRAW_GUARD", "DRAW_GUARD_MAX", "VIEW_SETTINGS", "view_settings",
            "view_setting_faults", "view_setting_problems", "checked_draw_guard",
            "applied_draw_guard", "LAYER_KINDS", "checked_layers"]
 
@@ -33,7 +36,10 @@ _JSON_TYPES = {"string": str, "array": list, "object": dict, "boolean": bool}
 # and `cell` (D1507, D1517). A delimiter after the name, so "/view/layers_x" is not one (K2).
 _VIEW_SETTINGS = re.compile(r"/view/(queue_display|draw_guard|layers)(/.*)?"
                             r"|(/submodels/[^/]+)?/blocks/\d+/(layer|queue_row/(count_at|cell)(/.*)?)"
-                            r"|/simulation/queue_limit(/.*)?")   # D1529: W_QUEUE_LIMIT_SETTING
+                            r"|/simulation/queue_limit(/.*)?"   # D1529: W_QUEUE_LIMIT_SETTING
+                            # A graphic's editor-only values: W_GRAPHIC (core/graphics.py)
+                            r"|/annotations/\d+/(place_3d|image|source|points|label|unit|decimals|position|rect"
+                            r"|opacity|color|font_size|title|text)(/.*)?")
 
 # The model display settings in `view` (D1504, D1506), read by the 3D view and `set_view`. Unlike
 # the rest of `view` (set on save, no undo step) they are edits: `set_view_settings`. They live
@@ -41,11 +47,12 @@ _VIEW_SETTINGS = re.compile(r"/view/(queue_display|draw_guard|layers)(/.*)?"
 # bad one (final review M1); `nagasim.core.document` re-exports them.
 QUEUE_DISPLAYS = ("compact", "tall")
 # D1526: limit_2d bounds the 2D canvas's sliding tokens; a 2D token is lighter than a 3D item.
-DRAW_GUARD = {"on": True, "limit": 20000, "limit_2d": 5000}
+DRAW_GUARD = {"on": True, "limit": 20000, "limit_2d": 30000}
 VIEW_SETTINGS = ("queue_display", "draw_guard", "layers")
 # D1512: the kinds of drawn object the 3D view shows or hides; a block's `layer` names a user
 # layer (D1513). `view.layers` maps either to a bool, a missing name being shown (D1516).
-LAYER_KINDS = ("equipment", "tiles", "names", "pads", "items", "floor", "building", "network")
+LAYER_KINDS = ("equipment", "tiles", "names", "pads", "items", "floor", "building", "network",
+               "graphics")
 DRAW_GUARD_MAX = 2_000_000_000     # the dialog's spin box holds a 32-bit int (checkpoint M6)
 _LIMITS = ("limit", "limit_2d")
 
@@ -59,13 +66,24 @@ def view_setting_faults(view) -> list[tuple[str, str, str]]:
 
 def view_setting_problems(layout: dict) -> list[Problem]:
     """W_VIEW_SETTING for each fault `view_setting_faults` finds in *layout*'s `view`, and for
-    a block whose `layer` is not text (D1513), which then shows on no user layer."""
+    a block whose `layer` is not text (D1513) or is a kind's name (an older file's "graphics"),
+    which then shows on no user layer."""
     view = layout.get("view") if isinstance(layout, dict) else None
     out = [problem("W_VIEW_SETTING", f"view: {setting} is not valid; the view uses {default}",
                    path, fields={"case": "default", "setting": setting, "default": default})
            for path, setting, default in view_setting_faults(view)]
     if not isinstance(layout, dict):
         return out
+    dash = layout.get("dashboard")
+    widgets = dash.get("widgets") if isinstance(dash, dict) else None
+    for i, widget in enumerate(widgets if isinstance(widgets, list) else ()):
+        name = widget.get("name") if isinstance(widget, dict) else None
+        if isinstance(name, str) and name.startswith(COUNTER_PREFIX):
+            out.append(problem(
+                "W_VIEW_SETTING", f"dashboard widget {name[:40]!r}: names starting with "
+                f"{COUNTER_PREFIX!r} are a graphic counter's; the panel hides it",
+                f"/dashboard/widgets/{i}/name", hint="rename the widget",
+                fields={"case": "widget_name", "name": name[:40]}))
     scopes = [("", layout.get("blocks"))] + [
         (f"/submodels/{name}", d.get("blocks")) for name, d in
         (layout.get("submodels") or {}).items() if isinstance(d, dict)]
@@ -78,13 +96,26 @@ def view_setting_problems(layout: dict) -> list[Problem]:
                     "the block on no layer", f"{at}/blocks/{i}/layer", block=block.get("name"),
                     hint='a layer name such as "Racks", or remove layer',
                     fields={"case": "layer", "block": block.get("name")}))
+            elif isinstance(layer, str) and layer.strip().lower() in LAYER_KINDS:
+                out.append(problem(
+                    "W_VIEW_SETTING", f"{block.get('name')}: layer {layer[:40]!r} is the name of a "
+                    "layer kind; the 3D view puts the block on no layer", f"{at}/blocks/{i}/layer",
+                    block=block.get("name"), hint="rename the layer, such as \"Racks\"",
+                    fields={"case": "kind_layer", "block": block.get("name"), "layer": layer[:40]}))
+    unplaced = unplaced_on_plan(layout)
+    if unplaced:            # one problem per model, not per block (D1559)
+        total = sum(isinstance(b, dict) for b in layout.get("blocks"))
+        out.append(problem(
+            "W_VIEW_SETTING", f"{len(unplaced)} of {total} blocks have no plan place; the layout view "
+            "places them near their neighbours.", "/blocks", hint="set a layout_position on each block",
+            fields={"case": "partial_plan", "n": len(unplaced), "m": total}))
     return out
 
 
 def view_settings(view: dict | None) -> dict:
     """`{"queue_display", "draw_guard": {"on", "limit", "limit_2d"}, "layers": {name: bool}}` of a
     `view` section, absent keys at their defaults, so a model saved before them opens compact with
-    the guard on at 20,000 (3D) and 5,000 (2D, D1533) and every layer shown (a name missing from `layers` is shown).
+    the guard on at 20,000 (3D) and 30,000 (2D, D1536) and every layer shown (a name missing from `layers` is shown).
     Total (checkpoint I3): a value `set_view_settings` would refuse is read as its default, each
     key on its own, so a bad file opens and draws; `view_setting_faults` names what was replaced."""
     return _read_view(view)[0]
@@ -299,6 +330,35 @@ def asset_3d_problems(layout: dict) -> list[Problem]:
     return out
 
 
+_META_HINTS = {"object": 'write it like {"status": "data", "source": "plant log"}',
+               "value": "write every value as text", "status": "use data, uncertain or assumed",
+               "size": "shorten the note, or keep the long text in a file"}
+
+
+def _meta_reason(case: str, extra: dict) -> str:
+    return {"object": "must be an object of text values",
+            "value": f"value of {extra.get('key')!r} is not text",
+            "status": "status must be data, uncertain or assumed",
+            "size": f"is {extra.get('size')} characters, over 2,000"}[case]
+
+
+def meta_problems(layout: dict) -> list[Problem]:
+    """W_META for each `meta` (D1560) that is not an object of text values, has a status other
+    than data/uncertain/assumed, or is over 2,000 characters: one per bad meta, never an error.
+    The places are named here, not found by the schema walk, which stops above a submodel
+    definition's blocks and inside a distribution object; the layout as saved, so a flattened
+    instance is not counted again."""
+    out: list[Problem] = []
+    for holder, at, where, block in meta_holders(layout):
+        found = meta_fault(holder["meta"])
+        if found is not None:
+            case, extra = found
+            out.append(problem("W_META", f"{where}: meta {_meta_reason(case, extra)}; the run does "
+                               "not read it", f"{at}/meta", block=block, hint=_META_HINTS[case],
+                               fields={"case": case, "where": where[:60], "key": extra.get("key")}))
+    return out
+
+
 def shape_problems(layout: dict) -> list[Problem]:
     """W_UNKNOWN_KEY for every key *layout* holds that the JSON Schema does not, at every
     level the schema closes, with the nearest valid name in the hint; E_FIELD_TYPE for a
@@ -314,6 +374,8 @@ def shape_problems(layout: dict) -> list[Problem]:
             return
         known = node["properties"]
         for key, inner in value.items():
+            if key == "meta" and key in known:
+                continue        # D1560: said by meta_problems, wherever it stands, never E_FIELD_TYPE
             if key in known:
                 said_as_warning = _VIEW_SETTINGS.fullmatch(f"{at}/{key}") is not None
                 wanted = _type_error(inner, known[key]) if depth and not said_as_warning else None
@@ -350,6 +412,7 @@ def shape_problems(layout: dict) -> list[Problem]:
                 fields={"case": "inner", "key": key}))
 
     check(layout, full, "", 0, None)
+    found += meta_problems(layout)
     found += view_setting_problems(layout)
     sim = layout.get("simulation") if isinstance(layout, dict) else None
     if isinstance(sim, dict) and "queue_limit" in sim:      # lazy: see graph_model

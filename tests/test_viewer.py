@@ -306,6 +306,10 @@ def _hostile_model():
                                        "kind": "number", "min": 1, "max": 3, "step": 1}]}
     layout["info"] = {"notes": "__FILES__ __MAIN__ </script><script>alert(2)</script>"}
     layout["view"] = {"tab": "C:/Users/someone/private"}
+    # D1560, ruling M3: the page ships no provenance (a source may name a client's own system).
+    layout["meta"] = {"source": "MARK_M3 top"}
+    layout["blocks"][1]["meta"] = {"source": "MARK_M3 block", "note": HOSTILE}
+    layout["resources"][0]["meta"] = {"status": "data", "source": "MARK_M3 resource"}
     return layout
 
 
@@ -348,6 +352,7 @@ def test_the_page_is_a_constant_shell_and_data_that_cannot_break_out(tmp_path, m
     blocks = _blocks(page)
     shipped = json.loads(blocks["model"])
     assert shipped["info"] == layout["info"] and "view" not in shipped and "private" not in page
+    assert "MARK_M3" not in page and "MARK_M3" not in recorded and "meta" not in shipped
     data = json.loads(blocks["data"])
     assert data["title"] == HOSTILE and data["inputs"][0]["label"] == HOSTILE
     assert data["values"] == {"resources.Server.capacity": 1} and data["frozen"] is None

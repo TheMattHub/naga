@@ -44,11 +44,11 @@ from nagasim.core.distributions import DISTRIBUTION_REGISTRY
 from nagasim.core.schema import CURRENT_VERSION
 from nagasim.modelschema import build_json_schema
 
-__all__ = ["Model", "Level", "Block", "Distribution", "export_python", "main"]
+__all__ = ["Model", "Level", "Block", "Distribution", "weekly_points", "export_python", "main"]
 
 _RECORDS = {f"add_{s.item}": s for s in sections.DOCUMENT_LISTS}
 _TOP = {s.name for s in sections.SECTIONS} - {"blocks", "links", "submodels"} - {
-    s.name for s in sections.DOCUMENT_LISTS}
+    s.name for s in sections.DOCUMENT_LISTS} | {"meta"}
 _SCHEMA = build_json_schema()
 # The run settings, keywords of Model too: the keys the schema gives `simulation`.
 SIMULATION = tuple(_SCHEMA["$defs"]["simulation"]["properties"])
@@ -514,6 +514,57 @@ def _call(target: str, func: str, args: list[str], kwargs: dict) -> str:
     if len(line) <= modelfmt.WIDTH and "\n" not in line:
         return line
     return head + "\n" + "".join(f"    {item},\n" for item in items) + ")"
+
+
+_UNIT_PER_HOUR = {"minutes": 60, "seconds": 3600}
+
+
+def weekly_points(values_168, unit: str = "minutes") -> dict:
+    """Return a repeating ``points`` schedule from 168 hourly values.
+
+    The first value is Monday 00:00. Each run of equal hours becomes one
+    ``[duration, value]`` point, the duration in *unit*. Runs are not merged across
+    the end of the week, so Monday 00:00 stays at time 0 and the period is one week.
+    Use it as ``{"name": ..., "kind": ..., **weekly_points(values)}`` in ``schedules``.
+
+    Parameters
+    ----------
+    values_168 : list of float
+        Exactly 168 numbers, one per hour of the week from Monday 00:00.
+    unit : str
+        ``"minutes"`` (default) or ``"seconds"``, the model's time unit.
+
+    Returns
+    -------
+    dict
+        ``{"points": [[duration, value], ...], "repeat": True}``.
+
+    See Also
+    --------
+    nagasim.build.Model : Takes the schedule in ``schedules``.
+
+    Examples
+    --------
+    >>> from nagasim import build as nb
+    >>> nb.weekly_points([0] * 8 + [2] * 160)["points"]
+    [[480, 0], [9600, 2]]
+    """
+    if unit not in _UNIT_PER_HOUR:
+        raise ValueError(f"unit must be 'minutes' or 'seconds', not {unit!r}")
+    ok = (isinstance(values_168, (list, tuple)) and len(values_168) == 168
+          and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == v
+                  for v in values_168))
+    if not ok:
+        raise ValueError("weekly_points needs a list of exactly 168 numbers, one per hour "
+                         "from Monday 00:00")
+    step = _UNIT_PER_HOUR[unit]
+    points: list = []
+    for v in values_168:
+        if points and points[-1][1] == v:
+            points[-1][0] += step
+        else:
+            points.append([step, v])
+    return {"points": points, "repeat": True}
 
 
 def export_python(layout) -> str:

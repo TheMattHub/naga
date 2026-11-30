@@ -10,11 +10,11 @@ import math
 import numpy as np
 
 _ALLOWED_TOP = {"$schema", "schema_version", "blocks", "links", "resources", "entities", "info",
-                "simulation", "outputs", "scenarios"}
+                "simulation", "outputs", "scenarios", "meta"}
 _CREATE_OK = {"distribution", "dist_params", "e_type", "arrival_mode", "entities_per_arrival",
               "max_arrivals", "start_time"}
 _PROCESS_OK = {"distribution", "dist_params", "resource_name", "e_type", "action", "quantity", "priority"}
-_RES_OK = {"name", "capacity", "discipline"}
+_RES_OK = {"name", "capacity", "discipline", "meta"}     # meta: D1560, never read by a run
 
 
 def _num(params: dict, *keys: str) -> list[float]:

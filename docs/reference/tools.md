@@ -52,7 +52,7 @@ The 106 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 |---|---|---|
 | `get_record_schema` | yes | The JSON Schema of one record of *section*: what `upsert_record` expects. |
 | `list_records` | yes | List every record of one section of the model, as stored. |
-| `upsert_record` |  | Add one record to a section (a resource, schedule, failure, table, ...), or REPLACE the one with the same key. |
+| `upsert_record` |  | Add one record to a section (resource, schedule, failure, ...), or REPLACE the one with the same key. |
 | `remove_record` |  | Delete one record. |
 | `upsert_table_from_csv` |  | Read a CSV under the workspace root into a lookup table. |
 | `list_continuous` | yes | List the model's time-series inputs, levels and flows in one answer. |

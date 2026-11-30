@@ -13,13 +13,14 @@ from pathlib import Path
 import pandas as pd
 
 from nagasim.core.calendar import CalendarError, model_calendar
+from nagasim.core.graphics import COUNTER_PREFIX
 from nagasim.core.outputs import ci95_by_object_long, timeseries_mean
 from nagasim.core.stats import ci95
 from nagasim.core.timeunits import factor
 
 log = logging.getLogger(__name__)
 
-__all__ = ["write_sheet", "concat_runs", "calendar_of", "with_datetimes",
+__all__ = ["write_sheet", "concat_runs", "calendar_of", "with_datetimes", "without_counter_rows",
            "export_workbook", "export_csv_folder", "plugin_outputs", "ARTIFACTS_KEY",
            "PROBLEMS_KEY", "LIVE_KEY"]
 
@@ -370,6 +371,8 @@ def export_workbook(results: dict[str, pd.DataFrame], out_path, layout: dict | N
                            ("slot_summary", "Queue slots"),
                            ("plugin_kpis", "Plugin KPIs")):
             frame = results.get(key)
+            if key == "dashboard":
+                frame = without_counter_rows(frame)
             if frame is not None and not frame.empty:
                 write_sheet(wr, frame, sheet)
         for key, sheet in (("entity_log", "Entities"), ("resource_log", "Resources"),
@@ -384,6 +387,14 @@ def export_workbook(results: dict[str, pd.DataFrame], out_path, layout: dict | N
     return out_path
 
 
+def without_counter_rows(frame: pd.DataFrame) -> pd.DataFrame:
+    """The "dashboard" frame without a graphic counter's "@<id>" rows: they feed the canvas,
+    not what people read (a model with only counters has no dashboard to show)."""
+    if frame is None or frame.empty or "Widget" not in frame:
+        return frame
+    return frame[~frame["Widget"].astype(str).str.startswith(COUNTER_PREFIX)]
+
+
 def export_csv_folder(results: dict[str, pd.DataFrame], directory) -> Path:
     """Write one CSV per result frame into *directory* (ROADMAP 2.4 C): the
     shared implementation behind both `ui/results.py`'s CSV export action and
@@ -393,5 +404,10 @@ def export_csv_folder(results: dict[str, pd.DataFrame], directory) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     for key, df in results.items():
         if isinstance(df, pd.DataFrame):
+            if key == "dashboard":
+                shown = without_counter_rows(df)
+                if shown.empty and not df.empty:
+                    continue
+                df = shown
             df.to_csv(directory / f"{key}.csv", index=False)
     return directory

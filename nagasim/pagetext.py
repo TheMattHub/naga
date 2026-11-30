@@ -98,7 +98,8 @@ class Refusal(ValueError):
 
 # "twin.": the monitor's sentences Python words (`monitor.summary`, its event lines, #1762);
 # "unit.": time units, named in Python into a page's data.
-_PYTHON_AREAS = ("error.", "lever.", "measured.", "monitor.", "twin.", "unit.")
+# "site.": the hosted page's own words, kept out of every other page so a mailed one stays as it was.
+_PYTHON_AREAS = ("error.", "lever.", "measured.", "monitor.", "site.", "twin.", "unit.")
 
 
 def page_words(words: dict, areas: tuple = ()) -> dict:

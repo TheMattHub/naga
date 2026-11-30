@@ -31,6 +31,7 @@ A schedule or a failure never interrupts a job in service. The unit goes out of 
 | `resources` | list of string | yes |  |  | The resources that fail; each one fails and recovers on its own, drawing its own times. |
 | `uptime` | duration | yes |  | time (`uptime.time_unit`) | A duration spec: a distribution, its parameters and an optional unit. Used by link delays and failure uptime/downtime. |
 | `downtime` | duration | yes |  | time (`downtime.time_unit`) | A duration spec: a distribution, its parameters and an optional unit. Used by link delays and failure uptime/downtime. |
+| `meta` | meta |  |  |  | Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
 

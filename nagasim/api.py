@@ -1137,6 +1137,9 @@ def main(argv=None) -> int:
                         help="with --player or --export player:PATH: " + ASKED_HELP)
     parser.add_argument("--lang", choices=("en", "it"), default="en",
                         help="with --player or --export player:PATH: the language of the page (default en)")
+    parser.add_argument("--loop", action="store_true",
+                        help="with --player or --export player:PATH: the page plays the run again from "
+                             "the warm-up's end when it reaches the end")
     parser.add_argument("--state", default=None, metavar="FILE",
                         help="start from this state document (`naga state take`): "
                              "the run's clock starts where the state was taken and its "
@@ -1267,7 +1270,7 @@ def main(argv=None) -> int:
         try:
             # "<fmt> written to" must not land inside the --json document
             with redirect_stdout(sys.stderr) if args.as_json else ExitStack():
-                _run_export(spec, results, args.model, layout, recorder, asked, args.lang)
+                _run_export(spec, results, args.model, layout, recorder, asked, args.lang, args.loop)
         except ValueError as exc:       # e.g. a player over its size limit
             print(f"--export: {exc}")
             return 1
@@ -1327,10 +1330,10 @@ def _needs_trace(specs) -> bool:
 
 
 def _run_export(spec: str, results, model_path: str, layout=None, trace=None, asked=None,
-                language=None) -> None:
+                language=None, loop: bool = False) -> None:
     """One `--export FORMAT:PATH` entry (ROADMAP 2.4 C): FORMAT is a key in
     `nagasim.exporters.EXPORTER_REGISTRY` (built-in or plugin-added). *asked* (`--asked`)
-    reaches the player only, and so does *language* (`--lang`, D1056)."""
+    reaches the player only, and so do *language* (`--lang`, D1056) and *loop* (`--loop`, D1542)."""
     from nagasim.exporters import EXPORTER_REGISTRY
 
     fmt, _, out_path = spec.partition(":")
@@ -1350,6 +1353,8 @@ def _run_export(spec: str, results, model_path: str, layout=None, trace=None, as
         extra["pictures"] = disk_pictures(layout, model_path)
         if language:
             extra["language"] = language
+        if loop:
+            extra["loop"] = True
     exporter.write(results, out_path, layout=layout,
                    title=Path(model_path).stem, **extra)
     print(f"{exporter.name} written to {out_path}")

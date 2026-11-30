@@ -3,6 +3,7 @@ check "the same view state from a recorded log and from the simulated run it was
 live, and a state from what a plant looks like now."""
 import json
 import random
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -719,7 +720,9 @@ def _on_disk(tmp_path, model):
 def test_naga_plant_from_a_starter_mapping_to_a_player_a_trace_and_a_state(tmp_path, capsys):
     model, mapping, log = _on_disk(tmp_path, _slow_line())
     assert plant.main(["init", model, "--out", mapping]) == 0
+    capsys.readouterr()
     assert plant.main(["check", mapping, model]) == 0
+    assert capsys.readouterr().out.count("W_PLANT_EPOCH") == 1      # goal 7: said once
     assert plant.main(["mock", model, "--map", mapping, "--out", log, "--seed", "1"]) == 0
     lines = Path(log).read_text(encoding="utf-8").splitlines()
     Path(log).write_text("\n".join(line for line in lines
@@ -739,6 +742,33 @@ def test_naga_plant_from_a_starter_mapping_to_a_player_a_trace_and_a_state(tmp_p
     assert state.main(["check", model, taken]) == 0
     assert plant.main(["init", model, "--anonymous"]) == 0
     assert json.loads(capsys.readouterr().out.split("\n", 1)[1])["signals"][-1]["as"] == "queue"
+
+
+def test_the_placeholder_epoch_is_noted_in_init_and_gone_once_it_is_set(tmp_path, capsys):
+    model, mapping, _log = _on_disk(tmp_path, _slow_line())
+    made = plant.scaffold(_slow_line())
+    assert "epoch" in made["description"] and made["time"]["epoch"] == plant.PLACEHOLDER_EPOCH
+    assert plant.check(made) == []              # a placeholder is a hint, not a refusal
+    assert len(plant.epoch_hint(made)) == 1
+    made["time"]["epoch"] = "2026-10-05T06:00:00+02:00"
+    assert plant.epoch_hint(made) == []
+    Path(mapping).write_text(json.dumps(made), encoding="utf-8")
+    assert plant.main(["check", mapping, model]) == 0
+    assert "W_PLANT_EPOCH" not in capsys.readouterr().out
+
+
+def test_a_replay_player_of_a_building_only_model_opens_on_the_layout_view(tmp_path):
+    """#2092 (feedback item 14): a building and plan places on the blocks, no network."""
+    base = _slow_line()
+    for block, at in zip(base["blocks"], ([10, 10], [30, 10], [50, 10])):
+        block["layout_position"] = at
+    base["building"] = {"extent": [0, 0, 60, 20], "rooms": [{"name": "Hall", "rect": [0, 0, 60, 20]}]}
+    model, mapping, log = _on_disk(tmp_path, base)
+    page = str(tmp_path / "p.html")
+    assert plant.main(["init", model, "--out", mapping]) == 0
+    assert plant.main(["mock", model, "--map", mapping, "--out", log, "--seed", "1"]) == 0
+    assert plant.main(["replay", mapping, model, log, "--player", page]) == 0
+    assert '"view":"layout"' in re.sub(r'"view":\s+', '"view":', Path(page).read_text(encoding="utf-8"))
 
 
 def test_naga_plant_check_says_why_a_mapping_may_not_be_used(tmp_path, capsys):
@@ -822,10 +852,17 @@ def test_the_agent_tool_checks_a_mapping_and_replays_a_log_under_the_workspace_r
     plant.main(["init", model, "--out", mapping])
     plant.main(["mock", model, "--map", mapping, "--out", log])
     checked = T.call("get_plant_timeline", model="line", mapping="line.plantmap.json")
-    assert checked["problems"] == [] and checked["signals"] == 5 and "events" not in checked
+    # final review I4: the scaffold's placeholder epoch is told, as a warning that replays anyway
+    assert [p["code"] for p in checked["problems"]] == ["W_PLANT_EPOCH"]
+    assert checked["signals"] == 5 and "events" not in checked
     replayed = T.call("get_plant_timeline", model="line", mapping="line.plantmap.json",
                       log="plant.jsonl")
     assert replayed["events"] == replayed["observations"] > 20 and not replayed["truncated"]
+    assert replayed["problems"][0]["code"] == "W_PLANT_EPOCH"
+    dated = json.loads(Path(mapping).read_text(encoding="utf-8"))
+    dated["time"]["epoch"] = "2026-11-30T06:00:00+00:00"
+    Path(mapping).write_text(json.dumps(dated), encoding="utf-8")
+    assert T.call("get_plant_timeline", model="line", mapping="line.plantmap.json")["problems"] == []
     assert replayed["blocks"] and replayed["resources"][0]["name"] == "Server"
     assert T.TOOLS["get_plant_timeline"].read_only
     assert set(T.TOOLS["get_plant_timeline"].input_schema["properties"]) == {"model", "mapping", "log"}

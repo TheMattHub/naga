@@ -176,10 +176,10 @@ def test_a_pallet_as_long_as_its_module_runs_with_a_gap():
         run_env(module(1.25), 100)
 
 
-def test_a_typed_belt_is_refused_in_a_state_by_name():
+def test_a_typed_belt_with_a_merge_is_refused_in_a_state_by_name():
     doc = merge_doc("SIDE")
     doc["simulation"]["time_limit"] = 30
-    assert state.refused_kind(doc) == "a typed conveyor"
+    assert state.refused_kind(doc) == "a typed conveyor with stops, diverts or merges"   # D1576
 
 
 def test_a_part_on_or_held_by_a_typed_belt_in_an_initial_state_is_a_plain_limit():

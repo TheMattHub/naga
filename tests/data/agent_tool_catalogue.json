@@ -1080,7 +1080,7 @@
     "read_only": true
   },
   {
-    "description": "List every record of one section of the model, as stored.\n\nRecord sections: resources, resource_sets, schedules, failures, tables,\nsequences, variables, entities, timeseries_inputs, levels, flows,\nconversions, fixed_costs, fleets, motion_profiles, robots, pallet_patterns, zones,\nchargers, auxiliaries, delays, subscripts, agent_types, populations, reality_checks and orders\n(keyed by \"id\"; every other section by \"name\"). Record shape: schema\n$defs/<item>, see get_record_schema.\n\nSequences are the routings: the operation order a product follows through the\nstations (a ROUTE block sends an entity whose `sequence` attribute names one to\neach step's STATION); the answer adds \"stations\", the model's STATION blocks.\nOrders are released jobs with a due date (\"make `quantity` of `entity_type` on\nrouting `sequence`, released at `release`, due at `due`\", base time unit); the\nanswer adds \"releases\", the CREATE blocks in Orders mode. Read them before\nwriting a sequence or an order name anywhere else.",
+    "description": "List every record of one section of the model, as stored.\n\nRecord sections: resources, resource_sets, schedules, failures, tables,\nsequences, variables, entities, timeseries_inputs, levels, flows,\nconversions, fixed_costs, fleets, motion_profiles, robots, pallet_patterns, zones,\nchargers, auxiliaries, delays, subscripts, agent_types, populations, reality_checks, orders and annotations\n(keyed by \"id\"; every other section by \"name\"). Record shape: schema\n$defs/<item>, see get_record_schema.\n\nSequences are the routings: the operation order a product follows through the\nstations (a ROUTE block sends an entity whose `sequence` attribute names one to\neach step's STATION); the answer adds \"stations\", the model's STATION blocks.\nOrders are released jobs with a due date (\"make `quantity` of `entity_type` on\nrouting `sequence`, released at `release`, due at `due`\", base time unit); the\nanswer adds \"releases\", the CREATE blocks in Orders mode. Read them before\nnaming a sequence or an order elsewhere.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -1126,7 +1126,7 @@
     "read_only": true
   },
   {
-    "description": "Add one record to a section (a resource, schedule, failure, table, ...), or REPLACE the\none with the same key.\n\nThe record is stored as given (record shape: schema $defs/<item>, see\nget_record_schema) and the answer reports the validation problems the edit\nintroduced or fixed -- a missing field, a wrong type, a reference to\nsomething undeclared. To change one field, list_records, edit, upsert.\n\nTypical first records: a \"resources\" entry {\"name\", \"capacity\"} for a\nPROCESS/SEIZE to seize; a \"variables\" entry {\"name\", \"initial\"} before an\nexpression reads it; a \"tables\" entry for TABLE(\"name\", k); a \"levels\" and\na \"flows\" entry for continuous quantities. An agent type's `python` cannot\nbe written here: code needs the human's consent.",
+    "description": "Add one record to a section (resource, schedule, failure, ...), or REPLACE the one\nwith the same key.\n\nThe record is stored as given (record shape: schema $defs/<item>, see\nget_record_schema) and the answer reports the validation problems the edit\nintroduced or fixed -- a missing field, a wrong type, an undeclared\nreference. To change one field, list_records, edit, upsert. An image\nreads \"<image N chars ..>\"; send that or none to keep it.\n\nFirst records: \"resources\" {\"name\", \"capacity\"} for a PROCESS/SEIZE;\n\"variables\" {\"name\", \"initial\"} before an expression reads it; \"tables\" for\nTABLE(\"name\", k); \"levels\" and \"flows\" for continuous values; \"annotations\"\nfor graphics. An agent type's `python` cannot be written here (needs consent).",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -6857,7 +6857,7 @@
       "additionalProperties": false,
       "properties": {
         "draw_guard": {
-          "description": "on, limit, limit_2d: pause 3D over limit, skip 2D over limit_2d; off/looser waits for the user to Allow in the app.",
+          "description": "on, limit, limit_2d: pause 3D over limit, sample 2D over limit_2d; off/looser waits for the user to Allow in the app.",
           "type": [
             "object",
             "null"

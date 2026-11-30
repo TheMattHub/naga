@@ -16,6 +16,7 @@ import logging
 import math
 from contextlib import contextmanager
 
+from nagasim.core import graphics
 from nagasim.core.expressions import ExpressionError, ExpressionScope, compile_expression
 
 __all__ = ["sample_interval", "Sampler", "build_dashboard_widgets", "count_departures"]
@@ -137,7 +138,7 @@ def build_dashboard_widgets(layout: dict) -> list[tuple[str, list[tuple[str, obj
         else:
             series = [("", compile_expression(str(entry.get("expr", "0"))))]
         widgets.append((name, series))
-    return widgets
+    return widgets + graphics.build_counter_exprs(layout)
 
 
 def _take_dashboard_sample(ctx, t: float, warmup: float) -> list[tuple]:

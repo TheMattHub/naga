@@ -177,3 +177,20 @@ Nothing from a log is ever text in a player file: an item's id becomes a number,
 comes from the mapping and the model. The one exception is an order's id, a plain id, which a
 state, a recommendation and the order results name the order by. At most 100 000 orders are
 known at once.
+
+## Building a model from plant data
+
+A model built from plant data is only as good as the numbers it was given, so a generator should say where each number came from, and the engine gives it three things to do that. Each is plain data: nothing in it reads a path or a URL, and the run ignores it.
+
+- **`meta`** on a block, a resource, a schedule, a table, a failure or a distribution object: `{"status": "data" | "uncertain" | "assumed", "source": "...", "note": "..."}`, with any other text keys kept. It is at most 2,000 characters of compact JSON; a faulty one is one `W_META` warning and the model still runs. The editor shows it on hover for blocks and for resource, schedule and table rows. When a person changes a part's values by hand in the editor, it adds `"edited": "by hand"` to that part's `meta`; an agent or a script never does. The viewer and the mailed or hosted player strip every `meta`, since a source may name a client's internal system.
+- **`weekly_points(values_168, unit="minutes")`** in `nagasim.build` turns an hour-of-week array (Monday 00:00 first) into a repeating `points` schedule, with each run of equal hours as one point. No calendar is needed.
+- **`quantiles`** on an `EmpiricalContinuous` distribution takes n + 1 rising edges and gives each of the n bins the same probability, so a table of percentiles from the plant becomes a distribution without working out weights. Given beside `values` and `probs`, `quantiles` is used and one `W_EMPIRICAL_CONTINUOUS` warning says the other two are ignored.
+
+A model with a `building` and a `layout_position` on its blocks opens the player on the floor plan, and a block with no place is drawn next to its neighbours with one warning, so a generator that places only some blocks still gets a readable picture. Together these let a model say what it knows, what it guessed and where it came from.
+
+```python
+from nagasim import build
+
+hours = [0] * 8 + [2] * 160            # capacity 0 for the first 8 hours, then 2
+print(build.weekly_points(hours)["points"])   # [[480, 0], [9600, 2]]
+```

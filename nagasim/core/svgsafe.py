@@ -24,8 +24,10 @@ What is refused, and why:
 * any `href`/`xlink:href` that is not a `#fragment`, and any `url(...)` that
   does not point at a `#fragment` -- no external references at all.
 * `javascript:` / `data:` anywhere in an attribute value.
-* the same `url(...)` and `http(s):` references in an element's TEXT (a `<style>`
-  holds CSS), and `@import` anywhere: no external references at all.
+* the same `url(...)` and `http(s):` references in an element's TEXT or in the text
+  after a child (its tail; a `<style>` holds CSS), and `@import` anywhere: no external
+  references at all. A backslash in a `<style>` or a `style` attribute is refused too: a CSS
+  escape (a backslash and hex digits) could spell `url(` or `@import` past these checks.
 * an animation (`animate`, `animateTransform`, `animateMotion`) that targets an
   `href` or whose `to`/`from`/`values`/`by` holds an address; `<set>` is refused
   outright. An animation could otherwise point an allowed element elsewhere.
@@ -87,6 +89,10 @@ def check_svg(text: str, *, max_bytes: int = MAX_SVG_BYTES) -> list[str]:
     an empty list means it is safe. Never raises."""
     if not isinstance(text, str) or not text.strip():
         return ["the graphic is empty"]
+    if len(text) > MAX_SVG_BYTES:
+        # A model's picture may be 512,000 characters: the cache keeps its key alive, so 2,048
+        # of them could hold a gigabyte. Their callers remember the verdict by hash instead.
+        return list(_check_svg.__wrapped__(text, max_bytes))
     return list(_check_svg(text, max_bytes))
 
 
@@ -96,7 +102,10 @@ def check_svg(text: str, *, max_bytes: int = MAX_SVG_BYTES) -> list[str]:
 # caller can never edit the cached verdict.
 @lru_cache(maxsize=2048)
 def _check_svg(text: str, max_bytes: int) -> tuple[str, ...]:
-    size = len(text.encode("utf-8"))
+    try:
+        size = len(text.encode("utf-8"))
+    except UnicodeEncodeError:      # a lone surrogate: JSON text may hold "\ud800"
+        return ("the graphic holds a character that is not valid Unicode",)
     if size > max_bytes:
         return (f"the graphic is {size} bytes, over the {max_bytes} byte cap",)
 
@@ -124,6 +133,8 @@ def _check_svg(text: str, max_bytes: int) -> tuple[str, ...]:
         for raw_key, value in element.attrib.items():
             problems += _check_attribute(tag, _localname(raw_key), str(value))
         problems += _check_text(tag, element.text or "")
+        # A child's tail is its parent's text: `<style><g/>url(...)</style>` is CSS too.
+        problems += _check_text(tag, "".join(child.tail or "" for child in element))
         if tag in _ANIMATIONS:
             problems += _check_animation(tag, element)
     problems += _check_fill(root, fills)
@@ -166,6 +177,8 @@ def _numbers(text: str) -> list[float]:
 def _check_text(tag: str, text: str) -> list[str]:
     """An element's text (CSS in a `<style>`) holds no external reference."""
     lowered = text.lower()
+    if tag == "style" and "\\" in text:
+        return ["<style>'s text holds a CSS escape (a backslash)"]
     if re.search(r"https?:", lowered):
         return [f"<{tag}>'s text names an address"]
     for _quote, target in _URL_REF.findall(text):
@@ -193,6 +206,8 @@ def _check_attribute(tag: str, key: str, value: str) -> list[str]:
         return [f"<{tag}> references '{value[:60]}' outside the document"]
     if "javascript:" in lowered.replace(" ", ""):
         return [f"<{tag}>'s '{key}' contains a javascript: URL"]
+    if key == "style" and "\\" in value:
+        return [f"<{tag}>'s style holds a CSS escape (a backslash)"]
     if "data:" in lowered:
         return [f"<{tag}>'s '{key}' embeds a data: URL"]
     for _quote, target in _URL_REF.findall(value):

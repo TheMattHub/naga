@@ -38,6 +38,7 @@ A schedule or a failure never interrupts a job in service. The unit goes out of 
 | `cost_per_use` | number |  | `0.0` | money | Cost added each time a unit is seized. |
 | `cost_time_unit` | choice |  | `"hours"` |  | Unit cost_busy/cost_idle are quoted per. One of `base`, `milliseconds`, `seconds`, `minutes`, `hours`, `days`, `weeks`, `months`, `years`. |
 | `power` | object |  |  |  | kW per unit while busy/idle/blocked/down/off_shift; absent keys are 0, "blocked" defaults to "busy" (a blocked unit is seized). |
+| `meta` | meta |  |  |  | Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
 

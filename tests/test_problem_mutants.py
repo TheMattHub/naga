@@ -173,6 +173,9 @@ MUTANTS = {
     "E_UNKNOWN_DISTRIBUTION": _set("blocks.1.params.distribution", "NotADistribution"),
     "E_DIST_PARAM_UNKNOWN": _set("blocks.1.params.dist_params", {"rat": 1.25}),
     "E_DIST_PARAM_VALUE": _set("blocks.1.params.dist_params", {"rate": -1.0}),
+    "W_EMPIRICAL_CONTINUOUS": _all(_set("blocks.1.params.distribution", "EmpiricalContinuous"),
+                                   _set("blocks.1.params.dist_params",
+                                        {"values": [1, 2], "probs": [1.0], "quantiles": [0, 1, 2]})),
     "E_PARAM_UNKNOWN": _set("blocks.1.params.not_a_param", 1),
     "E_PARAM_TYPE": _set("blocks.1.params.resource_name", 5),
     "E_WARMUP_PAST_END": _set("simulation.warmup", 2000),
@@ -239,7 +242,7 @@ MUTANTS = {
     "E_ANNOTATION_ID": _add("annotations", {"id": "", "kind": "text", "text": "x", "position": [0, 0]}),
     "E_DUPLICATE_ANNOTATION": _add("annotations", {"id": "a", "kind": "text", "text": "x", "position": [0, 0]},
                                    {"id": "a", "kind": "text", "text": "x", "position": [0, 0]}),
-    "E_ANNOTATION_KIND": _add("annotations", {"id": "a", "kind": "arrow", "text": "x", "position": [0, 0]}),
+    "E_ANNOTATION_KIND": _add("annotations", {"id": "a", "kind": "bubble", "text": "x", "position": [0, 0]}),     # arrow is a kind since plan O
     "E_ANNOTATION_SHAPE": _add("annotations", {"id": "a", "kind": "text", "text": "x", "position": [0]}),
     "E_BACKGROUND": _set("background", {"path": "", "position": [0, 0]}),
     "E_DASHBOARD_NAME": _set("dashboard", {"widgets": [{"name": "", "kind": "kpi", "expr": "TNOW"}]}),
@@ -281,7 +284,10 @@ MUTANTS = {
     "E_FIELD_RANGE": _set("resources.0.capacity", -1),
     "E_FIELD_TYPE": _set("resources.0.capacity", "two"),
     "W_UNKNOWN_KEY": _set("entities.0.cost", 1),
+    "W_META": _set("blocks.0.meta", "from a plant log"),       # D1560
     "W_VIEW_SETTING": _set("view.queue_display", "huge"),     # checkpoint I3 (plan K1)
+    "W_GRAPHIC": _add("annotations", {"id": "c", "kind": "counter", "position": [0, 0], "decimals": 7,
+                                     "source": {"of": "wip"}}),     # D1550-D1552, plan O
     "W_QUEUE_LIMIT_SETTING": _set("simulation.queue_limit", {"on": "yes"}),     # D1529
     "W_QUEUE_LEAVE_LINK_UNUSED": _all(_add("blocks", {"name": "dispose_2", "type": "DISPOSE", "position": [840, 480]}),
                                       _add("links", {"source": "process_1", "target": "dispose_2"})),
@@ -406,7 +412,7 @@ WITHOUT_A_MUTANT = {
     "W_AGENT_STATE_COMPOSITE", "W_AVAILABLE_IS_CAPACITY", "W_BACKGROUND_MISSING", "W_BLOCKING_LOOP",
     "W_CONVEYOR_LEVEL_KEY", "W_CONVEYOR_STOP_HELD", "W_CONVEYOR_TRANSIT", "W_CONVEYOR_ZONE",
     "W_CREATE_NO_ORDERS", "W_DATA_ALLOW_NETWORK_IGNORED", "W_DISPATCH_FORECAST", "W_DISPATCH_MIXED",
-    "W_EMPIRICAL_CONTINUOUS", "W_FLOW_CLOCK_NO_GRID", "W_INITIAL_STATE_WARMUP",
+    "W_FLOW_CLOCK_NO_GRID", "W_INITIAL_STATE_WARMUP",
     "W_INVESTMENT_NO_CAPEX", "W_INVESTMENT_ONE_SCENARIO", "W_LIBRARY_ITEM_CLASH", "W_NO_CHARGER",
     "W_OPENING_OFF_WALL", "W_ORDERS_NOT_CONSUMED", "W_ORDER_DUE_BEFORE_RELEASE", "W_ORDER_FIELD",
     "W_PLAN_STATION_UNKNOWN", "W_PREEMPT_NO_PRIORITY", "W_QUEUE_ROW_CROSSING",

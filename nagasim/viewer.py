@@ -28,6 +28,7 @@ import re
 import time
 
 from nagasim import dashboard, experiments, pagefmt, pagetext
+from nagasim.core import meta as meta_mod
 from nagasim.core.problems import Problem, problem
 from nagasim.core.schema.sections_validation import DASHBOARD_LIMITS
 from nagasim.core.timeunits import units_of
@@ -1722,7 +1723,8 @@ def build_viewer(layout, path, *, runtime=None, title: str | None = None,
             on_progress(done, 5)
 
     full = load_layout(layout)
-    model = {key: value for key, value in full.items() if key not in _NOT_SHIPPED}
+    # D1560 (ruling M3): no `meta` either; a source may name a client's internal system.
+    model = meta_mod.stripped({key: value for key, value in full.items() if key not in _NOT_SHIPPED})
     problems = viewer_problems(model) + [p for p in dashboard.check_inputs(model)
                                          if p.severity == "error"]
     if problems:

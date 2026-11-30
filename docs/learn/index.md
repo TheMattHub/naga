@@ -36,6 +36,7 @@ If you know what you want to do, find it here. Each row names one page, and a ro
 | How sure am I, given my input data? Input uncertainty | [How sure am I, given my input data? Input uncertainty](../goals/input-uncertainty.md) |
 | Calibrate a model to data | [How do I calibrate a model to data?](../goals/calibrate-to-data.md) |
 | Connect live data end to end | [How do I connect live data end to end?](../goals/connect-live-data.md) |
+| Prove PLC logic on an emulated line | No tutorial yet |
 | Plan or schedule jobs | [How do I plan or schedule jobs?](../goals/plan-or-schedule-jobs.md) |
 | Drive a study from an AI agent | [How do I drive a study from an AI agent?](../goals/drive-a-study-from-an-ai-agent.md) |
 | Import a Vensim or XMILE model | [How do I import a Vensim or XMILE model?](../goals/import-vensim-xmile.md) |

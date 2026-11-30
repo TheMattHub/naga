@@ -9,7 +9,7 @@ from nagasim.core.distributions import DISTRIBUTION_REGISTRY, get_available_dist
 from nagasim.core.expressions import FUNCTION_NOTES, FUNCTIONS, RESERVED_NAMES
 
 from .core import (MAX_PROBLEMS, ToolError, _document_args, _first_sentence, _problem_dicts,
-                   logic_problems, tool, workspace)
+                   _tell, logic_problems, tool, workspace)
 
 # ============================================================ reference tools
 @tool(read_only=True, returns={"block_types": list})
@@ -170,4 +170,4 @@ def validate_model(model: str) -> dict:
             "warnings": len(problems) - len(errors),
             "requires_run_length": schema_mod.requires_run_length(layout),
             "truncated": max(0, len(problems) - MAX_PROBLEMS),
-            "problems": _problem_dicts(problems)}
+            "problems": _tell(doc, _problem_dicts(problems))}

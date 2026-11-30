@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import shutil
 import tomllib
 from fnmatch import fnmatch
 from pathlib import Path
@@ -67,11 +68,14 @@ def test_skill_cli_copies_and_refuses_overwrite(tmp_path, capsys):
     from nagasim import cli
     assert cli.main(["skill", "--copy", str(tmp_path)]) == 0
     assert (tmp_path / "simulation-study" / "references" / "method.md").is_file()
+    assert (tmp_path / "emulating-plc-logic-in-oip" / "references" / "worked-example.md").is_file()
     (tmp_path / "simulation-study" / "SKILL.md").write_text("edited", encoding="utf-8")
+    shutil.rmtree(tmp_path / "emulating-plc-logic-in-oip")  # one folder present still refuses
     capsys.readouterr()
     assert cli.main(["skill", "--copy", str(tmp_path)]) == 1
     assert "--force" in capsys.readouterr().err
     assert (tmp_path / "simulation-study" / "SKILL.md").read_text(encoding="utf-8") == "edited"
+    assert not (tmp_path / "emulating-plc-logic-in-oip").exists()
     assert cli.main(["skill", "--copy", str(tmp_path), "--force"]) == 0
     assert (tmp_path / "simulation-study" / "SKILL.md").read_text(encoding="utf-8").startswith("---")
 

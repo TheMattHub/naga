@@ -4,6 +4,7 @@ network graph and the CSV readers that feed records).
 """
 from __future__ import annotations
 
+import hashlib
 import math
 from typing import Literal
 
@@ -26,12 +27,26 @@ LookupMode = Literal[LOOKUP_MODES]     # a closed set as an enum in the schema (
 # tools whose arguments restated the JSON Schema by hand and drifted from it.
 # The record shape IS the schema's $def; get_record_schema hands it out.
 RECORD_TOOL_SECTIONS = tuple(s.name for s in sections.SECTIONS
-                             if s.record or s.name == "orders")
+                             if s.record or s.name in ("orders", "annotations"))
 _SECTIONS_HINT = ("one of: " + ", ".join(RECORD_TOOL_SECTIONS) + ". Blocks, links, the network, "
                   "scenarios and the simulation settings have their own tools.")
 _RECORD_DOC = {"model": "Workspace model name.",
                "section": "Record section, e.g. \"resources\", \"tables\", \"levels\", "
                           "\"agent_types\", \"orders\" (get_record_schema lists them all)."}
+
+
+def _image_note(image) -> str:
+    """How an answer shows an image item's picture: its size and a short hash, never the data."""
+    text = image.get("svg") or image.get("png") if isinstance(image, dict) else None
+    text = text if isinstance(text, str) else repr(image)
+    return f"<image {len(text)} chars sha256:{hashlib.sha256(text.encode('utf-8', 'replace')).hexdigest()[:8]}>"
+
+
+def _shown(record: dict) -> dict:
+    out = dict(record)
+    if "image" in out:
+        out["image"] = _image_note(out["image"])
+    return out
 
 
 def _record_section(section: str) -> str:
@@ -90,7 +105,7 @@ def list_records(model: str, section: str) -> dict:
     Record sections: resources, resource_sets, schedules, failures, tables,
     sequences, variables, entities, timeseries_inputs, levels, flows,
     conversions, fixed_costs, fleets, motion_profiles, robots, pallet_patterns, zones,
-    chargers, auxiliaries, delays, subscripts, agent_types, populations, reality_checks and orders
+    chargers, auxiliaries, delays, subscripts, agent_types, populations, reality_checks, orders and annotations
     (keyed by "id"; every other section by "name"). Record shape: schema
     $defs/<item>, see get_record_schema.
 
@@ -100,12 +115,13 @@ def list_records(model: str, section: str) -> dict:
     Orders are released jobs with a due date ("make `quantity` of `entity_type` on
     routing `sequence`, released at `release`, due at `due`", base time unit); the
     answer adds "releases", the CREATE blocks in Orders mode. Read them before
-    writing a sequence or an order name anywhere else.
+    naming a sequence or an order elsewhere.
     """
     key = _record_section(section)
     doc = workspace().document(model)
     answer = {"model": model, "section": section, "key": key,
-              "records": [dict(r) for r in getattr(doc, section)]}
+              "records": [_shown(r) if section == "annotations" else dict(r)
+                          for r in getattr(doc, section)]}
     # S2-15 (P09b): list_sequences and list_orders were this tool plus one cross-reference each.
     if section == "sequences":
         answer["stations"] = sorted(b.name for b in doc.blocks.values() if b.type == "STATION")
@@ -121,19 +137,19 @@ _document_args("upsert_record", **_RECORD_DOC,
 
 @tool(returns={**EDIT, "section": str, "record": str})
 def upsert_record(model: str, section: str, record: dict) -> dict:
-    """Add one record to a section (a resource, schedule, failure, table, ...), or REPLACE the
-    one with the same key.
+    """Add one record to a section (resource, schedule, failure, ...), or REPLACE the one
+    with the same key.
 
     The record is stored as given (record shape: schema $defs/<item>, see
     get_record_schema) and the answer reports the validation problems the edit
-    introduced or fixed -- a missing field, a wrong type, a reference to
-    something undeclared. To change one field, list_records, edit, upsert.
+    introduced or fixed -- a missing field, a wrong type, an undeclared
+    reference. To change one field, list_records, edit, upsert. An image
+    reads "<image N chars ..>"; send that or none to keep it.
 
-    Typical first records: a "resources" entry {"name", "capacity"} for a
-    PROCESS/SEIZE to seize; a "variables" entry {"name", "initial"} before an
-    expression reads it; a "tables" entry for TABLE("name", k); a "levels" and
-    a "flows" entry for continuous quantities. An agent type's `python` cannot
-    be written here: code needs the human's consent.
+    First records: "resources" {"name", "capacity"} for a PROCESS/SEIZE;
+    "variables" {"name", "initial"} before an expression reads it; "tables" for
+    TABLE("name", k); "levels" and "flows" for continuous values; "annotations"
+    for graphics. An agent type's `python` cannot be written here (needs consent).
     """
     key = _record_section(section)
     if not isinstance(record, dict) or not isinstance(record.get(key), str) or not record[key]:
@@ -149,7 +165,19 @@ def upsert_record(model: str, section: str, record: dict) -> dict:
             raise ToolError("E_PYTHON_NOT_AGENT_SETTABLE",
                             "an agent type's `python` cannot be set or changed through a tool",
                             "leave `python` as it is; a human edits agent Python in the editor")
-    doc.upsert_record(section, dict(record))
+    record = dict(record)
+    if section == "annotations":
+        # list_records shows a picture as "<image N chars sha256:...>": that text, or no image,
+        # keeps the stored picture, so the list-edit-upsert loop never carries the data.
+        old = next((r for r in doc.annotations if r.get("id") == record[key]), {})
+        if "image" not in record and "image" in old:
+            record["image"] = old["image"]
+        elif isinstance(record.get("image"), str):
+            if "image" not in old or record["image"] != _image_note(old["image"]):
+                raise ToolError("E_BAD_RECORD", "image is text that is not this item's picture",
+                                "leave image out to keep the picture, or give {\"svg\": ...}")
+            record["image"] = old["image"]
+    doc.upsert_record(section, record)
     return _edit_result(doc, before, {"section": section, "record": record[key]})
 
 

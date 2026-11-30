@@ -4,7 +4,7 @@
 # EmpiricalContinuous
 
 Measured data as a histogram: a bin is picked by its weight, then a value is drawn evenly within it (a continuous draw, not a resample of points).  
-Params: values (float list of bin edges, length = len(probs) + 1), probs (bin weights summing to 1).
+Params: values (float list of bin edges, length = len(probs) + 1), probs (bin weights summing to 1); or quantiles alone (rising edges, equal mass per bin).
 
 Category: continuous. Arrival: yes. Delay: yes. Support lower bound: 0.0.
 
@@ -14,6 +14,7 @@ Category: continuous. Arrival: yes. Delay: yes. Support lower bound: 0.0.
 |---|---|---|
 | `values` | `[0.0, 1.0]` | bin edges, length = len(probs) + 1 |
 | `probs` | `[1.0]` | bin weights, summing to 1 |
+| `quantiles` | `None` | rising edges, equal mass per bin; instead of values and probs |
 
 ## Draws
 
@@ -41,7 +42,7 @@ nb.EmpiricalContinuous(values=[0, 2, 5, 10], probs=[0.5, 0.3, 0.2])
 
 ## Used in
 
-Guides: [How do I use a histogram from a time study as a service time?](../../how-to/recipes/histogram-times.md).
+Guides: [How do I use a histogram from a time study as a service time?](../../how-to/recipes/histogram-times.md), [A plant as a timeline](../../plant-timeline.md).
 
 ## See also
 

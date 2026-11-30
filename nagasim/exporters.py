@@ -79,10 +79,11 @@ def _write_json(results, path, *, layout=None, **_):
 
 
 def _write_player(results, path, *, layout=None, title=None, trace=None, asked=None,
-                  pictures=None, language=None, **_):
+                  pictures=None, language=None, loop=False, **_):
     """The shareable HTML player of the recorded replication (PHASE7 7.7, D201); *asked*
     feeds its trust card (`naga run --asked`), *pictures* are `build_player`'s (the CLI
-    passes the floor plan it read, D1052), *language* the page's (`--lang`, D1056)."""
+    passes the floor plan it read, D1052), *language* the page's (`--lang`, D1056); *loop*
+    makes it play again from the warm-up's end (`--loop`, D1542)."""
     if trace is None:
         raise ValueError("the player is drawn from the run's recorded trace: use "
                          "`naga run MODEL --player PATH`, or pass trace= (a TraceRecorder)")
@@ -90,7 +91,7 @@ def _write_player(results, path, *, layout=None, title=None, trace=None, asked=N
     from nagasim.player import build_player, page_title
     build_player(layout or {}, {BASELINE: trace}, results=results, title=page_title(layout, title or "Model"),
                  path=path,
-                 asked=asked, pictures=pictures, language=language)
+                 asked=asked, pictures=pictures, language=language, loop=bool(loop))
     return Path(path)
 
 

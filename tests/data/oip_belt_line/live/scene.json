@@ -1,0 +1,70 @@
+{
+  "version": 4,
+  "parts": [
+    {
+      "id": "box-spawner-1",
+      "type": "part",
+      "packageId": "oip.box-spawner",
+      "position": [
+        0.45,
+        1.25,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "boxesPerMinute": 30,
+        "fixedRate": false,
+        "countTag": "SpawnCount",
+        "keepSpacing": true,
+        "conveyorId": "belt-conveyor-1",
+        "runTag": "SpawnerRun"
+      }
+    },
+    {
+      "id": "belt-conveyor-1",
+      "type": "part",
+      "packageId": "oip.belt-conveyor",
+      "position": [
+        0.085,
+        0.8,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "fpmUnits": false,
+        "speed": 1,
+        "standHeight": 0.8,
+        "runTag": "Belt1Run"
+      }
+    },
+    {
+      "id": "diffuse-sensor-1",
+      "type": "part",
+      "packageId": "oip.diffuse-sensor",
+      "position": [
+        3.57,
+        0.78,
+        0.819
+      ],
+      "rotationY": 3.141593,
+      "params": {
+        "maxRange": 1.564,
+        "tag": "DischargeEye"
+      }
+    },
+    {
+      "id": "despawner-1",
+      "type": "part",
+      "packageId": "oip.despawner",
+      "position": [
+        5.17,
+        0,
+        0
+      ],
+      "rotationY": 0,
+      "params": {
+        "countTag": "SinkCount"
+      }
+    }
+  ]
+}

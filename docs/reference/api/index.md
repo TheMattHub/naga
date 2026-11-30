@@ -20,6 +20,7 @@ The functions and classes a script calls most. Each page is its docstring: param
 | [`nagasim.modelschema.build_json_schema`](build_json_schema.md) | Return the current model file format as a draft 2020-12 JSON Schema. |
 | [`nagasim.build.Model`](Model.md) | A model written in Python; the file it produces is the model. |
 | [`nagasim.results.Results`](Results.md) | What a run returns: KPI frames by name, with notebook conveniences. |
+| [`nagasim.build.weekly_points`](weekly_points.md) | Return a repeating ``points`` schedule from 168 hourly values. |
 | [`nagasim.build.export_python`](export_python.md) | Return builder code for a model. |
 | [`nagasim.modelfmt.minimal`](minimal.md) | Return the shortest form of a model that migrates to the same model. |
 | [`nagasim.core.document.ModelDocument`](ModelDocument.md) | An in-memory model, edited only through this API. |

@@ -54,7 +54,7 @@ m = nb.Model(building={'extent': [0, 0, 12, 8], 'palette': {'office': '#E8EDF2'}
 
 Bundled models: [Emergency department: bedside scan (film template)](../../gallery/services.md).
 
-Guides: [Model file format](../../model-file-format.md).
+Guides: [Model file format](../../model-file-format.md), [A plant as a timeline](../../plant-timeline.md).
 
 ## See also
 

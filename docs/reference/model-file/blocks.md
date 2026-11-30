@@ -41,6 +41,7 @@ A scenario can override a block parameter with the path `blocks.<name>.params.<p
 | `locals` | object |  |  |  | Submodel parameter bindings, written by flattening; not authored by hand. |
 | `instance_place` | list of number |  |  |  | Written when a model is flattened, never by hand: [x, y, rotation] of the placed asset instance the block came from, on the floor plan; one written by hand is ignored. |
 | `params` | object |  |  |  | The block type's parameters, by name (see the [block reference](../blocks/index.md)). |
+| `meta` | meta |  |  |  | Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
 

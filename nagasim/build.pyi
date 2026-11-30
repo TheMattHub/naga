@@ -10,7 +10,7 @@ from typing import Any, Literal, TypeVar
 
 from nagasim.results import Results
 
-__all__ = ['Model', 'Level', 'Block', 'Distribution', 'export_python', 'main']
+__all__ = ['Model', 'Level', 'Block', 'Distribution', 'weekly_points', 'export_python', 'main']
 
 SIMULATION: tuple[str, ...]
 _End = TypeVar("_End", "Block", str)
@@ -310,12 +310,18 @@ def Hypergeometric(
     """
 
 
-def EmpiricalContinuous(*, values: list[Any] = ..., probs: list[Any] = ...) -> Distribution:
+def EmpiricalContinuous(
+    *,
+    values: list[Any] = ...,
+    probs: list[Any] = ...,
+    quantiles: list[Any] | None = None,
+) -> Distribution:
     """Measured data as a histogram: a bin is picked by its weight, then a value is drawn evenly within it (a continuous draw, not a resample of points).
-    Params: values (float list of bin edges, length = len(probs) + 1), probs (bin weights summing to 1).
+    Params: values (float list of bin edges, length = len(probs) + 1), probs (bin weights summing to 1); or quantiles alone (rising edges, equal mass per bin).
 
     values: bin edges, length = len(probs) + 1
     probs: bin weights, summing to 1
+    quantiles: rising edges, equal mass per bin; instead of values and probs
     """
 
 
@@ -378,6 +384,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         e_type: str | dict[str, Any] = 'DEFAULT',
         arrival_mode: str | dict[str, Any] = 'Interarrival',
         schedule_name: str | dict[str, Any] = '',
@@ -419,6 +426,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
         time_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
@@ -444,6 +452,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         assignments: list[Any] | dict[str, Any] = ...,
     ) -> Block:
         """Add a ASSIGN block. Sets attributes on a part, order or customer, or a model variable, from expressions as it passes, for example a due date, a type or a counter. Takes an ordered list of assignments, each is `{"target": "entity.<attr>" | "entity.agent.<attr>" | "<variable>", "expr": "<expression>"}`. Assignments run in order, so a later one sees what an earlier one wrote. Targets and expressions both go through core/expressions.py -- a model file never executes Python.
@@ -463,6 +472,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         mode: str | dict[str, Any] = 'Chance',
         probs: list[Any] | dict[str, Any] = ...,
         conditions: list[Any] | dict[str, Any] = ...,
@@ -496,6 +506,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
         time_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
@@ -543,6 +554,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
         time_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
@@ -566,6 +578,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
         time_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
@@ -593,6 +606,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         batch_size: int | dict[str, Any] = 2,
         batched_entity_type: str | dict[str, Any] = 'BATCH',
         max_wait: float | str | dict[str, Any] = '',
@@ -640,6 +654,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         number_to_match: int | dict[str, Any] = 2,
         batch_option: bool | dict[str, Any] = False,
         batched_entity_type: str | dict[str, Any] = 'BATCH',
@@ -667,6 +682,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         mode: str | dict[str, Any] = 'Retain original entity values',
         attrs: list[Any] | dict[str, Any] = ...,
         carrier: str | dict[str, Any] = 'dispose',
@@ -710,6 +726,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         number_of_duplicates: int | dict[str, Any] = 2,
     ) -> Block:
         """Add a DUPLICATE block. Makes copies of an entity, for example to model one job spawning several; the original goes on unchanged. All copies leave by the one output link: follow it with a DECIDE to send them down different branches. Forwards the original entity unchanged, then forwards `number_of_duplicates - 1` shallow copies, each a fresh Entity with its own id and name (never a deepcopy: that used to clone the entity manager and any live resource requests).
@@ -729,6 +746,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         mode: str | dict[str, Any] = 'Signal',
         signal_name: str | dict[str, Any] = '',
         conditions: list[Any] | dict[str, Any] = ...,
@@ -756,6 +774,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
         time_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
@@ -781,6 +800,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         logic_class: str | dict[str, Any] = 'SampleLogic',
         hook: str | dict[str, Any] = '',
     ) -> Block:
@@ -802,6 +822,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         action: str | dict[str, Any] = 'Seize Delay Release',
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
@@ -871,6 +892,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         action: str | dict[str, Any] = 'Seize Delay Release',
         profile: str | dict[str, Any] = '',
         robot: str | dict[str, Any] = '',
@@ -948,6 +970,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         stat_name: str | dict[str, Any] = '',
         kind: str | dict[str, Any] = 'count',
         expr: str | dict[str, Any] = '1',
@@ -973,6 +996,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         station: str | dict[str, Any] = '',
         node: str | dict[str, Any] = '',
         tending: dict[str, Any] = ...,
@@ -996,6 +1020,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
         time_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
@@ -1025,6 +1050,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         level: str | dict[str, Any] = '',
         amount: float | str | dict[str, Any] = '1',
         mode: str | dict[str, Any] = 'remove',
@@ -1050,6 +1076,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         energy: float | str | dict[str, Any] = '0',
         max_power: float | str | dict[str, Any] = '0',
         time_limit: float | str | dict[str, Any] = '',
@@ -1087,6 +1114,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         fleet: str | dict[str, Any] = '',
         destination: str | dict[str, Any] = '',
         priority: int | dict[str, Any] = 0,
@@ -1112,6 +1140,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         length: float | dict[str, Any] = 0.0,
         length_unit: Literal['base', 'millimeters', 'centimeters', 'meters', 'kilometers'] | dict[str, Any] = 'base',
         speed: float | dict[str, Any] = 1.0,
@@ -1191,6 +1220,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         mechanism: str | dict[str, Any] = 'popup',
         exits: list[Any] | dict[str, Any] = ...,
         rule: dict[str, Any] = ...,
@@ -1250,6 +1280,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         capacity: int | dict[str, Any] = 1,
         level: str | dict[str, Any] = '',
     ) -> Block:
@@ -1271,6 +1302,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         message: str | dict[str, Any] = '',
         to: Any = 'entity.agent',
         payload: str | dict[str, Any] = '',
@@ -1294,6 +1326,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         definition: str | dict[str, Any] = '',
         arguments: dict[str, Any] = ...,
         preset: str | dict[str, Any] = '',
@@ -1317,6 +1350,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         port: str | dict[str, Any] = 'in',
     ) -> Block:
         """Add a SUB_ENTRY block. Editor-only blocks (SUBMODEL, SUB_ENTRY, SUB_EXIT) that group blocks into a reusable sub-model with named ports, expanded away before the run. Editor-only placeholder shared by three types, never run directly -- `core/submodels.flatten()` expands them away before the engine builds any process. SUB_ENTRY: an input port of a submodel definition (`port` names it; exactly one outgoing link inside the definition, none incoming). SUB_EXIT: an output port of a definition (`port` names it; incoming links only). SUBMODEL: an instance of a definition dropped on the canvas (`definition` names it, `arguments` binds its parameters).
@@ -1336,6 +1370,7 @@ class Level:
         label_offset: list[Any] | None = None,
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
         port: str | dict[str, Any] = 'out',
     ) -> Block:
         """Add a SUB_EXIT block. Editor-only blocks (SUBMODEL, SUB_ENTRY, SUB_EXIT) that group blocks into a reusable sub-model with named ports, expanded away before the run. Editor-only placeholder shared by three types, never run directly -- `core/submodels.flatten()` expands them away before the engine builds any process. SUB_ENTRY: an input port of a submodel definition (`port` names it; exactly one outgoing link inside the definition, none incoming). SUB_EXIT: an output port of a definition (`port` names it; incoming links only). SUBMODEL: an instance of a definition dropped on the canvas (`definition` names it, `arguments` binds its parameters).
@@ -1418,6 +1453,7 @@ class Model(Level):
         path_checks: list[Any] = ...,
         dashboard: dict[str, Any] = ...,
         view: dict[str, Any] = ...,
+        meta: dict[str, Any] = ...,
     ) -> None:
         """A model written in Python; the file it produces is the model.
 
@@ -1504,6 +1540,7 @@ class Model(Level):
         cost_per_use: float = ...,
         cost_time_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] = ...,
         power: dict[str, Any] = ...,
+        meta: dict[str, Any] = ...,
     ) -> Any:
         """Add one entry to `resources` and return its name. Named resources: capacity, queue discipline, optional ranking expression, capacity schedule, cost fields.
 
@@ -1518,6 +1555,7 @@ class Model(Level):
         cost_per_use: Cost added each time a unit is seized.
         cost_time_unit: Unit cost_busy/cost_idle are quoted per.
         power: kW per unit while busy/idle/blocked/down/off_shift; absent keys are 0, "blocked" defaults to "busy" (a blocked unit is seized).
+        meta: Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it.
         """
 
     def add_resource_set(
@@ -1546,6 +1584,7 @@ class Model(Level):
         weekly: dict[str, Any] = ...,
         off_value: float = ...,
         exceptions: list[Any] = ...,
+        meta: dict[str, Any] = ...,
     ) -> Any:
         """Add one entry to `schedules` and return its name. Piecewise-constant arrival-rate or capacity schedules, optionally repeating.
 
@@ -1558,6 +1597,7 @@ class Model(Level):
         weekly: Weekday grid in LOCAL wall-clock time, instead of "points" . Needs "simulation.calendar". Keyed by weekday (mon..sun); each value is a list of ["06:00", "14:00", value] bands. A day with no bands is off.
         off_value: Value outside every band of a weekday schedule.
         exceptions: Dated overrides of a weekday grid -- holidays, shutdowns. Whole LOCAL days, "end" inclusive; last match wins.
+        meta: Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it.
         """
 
     def add_failure(
@@ -1567,6 +1607,7 @@ class Model(Level):
         resources: list[Any] = ...,
         uptime: Distribution | dict[str, Any] = ...,
         downtime: Distribution | dict[str, Any] = ...,
+        meta: dict[str, Any] = ...,
     ) -> Any:
         """Add one entry to `failures` and return its name. Resource failures: uptime/downtime distribution pairs per named resource group.
 
@@ -1574,6 +1615,7 @@ class Model(Level):
         resources: The resources that fail; each one fails and recovers on its own, drawing its own times.
         uptime
         downtime
+        meta: Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it.
         """
 
     def add_table(
@@ -1587,6 +1629,7 @@ class Model(Level):
         key_mode: str = ...,
         column_mode: str = ...,
         default: float | None = ...,
+        meta: dict[str, Any] = ...,
     ) -> Any:
         """Add one entry to `tables` and return its name. Named 1-D/2-D lookup tables read by TABLE("name", k1[, k2]) in any expression.
 
@@ -1598,6 +1641,7 @@ class Model(Level):
         key_mode: exact (the key must be present), step (largest numeric key <= x) or linear (interpolate); step and linear clamp at both ends.
         column_mode: How a lookup treats a column key between the listed ones: exact match, the step below, or linear.
         default: Value for a missing exact key; without one a miss is a run-time model error.
+        meta: Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it.
         """
 
     def add_sequence(
@@ -2287,5 +2331,6 @@ class Model(Level):
         """
 
 
+def weekly_points(values_168: list[float], unit: str = "minutes") -> dict[str, Any]: ...
 def export_python(layout: str | PathLike[str] | dict[str, Any]) -> str: ...
 def main(argv: list[str] | None = None) -> int: ...

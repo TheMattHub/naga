@@ -64,6 +64,12 @@ class Capture:
         """The newest MAX_ENTRIES kinds, in the order they were first logged."""
         return [dict(e) for e in list(self._kinds.values())[-MAX_ENTRIES:]]
 
+    def forget(self, said) -> None:
+        """Drop the kinds whose message *said* (a callable on the message) calls a repeat of
+        something the answer already carries; used by a tool whose answer returns the problem."""
+        for key in [k for k in self._kinds if said(k[2])]:
+            del self._kinds[key]
+
     @property
     def truncated(self) -> bool:
         return self._dropped or len(self._kinds) > MAX_ENTRIES
@@ -76,12 +82,17 @@ class Capture:
                 answer["log_truncated"] = True
 
 
+def cut(message: str) -> str:
+    """*message* as an answer's `log` carries it: at most 300 characters, "..." when cut."""
+    return message if len(message) <= _MESSAGE else message[:_MESSAGE - 3] + "..."
+
+
 def _deliver(thread: int, level: str, source: str, message: str) -> None:
     with _lock:
         captures = list(_active.get(thread, ()))
     if source.startswith(_PREFIX):
         source = source[len(_PREFIX):]
-    message = message if len(message) <= _MESSAGE else message[:_MESSAGE - 3] + "..."
+    message = cut(message)
     for cap in captures:
         cap._add(level, source, message)
 
@@ -112,6 +123,13 @@ def _show(message, category, filename, lineno, file=None, line=None):
         (_shown or _ORIGINAL)(message, category, filename, lineno, file, line)
     finally:
         _local.passing_on = False
+
+
+def current() -> "Capture | None":
+    """The innermost capture open on this thread, or None."""
+    with _lock:
+        stack = _active.get(threading.get_ident())
+        return stack[-1] if stack else None
 
 
 @contextmanager

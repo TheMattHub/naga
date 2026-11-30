@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from nagasim.core import schema as model_schema, submodels
-from nagasim.core.initial_state_validation import OWN, geometry_of
+from nagasim.core.initial_state_validation import OWN, geometry_of, occupied, typed_belts
 from nagasim.core.network import build_network
 from nagasim.core.problems import Problem, problem
 from nagasim.core.timeunits import UNITS, units_of
@@ -192,6 +192,20 @@ def _table(value, allowed=None) -> str | None:
     if allowed is not None and not set(value.values()) <= set(allowed):
         return f"may only name {', '.join(allowed)}"
     return None
+
+
+PLACEHOLDER_EPOCH = "1970-01-01T00:00:00+00:00"
+
+
+def epoch_hint(mapping) -> list[Problem]:
+    """One warning while the mapping's epoch is the placeholder `scaffold` writes. Kept out of
+    `check` so a mapping with a placeholder epoch stays usable and `check` stays [] for it."""
+    time = mapping.get("time") if isinstance(mapping, dict) else None
+    if isinstance(time, dict) and time.get("epoch") == PLACEHOLDER_EPOCH:
+        return [problem("W_PLANT_EPOCH", "mapping: time.epoch is still the 1970 placeholder; set "
+                        "it to the plant's real start", "/time/epoch",
+                        hint="edit time.epoch in the mapping")]
+    return []
 
 
 def check(mapping, layout=None) -> list[Problem]:
@@ -493,7 +507,8 @@ def scaffold(layout, anonymous: bool = False, counters: bool = False) -> dict:
     if counters:
         signals += [{"key": f"block/{name}/out", "as": "counter", "block": name}
                     for name in names["block"]]
-    return {"format": FORMAT, "time": {"epoch": "1970-01-01T00:00:00+00:00", "unit": names["unit"]},
+    return {"format": FORMAT, "description": "Set time.epoch to the plant's real start; 1970 is a "
+            "placeholder.", "time": {"epoch": PLACEHOLDER_EPOCH, "unit": names["unit"]},
             "signals": signals}
 
 
@@ -610,6 +625,12 @@ class Mapper:
         self._gaps: dict[str, tuple] = {}
         self._entered: dict[str, float] = {}
         self._cells: dict[str, list] = {}           # belt -> [parts with a cell, [waiting]]
+        # D1576: a typed belt counts cells per part (`occupied`): its built belt, the gap the
+        # last part to board leaves the next, what each part holds, the length the last out took
+        self._typed: dict = {}
+        self._next_gap: dict[str, float] = {}
+        self._held: dict[tuple, int] = {}
+        self._exit_occ: dict[str, float] = {}
         self._segments: dict[str, int] = {}         # MOTION block -> its segment count (a step's bound)
         if layout is not None:
             flat = flat_layout(layout)
@@ -627,6 +648,9 @@ class Mapper:
                     self._gaps[block.get("name")] = geometry[:2]
                 if str(block.get("type", "")).upper() == "MOTION":
                     self._segments[block.get("name")] = len(params.get("segments") or ())
+            self._typed = typed_belts(flat)
+            for name, belt in self._typed.items():
+                self._gaps[name] = (belt.capacity, 0.0)
             sets = {str(r.get("name")): r.get("members") or [] for r in flat.get("resource_sets") or []}
             for block in flat.get("blocks") or []:
                 for key in ("resource_name", "fleet"):
@@ -1008,16 +1032,29 @@ class Mapper:
         entity.entered = None
         if block in self._gaps:
             cells = self._cells.setdefault(block, [0, []])
-            if cells[0] < self._gaps[block][0]:
-                cells[0] += 1
+            if not cells[1] and self._fits(entity, block, cells):
                 self._board(entity, block, t)
             elif len(cells[1]) < LIMITS["entities"]:
                 cells[1].append(entity)
 
+    def _fits(self, entity, block, cells) -> bool:
+        """A cell for *entity* now: one on an untyped belt, its own cells on a typed one
+        (D1576). A part waits whole, first come first: the caller asks only with nobody
+        before it waiting."""
+        belt = self._typed.get(block)
+        if belt is None:
+            return cells[0] < self._gaps[block][0]
+        return cells[0] + occupied(belt, entity.e_type)[0] <= belt.capacity
+
     def _board(self, entity, block, t) -> None:
-        last = self._entered.get(block)
-        entity.entered = self._entered[block] = t if last is None \
-            else max(t, last + self._gaps[block][1])
+        last, belt = self._entered.get(block), self._typed.get(block)
+        held = 1 if belt is None else occupied(belt, entity.e_type)[0]
+        self._held[block, entity.id] = held
+        self._cells[block][0] += held
+        gap = self._next_gap.get(block, self._gaps[block][1])
+        entity.entered = self._entered[block] = t if last is None else max(t, last + gap)
+        if belt is not None:        # the next boards once this one's own length is on
+            self._next_gap[block] = occupied(belt, entity.e_type)[1] / belt.speed
 
     def _leave(self, entity, t) -> None:
         """*entity* left the block it was in: a belt's cell goes to the part waiting longest."""
@@ -1030,9 +1067,11 @@ class Mapper:
             cells[1].remove(entity)        # it never boarded: nothing left the belt's end (M3)
             return
         self._exits[block] = t
-        cells[0] = max(cells[0] - 1, 0)
-        while cells[1] and cells[0] < self._gaps[block][0]:
-            cells[0] += 1
+        cells[0] = max(cells[0] - self._held.pop((block, entity.id), 1), 0)
+        belt = self._typed.get(block)
+        if belt is not None:
+            self._exit_occ[block] = occupied(belt, entity.e_type)[1]
+        while cells[1] and self._fits(cells[1][0], block, cells):
             self._board(cells[1].pop(0), block, t)
 
     def _gone(self, ident, t, out) -> None:
@@ -1264,6 +1303,7 @@ class Mapper:
                               for name in sorted({*busy, *self._down, *self._capacity})},
                 "levels": {name: said[1] for name, said in self._levels.items()},
                 "vehicles": vehicles, "exits": dict(self._exits),
+                "exit_occ": dict(self._exit_occ),       # D1576: a typed belt's last part out
                 "steps": {block: list(said) for block, said in self._steps.items()},
                 "counters": self.counters(),
                 # D481: the book, first seen first; None when the mapping reads no orders
@@ -1790,6 +1830,7 @@ def main(argv=None) -> int:
     if problems:
         return _say(problems)
     if args.verb == "check":
+        _say(epoch_hint(mapping))
         print(f"the mapping reads {len(mapping.get('signals', []))} signals of this model")
         return 0
     mapping["time"].setdefault("unit", layout_names(layout)["unit"])

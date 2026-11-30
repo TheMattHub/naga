@@ -21,6 +21,7 @@ import threading
 import time
 import types
 import typing
+import weakref
 from typing import Any, Literal
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -665,6 +666,21 @@ def _problem_dicts(problems, limit: int = MAX_PROBLEMS) -> list[dict]:
     return [p.as_dict() for p in problems[:limit]]
 
 
+# #2093: per document, the problem messages an answer carried to the caller, so run_model leaves
+# out of `log` only what the caller already had. Weak keys: a closed model's set goes with it.
+_TOLD: "weakref.WeakKeyDictionary[ModelDocument, set[str]]" = weakref.WeakKeyDictionary()
+
+
+def _tell(doc: ModelDocument, carried: list[dict]) -> list[dict]:
+    """*carried* (problem dicts an answer returns), recorded as told for *doc*."""
+    _TOLD.setdefault(doc, set()).update(p["message"] for p in carried)
+    return carried
+
+
+def told_messages(doc: ModelDocument) -> set[str]:
+    return _TOLD.get(doc, set())
+
+
 def _first_sentence(text: str, limit: int = 0) -> str:
     """The first sentence (an "e.g." does not end one), cut at *limit* characters."""
     text = " ".join(str(text or "").split())
@@ -691,7 +707,8 @@ def _edit_result(doc: ModelDocument, before: list, extra: dict | None = None) ->
     after_keys = {p.message for p in after}
     out = {
         "ok": True,
-        "introduced": _brief_problems([p for p in after if p.message not in before_keys][:MAX_PROBLEMS]),
+        "introduced": _tell(doc, _brief_problems([p for p in after if p.message not in before_keys]
+                                                 [:MAX_PROBLEMS])),
         "fixed": [p.message for p in before if p.message not in after_keys][:MAX_PROBLEMS],
         "errors": sum(1 for p in after if p.severity == "error"),
         "warnings": sum(1 for p in after if p.severity == "warning"),
@@ -870,7 +887,7 @@ def open_model(path: str, name: str | None = None) -> dict:
     return {"ok": True, "model": handle, "path": str(full), "blocks": len(doc.blocks),
             "errors": sum(1 for p in problems if p.severity == "error"),
             "warnings": sum(1 for p in problems if p.severity == "warning"),
-            "problems": _problem_dicts(problems)}
+            "problems": _tell(doc, _problem_dicts(problems))}
 
 
 _document_args("import_sd_model",
@@ -918,7 +935,7 @@ def import_sd_model(path: str, name: str | None = None) -> dict:
             "import_problems": _problem_dicts(import_problems),
             "errors": sum(1 for p in problems if p.severity == "error"),
             "warnings": sum(1 for p in problems if p.severity == "warning"),
-            "problems": _problem_dicts(problems)}
+            "problems": _tell(doc, _problem_dicts(problems))}
 
 
 _document_args("import_event_log",
@@ -1007,7 +1024,7 @@ def import_event_log(path: str, name: str | None = None, routing: Literal["auto"
                                                               "cycle_time")},
              "errors": sum(1 for p in problems if p.severity == "error"),
              "warnings": sum(1 for p in problems if p.severity == "warning"),
-             "problems": _problem_dicts(problems)}
+             "problems": _tell(doc, _problem_dicts(problems))}
     # Under the page's byte cap as `_rows` is (#568): the lists halve until the reply fits.
     while len(json.dumps(reply)) > MAX_PAGE_BYTES and \
             (len(reply["activities"]) > 1 or len(reply["resources"]) > 1):
@@ -1073,7 +1090,7 @@ def set_model_info(model: str, title: str | None = None, category: str | None = 
 
 _document_args("set_view", model="Workspace model name.",
                queue_display="compact (per-form layer limits) or tall (no limit).",
-               draw_guard='on, limit, limit_2d: pause 3D over limit, skip 2D '
+               draw_guard='on, limit, limit_2d: pause 3D over limit, sample 2D '
                           'over limit_2d; off/looser waits for the user to Allow in the app.',
                layers='{kind or block layer: bool}, merged; missing shows.')
 

@@ -339,9 +339,12 @@ def get_plant_timeline(model: str, mapping: str, log: str = "") -> dict:
     layout = doc.to_layout()
     loaded, problems = plant.load(workspace().resolve(mapping, must_exist=True))
     problems = problems or plant.check(loaded, layout)
+    # the placeholder epoch warns but never stops the replay (it is outside `check`), and
+    # every warning reaches an agent tool (2026-11-27), so the answer carries it
+    hint = [] if problems else plant.epoch_hint(loaded)
     out = {"model": model, "signals": len((loaded or {}).get("signals", []))
            if isinstance(loaded, dict) and isinstance(loaded.get("signals", []), list) else 0,
-           "problems": [p.as_dict() for p in problems[:MAX_ROWS]]}
+           "problems": [p.as_dict() for p in (problems + hint)[:MAX_ROWS]]}
     if problems or not log:
         return out
     observations, problems = plant.read_log(workspace().resolve(log, must_exist=True))
@@ -354,7 +357,7 @@ def get_plant_timeline(model: str, mapping: str, log: str = "") -> dict:
         entities=report["entities"], counts=report["counts"],
         blocks=dict(sorted(state["counts"].items())[:MAX_ROWS]),
         resources=resource_rows(state)[:MAX_ROWS],
-        problems=[p.as_dict() for p in (problems + mapper.problems())[:MAX_ROWS]])
+        problems=[p.as_dict() for p in (hint + problems + mapper.problems())[:MAX_ROWS]])
     return out
 
 

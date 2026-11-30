@@ -393,9 +393,16 @@ class _CellSpace(Space):
         self._granted(cells)
         return cells
 
-    def claim(self):
-        raise RuntimeError(f"Conveyor '{self.owner.name}': a state cannot put items back on a "
-                           f"typed belt (E_CONVEYOR_PARAM).")
+    def claim(self, entity=None):
+        """A state puts *entity* back (D1576): its cells are `cells_of` its type, as when it
+        boarded, taken at once; the count is what `give_back` frees."""
+        cells = min(self.owner.cells_of(entity), self.capacity)
+        if self._cells.level < cells:
+            raise RuntimeError(f"Conveyor '{self.owner.name}': the parts a state puts back need "
+                               f"more than its {self.capacity} cells (E_INITIAL_QUEUE_CAPACITY).")
+        self._cells.get(cells)
+        self._granted(cells)
+        return cells
 
     def _granted(self, cells: int = 1) -> None:
         self.entered += 1
@@ -409,6 +416,9 @@ class _CellSpace(Space):
 
     def has_room(self) -> bool:
         return not self._cells.get_queue and self._cells.level > 0
+
+    def queued(self) -> list:
+        return list(self._cells.get_queue)      # an item waits for its cells whole (D1576)
 
     @property
     def waiting(self) -> int:

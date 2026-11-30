@@ -77,3 +77,13 @@ def test_wait_shares_with_warmup_follow_the_m_m_1_tail(single):
     assert shares is not None and sum(shares) / len(shares) == pytest.approx(0.378, abs=0.08)
     single["resources"][0]["discipline"] = "LIFO"
     assert F.wait_shares(res, "Server", 3.0, single) is None
+
+
+def test_meta_does_not_stop_the_formula(single):
+    """D1560: a provenance meta on the model, its resource or a block is never read by a run, so
+    the known answer still applies (checkpoint fix C1: one more hand list of model keys)."""
+    marked = copy.deepcopy(single)
+    marked["meta"] = {"status": "data", "source": "plant log"}
+    marked["resources"][0]["meta"] = {"status": "assumed"}
+    marked["blocks"][1]["meta"] = {"source": "time study"}
+    assert F.queue_formula(marked)["wq"] == pytest.approx(F.queue_formula(single)["wq"])

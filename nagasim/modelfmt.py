@@ -25,17 +25,19 @@ from nagasim.core import schema, sections
 from nagasim.core.block_registry import BLOCK_REGISTRY
 from nagasim.modelschema import SCHEMA_ID
 
-__all__ = ["minimal", "dumps", "render", "main", "BLOCK_KEYS", "WIDTH"]
+__all__ = ["minimal", "dumps", "render", "main", "BLOCK_KEYS", "TOP_KEYS", "WIDTH"]
 
 WIDTH = 100         # an array or object goes on one line when it fits in this many columns
 _SECTION_ORDER = {s.name: i for i, s in enumerate(sections.SECTIONS)}
 _BLOCK_ORDER = ("name", "type", "description", "position", "layout_position", "layout_rotation",
-                "asset_3d", "label_offset", "counter_offsets", "queue_row", "params")
+                "asset_3d", "label_offset", "counter_offsets", "queue_row", "meta", "params")
 # A block's own keys besides name, type and params (the builder takes them as keywords).
 BLOCK_KEYS = _BLOCK_ORDER[2:-1]
 _DEFINITION_ORDER = ("info", "parameters", "scoped", "repeat", "extends", "remove", "blocks", "links",
                      "annotations")      # ModelDocument's order
 _MISSING = object()
+# The top-level keys besides the sections; the model's `meta` (D1560) is written after them all.
+TOP_KEYS = ("$schema", "schema_version", "meta")
 
 
 def _blocks(layout: dict):
@@ -113,7 +115,7 @@ def _ordered(layout: dict) -> dict:
         if isinstance(definition, dict):
             _put_first(definition, _DEFINITION_ORDER)
     order = sorted(layout, key=lambda k: (-1 if k == "schema_version" else
-                                          _SECTION_ORDER.get(k, len(_SECTION_ORDER))))
+                                          _SECTION_ORDER.get(k, len(_SECTION_ORDER) + (k == "meta"))))
     return {"$schema": SCHEMA_ID, **{k: layout[k] for k in order}}
 
 
@@ -151,7 +153,7 @@ def minimal(layout) -> dict:
     full = schema.migrate(schema.read_layout(layout))
     # A library or a mesmap migrates too (to an empty model with its own keys kept): the
     # schema's top level admits no key it does not name, so neither does fmt.
-    unknown = sorted(set(full) - _SECTION_ORDER.keys() - {"$schema", "schema_version"})
+    unknown = sorted(set(full) - _SECTION_ORDER.keys() - set(TOP_KEYS))
     if unknown:
         raise ValueError(f"not a model file (top-level keys {unknown})")
     short = copy.deepcopy(full)

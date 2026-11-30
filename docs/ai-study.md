@@ -189,10 +189,15 @@ The engine ships a short study guide for assistants, so the method travels with 
 Agent Skills folder, the format most assistants read: the protocol in a page, an interview the assistant
 runs in rounds of numbered questions with a recommended answer each, and the study steps from the
 simulation literature with their sources. `naga skill` prints where it is and `naga skill --copy DIR`
-copies it into an assistant's skills folder; over MCP the same text is the `run_simulation_study` and
+copies it, with the skill below, into an assistant's skills folder; over MCP the same text is the `run_simulation_study` and
 `study_interview` prompts and the resource `naga://guide/study`, `study_start` answers with its key
 sections, and every study folder's `AGENTS.md` points to it. The guide states goals and
 principles only, because the engine's checks are what keep a study honest.
+
+The engine and the `naga` plugin for Claude Code carry a second skill beside it,
+`emulating-plc-logic-in-oip`: the order of work for proving a line's PLC logic in Open Industry
+Project and reading that line live with a twin, described on [Emulating PLC logic](emulating-plc-logic.md).
+`naga skill --copy DIR` writes both folders.
 
 ## Verdicts and validation levels
 

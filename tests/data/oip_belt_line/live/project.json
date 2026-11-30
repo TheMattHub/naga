@@ -1,0 +1,8 @@
+{
+  "version": 7,
+  "name": "naga-belt-line",
+  "scene": "scene.json",
+  "packages": [],
+  "program": ["plc/program.st"],
+  "tests": []
+}
