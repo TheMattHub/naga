@@ -39,11 +39,13 @@ order, and each step has a check.
 1. **Read the guide.** `get_guide` gives the units, the tags, the Structured Text dialect and the
    test format; `get_package` gives each part's frame and tags.
 2. **Lay it out.** `add_part`, then `snap_part` (or `add_part` with `onto`) butts conveyors together
-   and seats eyes on guards. `get_problems` then lists only tags that no program drives yet.
+   and seats eyes on guards. `get_problems` then lists only tags the program does not handle yet.
 3. **Program it.** `set_program` takes the whole Structured Text and answers with its compile
    problems. Declare what the program reads as `VAR_INPUT` and what it commands as `VAR_OUTPUT`.
 4. **Test the outcome.** `run_test` steps the physics and the PLC for a set number of simulated
    seconds, presses inputs at set times and evaluates checks. 400 simulated seconds take about one.
+   When the case the logic guards never arises at the normal feed, force it with a fault on the
+   station or a burst of arrivals, or the test cannot tell good logic from bad.
 5. **Prove the test can fail.** Break one rung and run it again: it must fail. Then restore the
    program and keep the test with `save_test`.
 
@@ -99,9 +101,9 @@ second.
 ## Read the line live
 
 The running OIP line can feed a Naga twin through OIP's OPC UA server. Ticking **Publish the
-program's variables** in OIP's PLC panel starts the server on this machine, without security and
-for anonymous sessions; no tool can tick it for you. Each program variable is the node
-`ns=1;s=<name>`, `SpawnCount` for instance.
+program's variables** in OIP's PLC panel starts the server on this machine, on the port the panel
+shows (4843 by default), without security and for anonymous sessions; no tool can tick it for you.
+Each program variable is the node `ns=1;s=<name>`, `SpawnCount` for instance.
 
 The connection is yours, in your connections file, never the model's (see [Live data](live-data.md)):
 
@@ -133,10 +135,11 @@ Check the mapping, start the line in OIP and press its Start, then run the twin:
 <!-- no-run: needs OIP desktop running the line with its OPC UA server on -->
 ```console
 naga plant check map.json wrap_line.json
-naga twin run wrap_line.json --map map.json --connections connections.json --out twin --horizon 300 --every 15s
+naga twin run wrap_line.json --map map.json --connections connections.json --out twin --horizon 300 --every 15s --forecast-every 30s --max-cycles 40
 ```
 
-Each cycle prints `forecast ok`, and the twin's counters follow OIP's tags box for box. The reader
+Forecasts run every 5 minutes unless `--forecast-every` says otherwise, so a short run sets it. Each
+forecast prints `forecast ok`, and the twin's counters follow OIP's tags box for box. The reader
 only subscribes: it writes no node and calls no method, so nothing in Naga can change the
 emulated PLC.
 
@@ -144,8 +147,9 @@ emulated PLC.
 
 A twin fed by counters alone knows how many parts came in and went out, not where each part is. Its
 forecasts therefore start from an empty line: exits run about the work in progress low, and every
-cycle warns `W_STATE_NOT_COVERED`, which is expected. Map `at` or `seen` signals as well when you
-want the parts' places.
+cycle warns `W_STATE_NOT_COVERED`, which is expected. `naga plant check` also warns `W_PLANT_EPOCH`
+for the 1970 epoch: live readings are stamped in Unix seconds, so it only means times do not read
+as dates. Map `at` or `seen` signals as well when you want the parts' places.
 
 Typed conveyors (a `type` and a `path`) start from the plant like plain ones, unless they have stops,
 diverts or merges, which a state cannot carry yet; such a model is still monitored, and its forecast
@@ -160,7 +164,8 @@ These came up while building the line above in OIP desktop 0.1.0, and each one c
   of -pi/2, or the load stalls against the column.
 - A spawner whose product is `oip.unit-load` counts its spawns but makes no cargo; a pallet-sized
   `oip.box` works.
-- `capture_view` returns an old picture while OIP's window is in the background.
+- OIP's live simulation nearly stops while its window is minimised or covered, and `capture_view`
+  then returns an old picture: keep the window visible for a live run. `run_test` is not affected.
 - A single `set_tag` write to Stop was once lost, cause unknown: hold Stop with `force_tag`, and
   after pressing Start check that `Running` latched.
 - OIP's live simulation runs on wall-clock time, while `run_test` is deterministic and fast: prove

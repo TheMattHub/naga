@@ -88,4 +88,4 @@ The connections file is the caller's, never the model's:
 ```
 
 Then `naga plant check map.json model.json`, start the OIP line, and
-`naga twin run model.json --map map.json --connections connections.json --out twin --horizon 300 --every 15s`.
+`naga twin run model.json --map map.json --connections connections.json --out twin --horizon 300 --every 15s --forecast-every 30s --max-cycles 40`.
