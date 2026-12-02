@@ -985,6 +985,10 @@ PROBLEM_CODES: dict[str, str] = {
                          "attribute changed since the rule chose, or names no exit). Warned "
                          "once per block; an error that stops the run under "
                          "simulation.strict_checks.",
+    "W_LOG_TRUNCATED": "A run cut a resource, resource set or store log at simulation.log_history "
+                       "rows: its oldest rows were dropped, so it misses the start of the run.",
+    "E_LOG_RESOURCES": "simulation.log_resources is not a non-empty list of names, or names no "
+                       "resource, resource set or store of the model.",
     "W_SAMPLES_NOTHING": "A run at log level series samples nothing: the model's "
                          "timeseries_points is 0, or the run has no length to divide (D1395).",
     "W_ROUTE_HELD_AT_END": "At the end of a run that stopped at its time limit, a routing rule still "

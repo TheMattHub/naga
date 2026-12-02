@@ -18,7 +18,8 @@ MODELS = Path(nagasim.__file__).resolve().parent / "models"
 # pins. Together the five models reach every guarded call but DUPLICATE's and
 # MATCH's.
 EXPECTED = {
-    "warehouse_library": (60, 452, "0e0e70f0c5358787"),
+    # Re-pinned for the readable ids (D1631): a renamed block draws its own, statistically equal, sample.
+    "warehouse_library": (60, 474, "c785b85251a35523"),
     "hold_signal_flow": (200, 228, "f78ed4d3b11cbb5c"),
     "biogas_plant_library": (400, 1431, "f6dcaada3408fdd2"),
     "mes_twin_shop": (300, 78, "c8725c488d833801"),

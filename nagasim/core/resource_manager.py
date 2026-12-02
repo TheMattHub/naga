@@ -53,8 +53,7 @@ from nagasim.core.expressions import ExpressionError, compile_expression
 from nagasim.core.problems import problem
 from nagasim.core.stats import TimeWeighted, Tally
 from nagasim.core.timeunits import ModelUnits, base_factor
-from nagasim.core.utils import ResourceLog, timeout_at
-from nagasim.settings import config
+from nagasim.core.utils import ResourceLog, snapshot_log_plan, timeout_at
 
 import logging
 
@@ -594,7 +593,10 @@ class LoggedSimpyResource:
         # this resource, so the flat log/mode/percentile cosmetics it feeds
         # are no longer a complete history (the log's own maxlen silently
         # drops the oldest entry with no signal otherwise).
-        self.log = ResourceLog(maxlen=config.LOG_HISTORY)
+        # #2105, D1626: a resource `simulation.log_resources` leaves out keeps no log rows
+        # (its events still count, below), so it never reads as cut.
+        cap, self.keep_log = snapshot_log_plan(env, name)
+        self.log = ResourceLog(maxlen=cap)
         # Events that WOULD have been logged: `outputs._reportable` asks "did
         # anything happen to this resource", which must stay true with
         # `record_logs` off (PHASE4 T7).
@@ -1033,8 +1035,8 @@ class LoggedSimpyResource:
         ctx = self.env.ctx
         if ctx.watched:                 # NQ/NR/IDLE in a HOLD condition (PHASE5 O4)
             ctx.touch(("res", self.name))
-        if not ctx.record_logs:
-            return                      # PHASE4 T7: no flat log for this run
+        if not (self.keep_log and ctx.record_logs):
+            return                      # PHASE4 T7: no flat log for this run; #2105: or this resource
         # Written out, not through a helper: this runs three times per
         # seize, and the keyword call plus two property chains cost more than
         # the append. Same record, same truncation rule; *time* is `env.now`
@@ -1097,7 +1099,8 @@ class ResourceSet:
         self.rule = rule
         self._cursor = -1          # Cyclical: index of the last member picked
         self.log_events = 0
-        self.log = ResourceLog(maxlen=config.LOG_HISTORY)
+        cap, self.keep_log = snapshot_log_plan(env, name)      # #2105, D1626
+        self.log = ResourceLog(maxlen=cap)
         self.log_truncated = False
         self.seize_count = 0
         self.queue_len = TimeWeighted(env.now)
@@ -1227,8 +1230,8 @@ class ResourceSet:
 
     def log_usage(self, time, event_type=None):
         self.log_events += 1
-        if not self.env.ctx.record_logs:
-            return                      # PHASE4 T7
+        if not (self.keep_log and self.env.ctx.record_logs):
+            return                      # PHASE4 T7; #2105: or this set
         # Written out, as in `LoggedSimpyResource.log_usage`: same record, same
         # truncation rule (the log says whether it was full, R9); *time* is `env.now` at
         # every caller.

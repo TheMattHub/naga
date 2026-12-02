@@ -227,7 +227,8 @@ SECTIONS: tuple[Section, ...] = (
     # they apply to a file that HAS a simulation section too.
     Section("simulation", {"time_limit": None, "warmup": 0, "replications": 1},
             doc="Run settings: time_limit, warmup, replications, time_unit, currency, "
-                "entity_log_limit, and the optional real-date calendar.",
+                "entity_log_limit, log_history, log_resources, and the optional real-date "
+                "calendar.",
             # time_unit only: the calendar and energy_price checks stay wired by
             # hand, first, since other sections' checks read their results.
             validate=f"{_LAYOUT}:_validate_simulation"),

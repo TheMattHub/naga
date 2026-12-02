@@ -659,6 +659,39 @@ def summarize_stores(env, *, warmup: float = 0.0, run_id: int | None = None, sim
 
     return pd.DataFrame(store_summary), _frame(store_logs, _STORE_LOG_COLS, run_id)
 
+def log_truncated_problem(names, cap: int):
+    """The one W_LOG_TRUNCATED Problem naming the cut logs *names* (#2105, D1626); its fields keep
+    the names, so a union over replications can name every log cut in any of them."""
+    from nagasim.core.conveyor_checks import RUN_HINTS
+    from nagasim.core.problems import Problem
+    names = sorted(set(names))
+    more = f" and {len(names) - 10} more" if len(names) > 10 else ""
+    # the message reads `names` itself: a line's fields may read only what its message read
+    return Problem(code="W_LOG_TRUNCATED", severity="warning", block="",
+                   message=f"the resource/store log of {', '.join(names[:10])}{more} dropped its oldest rows past {cap}, "
+                           f"so it misses the start of the run and its readers take the missing "
+                           f"time as idle",
+                   hint=RUN_HINTS["W_LOG_TRUNCATED"], fields={"names": names, "cap": cap})
+
+
+def _warn_cut_logs(env, warmup: float) -> None:
+    """W_LOG_TRUNCATED once per run (#2105, D1626) for the resources, sets and stores whose log
+    dropped rows the result would have shown: the log misses the start of the observed window,
+    and a reader rebuilding states from it takes the missing time as idle. The frames keep rows
+    stamped at or after the warm-up (`summarize_resources`, `filter_warmup`), so a dropped row
+    at the warm-up itself counts: a log whose oldest kept row is at or after it is named (a row
+    at that same instant may have gone), one cut only inside the warm-up is not."""
+    key = ("W_LOG_TRUNCATED", "", "")       # `keep_run_warning`'s key: once per run
+    if key in env.ctx.run_problems:         # a session may build its KPIs more than once
+        return
+    cut = [obj for obj in (*env.ctx.resource_manager.all().values(), *env.ctx.store_manager.all())
+           if getattr(obj, "log_truncated", False) and obj.log[0].time >= warmup]
+    if cut:
+        env.ctx.run_problems[key] = problem = log_truncated_problem(
+            [str(obj.name) for obj in cut], cut[0].log.maxlen)
+        log.warning("%s (W_LOG_TRUNCATED)", problem.message)
+
+
 def summarize_system(env, *, warmup: float = 0.0, run_id: int | None = None):
     totals = entity_totals(env, warmup)
     created = sum(t["created"] for t in totals.values())
@@ -667,6 +700,7 @@ def summarize_system(env, *, warmup: float = 0.0, run_id: int | None = None):
 
     t0, t1 = observed_window(env, warmup)
     total_time = max(t1 - t0, 0.0)
+    _warn_cut_logs(env, warmup)
 
     utils = []
     avg_queues = []
@@ -771,7 +805,7 @@ def summarize_system(env, *, warmup: float = 0.0, run_id: int | None = None):
         # percentiles started dropping completed entities beyond entity_log_limit
         # (counts/means/costs above stay exact either way).
         {"Metric": "Entity Log Truncated", "Value": int(env.ctx.entity_log_truncated)},
-        # Same idea for the per-resource/store snapshot deques (config.LOG_HISTORY):
+        # Same idea for the per-resource/store snapshot deques (`simulation.log_history`):
         # their own time-weighted/tally KPIs above are unaffected either way.
         {"Metric": "Resource/Store Log Truncated",
          "Value": int(any(getattr(r, "log_truncated", False)

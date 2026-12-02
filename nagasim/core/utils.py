@@ -62,6 +62,17 @@ def sha256_file(path) -> str:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 # -------- generic log structures --------
+def snapshot_log_plan(env, *names) -> tuple[int, bool]:
+    """(maxlen, kept) of the snapshot log of the resource, set or store called *names* (#2105,
+    D1626): the run's `log_history`, else `config.LOG_HISTORY` read now, not at import, so a
+    caller who set the global still gets it; kept unless `log_resources` names none of them."""
+    from nagasim.settings import config
+    ctx = getattr(env, "ctx", None)
+    kept = getattr(ctx, "log_resources", None)
+    return (getattr(ctx, "log_history", None) or config.LOG_HISTORY,
+            kept is None or any(name in kept for name in names if name))
+
+
 @dataclass(slots=True)
 class ResourceSnapshot:      # LoggedSimpyResource.log
     time: float

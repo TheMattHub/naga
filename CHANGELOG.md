@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.22.0 (2026-12-02)
 
-- Appearance format: a conveyor look's colours are the engine's material table, item forms are in the engine, and `nagasim.appearance` (provisional) gives an outside renderer `look_of`, `material`, `forms_of`, the colour helpers and a piece's place on the floor (`piece_start`, `piece_segments`, `piece_pose`, `piece_length_m`); `frame_color` also takes `#RRGGBB`, and every coloured frame, named or `#RRGGBB`, is drawn as paint; a pallet line above 0.2 m gets legs every 1.5 m by default and its drive hangs beside the frame (D1482-D1492). Existing raised pallet lines (above 0.2 m) now get legs by default, and "This piece only" keeps an explicit `leg_spacing`.
-- A conveyor's look is a setting of its own (D1470-D1481): width, height, frame colour, belt kind, roller pitch, diameter and finish, legs, drive side, side guides with openings, chain strands and belt pulley, set for a whole line or one piece in Properties or by `update_block`, drawn in 2D and 3D, and never read by the timing; an item shorter than three roller pitches raises the warning `W_CONVEYOR_ROLLER_PITCH`. An untouched file keeps its bytes and its results.
+0.22.0 puts conveyor lines on the floor and lets a run record only what it needs. A CONVEYOR can follow a path of straights and arcs, with typed belts, zones, release and routing rules and transfers between belts. A run records at a log level (`kpi`, `series` or `full`), studies run at the lowest level that holds their KPIs, and a resource or store log cut at its cap now warns `W_LOG_TRUNCATED` instead of losing its oldest rows silently. Breaking: the `link_flow` frame's `Transfer Time` is now `Avg Delay`, the engine needs SimPy 4.1.2 or later (below 5), and `Resource.queue` is a deque.
+
 Added:
 
+- Appearance format: a conveyor look's colours are the engine's material table, item forms are in the engine, and `nagasim.appearance` (provisional) gives an outside renderer `look_of`, `material`, `forms_of`, the colour helpers and a piece's place on the floor (`piece_start`, `piece_segments`, `piece_pose`, `piece_length_m`); `frame_color` also takes `#RRGGBB`, and every coloured frame, named or `#RRGGBB`, is drawn as paint.
+- A conveyor's look is a setting of its own: width, height, frame colour, belt kind, roller pitch, diameter and finish, legs, drive side, side guides with openings, chain strands and belt pulley, set for a whole line or one piece (`update_block` for agents), and never read by the timing; an item shorter than three roller pitches raises the warning `W_CONVEYOR_ROLLER_PITCH`. An untouched file keeps its bytes and its results.
 - Agent tool `apply_edits` applies a list of model edits in one call, as one undo step and with one validation, so a build of thousands of pieces stays linear; the first failing edit stops it and nothing is applied.
 - Run log levels: a run records at `kpi` (the summary frames), `series` (plus the time series) or `full` (plus the three per-event logs), or a profile, `study` (kpi), `explore` or `replay` (full). Give it as `run_model(..., log_level=)`, `simulation.log_level` in the model file or `naga run --log-level`; `optimize`, `run_design` and `calibrate` and the agent tools `run_model`, `optimize`, `calibrate` and `fit_surrogate` take it too. `Results.log_level` names the level, and a frame or KPI the level left out raises `NotRecordedError` (a KeyError) naming the level to re-run at; the agent tools answer `E_NOT_RECORDED`.
 - A study response or constraint `timeseries/<series>/max` or `/min` gets each replication's peak or low.
@@ -16,9 +18,16 @@ Added:
 - Agent tools `set_model_info` (a model's title, category, description, author and notes) and `save_model(short=True)` (the short file form the bundled models use; the default stays long).
 - Python: `nagasim.core.floor` holds the floor pieces' rules (ports, open ports, a merge point, adding a piece, the move rule), as free functions over a `ModelDocument`.
 - A CONVEYOR piece with `one_load` carries one load at a time and clears when the load's tail is past its end, which gives the divert's clearing time and the merge belt's one zone.
+- `simulation.queue_limit` (`{"on": true, "length": n}`, default length 100,000, off when absent) stops a run with `E_QUEUE_LIMIT` when a queue of a resource, set, mover, charger, HOLD, MATCH, BATCH or BUFFER grows past it; the agent tool `set_simulation_settings(queue_limit=n)` sets it, 0 is off.
+- The agent tools' run and load answers carry a `log` of what the run logged (warnings and above, repeats folded, at most 20), and `run_scenarios` returns each scenario's `problems`.
+- A model part (block, resource, schedule, table, failure, distribution, the top level) may carry a provenance `meta` (`status`, `source`, `note`) that the engine never reads; a faulty one raises the warning `W_META`, never an error.
+- `build.weekly_points(values_168)` turns 168 hourly values into a repeating `points` schedule; an `EmpiricalContinuous` distribution takes `quantiles` (rising edges, equal mass per bin) instead of `values` and `probs`; `naga plant check` and the agent tool `get_plant_timeline` warn `W_PLANT_EPOCH` while the mapping's `time.epoch` is still the 1970 placeholder.
+- An initial state, a state and a twin started from a plant carry parts on a typed CONVEYOR, and the belt's history gains `occ` (the length each part took). A typed belt with stops, diverts or merges, zones, photo-eyes, a release rule or `one_load` is still refused by name.
+- The skill `emulating-plc-logic-in-oip`: build and prove PLC logic on Open Industry Project through its MCP tools, then mirror the line in Naga and read it live over OPC UA. `naga skill --copy DIR` copies it with the study guide.
 
 Changed:
 
+- A raised pallet line (above 0.2 m) now gets legs every 1.5 m by default and its drive hangs beside the frame; a piece's explicit `leg_spacing` is kept.
 - `W_CONVEYOR_OVERLAP` no longer flags two branches of one belt that cross only where both leave it, as the stubs of a left-right divert do; branches that run side by side beyond that are still flagged.
 - Parallel runs on Linux start their workers from a fork server preloaded with the engine, not by fork: forking a parent that runs threads could deadlock and warned of it on Python 3.12-3.13. A start method the caller set is kept.
 - Studies, DOE and optimisation run at the lowest level that records their KPIs (kpi for plain KPIs). A run with no level records full, as before, and a legacy `record_logs=False` run keeps its frames.
@@ -29,6 +38,7 @@ Changed:
 
 Fixed:
 
+- A resource, resource set or store snapshot log cut at its cap (default 100,000 rows) now warns `W_LOG_TRUNCATED` once per run, naming the cut logs (ten, then "and N more") and the cap, in `Results.run_problems`, the agent `run_model` answer's `problems` and the CLI; before, only a 0/1 row in the `system` frame said so. A log cut only inside the warm-up is not named. `simulation.log_history` sets the cap, and `simulation.log_resources` keeps a log only for the named resources, resource sets, stores or their HOLD, BATCH and MATCH blocks (`E_LOG_RESOURCES` for an unknown or repeated name or an empty list); both are also `run_model(log_history=, log_resources=)` and `naga run --log-history` / `--log-resources`. Known limit: an unlisted resource keeps exact utilisation, queue and wait KPIs, but its queue-length (or store-size) mode, percentile and std columns read as with logging off.
 - A failed or error-answering edit inside an assistant turn now undoes only itself, not the half-edit it left in the turn.
 - Playback keeps a part on the belt it moves to: the last belt's "off", written after the next belt's first stage, took it off the new belt, so the parts on zoned and metering belts were missing from `Timeline.state_at()["belts"]`. Older traces read right too.
 - An area link writes a `link_transit` trace event as a part enters it, and playback shows the part in transit along the link for its delay instead of at the target. A trace without the event reads as before.

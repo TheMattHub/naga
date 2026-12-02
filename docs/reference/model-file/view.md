@@ -50,6 +50,8 @@ m = nb.Model(view={'tab': 'process', 'layout': False, 'view_3d': False})
 
 ## Used in
 
+Bundled models: [Palletizing line](../../gallery/manufacturing.md).
+
 Guides: [Digital twin](../../digital-twin.md).
 
 ## See also

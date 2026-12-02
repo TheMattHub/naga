@@ -50,6 +50,11 @@
       "units": 610,
       "words": 949
     },
+    "publish 3d": {
+      "multi": 0,
+      "units": 7,
+      "words": 14
+    },
     "results": {
       "multi": 0,
       "units": 254,
@@ -57,8 +62,8 @@
     },
     "window": {
       "multi": 0,
-      "units": 115,
-      "words": 288
+      "units": 116,
+      "words": 289
     }
   },
   "pages": {
@@ -66,6 +71,11 @@
       "multi": 0,
       "units": 35,
       "words": 135
+    },
+    "client 3d": {
+      "multi": 0,
+      "units": 25,
+      "words": 36
     },
     "deck": {
       "multi": 0,

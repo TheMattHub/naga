@@ -61,6 +61,9 @@ RUN_HINTS = {
     # D1395, not a conveyor code: the one run notice of a log level, kept by the same channel.
     "W_SAMPLES_NOTHING": "give the model a run length or simulation.timeseries_points, or run at "
                          "level kpi",
+    # #2105, D1626: a snapshot log that dropped its oldest rows.
+    "W_LOG_TRUNCATED": "raise simulation.log_history; to keep the run small, name the resources "
+                       "whose log you read in simulation.log_resources",
 }
 
 

@@ -4,9 +4,52 @@ This page gives the major changes of each minor release, newest first: what you 
 that you could not before, and what changes when you upgrade. Small fixes and details are left
 out on purpose. Every change, fixes included, is in the [release notes](changelog.md).
 
-## 0.21: plain answers and lean results
+## 0.22: conveyor lines on the floor and lean logs
 
 <!-- --8<-- [start:latest] -->
+- **Conveyor lines on the floor.** A CONVEYOR can follow a `path` of straights and arcs, with
+  ports that links name. Five belt types (`belt`, `roller`, `chain`, `pallet`, `mdr`) set
+  datasheet defaults, an item with a `size` takes its own length, and belts gain zones, release
+  and routing rules, divert angles and the CONVEYOR_TRANSFER block (pop-up, turntable, lift). A
+  link may be an area link with a `delay` and a `capacity` instead. The bundled model
+  `conveyor_line` shows a line, and the agent tools `place_piece`, `place_transfer`,
+  `place_feeder`, `get_ports` and `check_layout` build one.
+- **Typed belts in states and twins.** An initial state or a twin started from a plant can carry
+  parts on a typed belt. A typed belt with stops, diverts, merges, zones, photo-eyes, a release
+  rule or `one_load` is still refused by name.
+- **Run log levels.** A run records at `kpi`, `series` or `full`, given as
+  `run_model(..., log_level=)`, `simulation.log_level` or `naga run --log-level`, as in the
+  snippet below. A frame the level left out raises `NotRecordedError` naming the level to re-run
+  at, and studies, DOE and optimisation run at the lowest level that records their KPIs.
+- **Logs that say when they were cut.** A resource, resource set or store log cut at its cap
+  (default 100,000 rows) warns `W_LOG_TRUNCATED` once per run. `simulation.log_history` sets the
+  cap and `simulation.log_resources` keeps a log only for the resources you name; an unlisted
+  resource keeps exact utilisation, queue and wait KPIs, but its queue-length mode, percentile
+  and std columns read as with logging off.
+- **Many edits in one call.** The agent tool `apply_edits` applies a list of model edits as one
+  undo step with one validation, and applies none if one fails.
+- **Before you upgrade.** In the `link_flow` frame `Transfer Time` is now `Avg Delay`, and a
+  link with capacity 0 has no row. The engine needs SimPy 4.1.2 or later, below 5, and a plain
+  visit makes about 42% fewer calls. `Resource.queue` is a `collections.deque`: use
+  `list(resource.queue)` to slice it. `forecast(...).results` is a series run, so its
+  `entity_log` no longer holds the live entities at the end. Studies, DOE and optimisation run
+  at the lowest level that records their KPIs, even when the model file sets
+  `simulation.log_level`; give `log_level=` to keep more. Of the 62 bundled models 0.21.0 had,
+  61 give the same results on two seed sets; `warehouse_library` differs, since its file changed
+  (blocks renamed, the dock turned to face its belt).
+
+```python
+from nagasim import api
+
+results = api.run_model("conveyor_line", replications=1, seed=0, log_level="kpi")
+print(results.log_level)              # kpi
+print("conveyor_flow" in results)     # True: the summary frames are kept
+print("entity_log" in results)        # False: per-event logs need log_level="full"
+```
+<!-- --8<-- [end:latest] -->
+
+## 0.21: plain answers and lean results
+
 - **Answers that say yes or no.** A study's write-up, control room and slides open with Yes, No
   or Not clear yet, judged from each goal's 95% interval, and explain the terms they use. A run
   whose law checks fail reads "not valid" with the reason; a run that may be biased low (people
@@ -33,7 +76,6 @@ results = api.run_model("single_server", replications=2, seed=0)
 print(sorted(results))                # only the frames that have rows
 print(results.get("store_summary"))   # None: this model has no store
 ```
-<!-- --8<-- [end:latest] -->
 
 ## 0.20: yards, plugin results and checked studies
 

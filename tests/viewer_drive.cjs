@@ -4,7 +4,7 @@
 //   node viewer_drive.cjs BROWSER.exe PAGE.html PROFILE_DIR 'STEPS as JSON'
 //
 // A step is {"wait": "a regular expression the status line must match", "limit": ms} or
-// {"eval": "an expression"} or {"width": px} (the viewport, for a layout check) or {"dark": true|false}
+// {"eval": "an expression"} or {"poll": "an expression asked until it gives a value", "limit": ms} or {"before": "an expression run in every later document before its scripts"} or {"width": px, "height": px} (the viewport, for a layout check; 900 px tall unless given) or {"dark": true|false}
 // (prefers-color-scheme) or {"shot": "file.png"} (the whole page as a picture); the answers are printed as one JSON object with the
 // addresses asked for (anything but file:, data: and blob:) by the page, its frames and
 // EVERY worker: each worker is attached before it runs a line (Target.setAutoAttach,
@@ -75,6 +75,28 @@ const LOCAL = /^(file|data|blob|about|edge|chrome|devtools):/;
     }
     for (const step of JSON.parse(steps)) {
       if (step.eval) { out.answers.push(await value(step.eval)); continue; }
+      // Asked again every 100 ms until it gives a value (not null, false or a failed evaluation,
+      // as one in a document giving way to the next is): a wait on the page's state, not the clock.
+      if (step.poll) {
+        const until = Date.now() + (step.limit || 60000);
+        let got = null;
+        for (;;) {
+          got = await value(step.poll);
+          const ok = got !== null && got !== undefined && got !== false && !String(got).startsWith("EVALUATION FAILED");
+          if (ok) { break; }
+          if (Date.now() > until) { got = "POLL TIMED OUT " + String(got).slice(0, 200); break; }
+          await new Promise(r => setTimeout(r, 100));
+        }
+        out.answers.push(got);
+        continue;
+      }
+      // Runs in every later document before the page's own scripts (a stub of an API, a clock).
+      // The Page domain must be on for the script to be added (only a page with such a step turns it on).
+      if (step.before) {
+        await send("Page.enable");
+        await send("Page.addScriptToEvaluateOnNewDocument", { source: step.before });
+        continue;
+      }
       if (step.dark !== undefined) {
         await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: step.dark ? "dark" : "light" }] });
         await new Promise(r => setTimeout(r, 300));
@@ -88,7 +110,7 @@ const LOCAL = /^(file|data|blob|about|edge|chrome|devtools):/;
         continue;
       }
       if (step.width) {
-        await send("Emulation.setDeviceMetricsOverride", { width: step.width, height: 900, deviceScaleFactor: 1, mobile: false });
+        await send("Emulation.setDeviceMetricsOverride", { width: step.width, height: step.height || 900, deviceScaleFactor: 1, mobile: false });
         await new Promise(r => setTimeout(r, 300));
         continue;
       }

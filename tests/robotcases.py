@@ -189,3 +189,27 @@ def gantry_pallet_cell(arrivals=2, every=10.0) -> dict:
     return _gantry_belt_doc(arrivals, every, True, "wait", palletizer, more_blocks=[pallets],
                             more_links=[{"source": "pallets", "target": "palletizer"}],
                             pallet_patterns=[copy.deepcopy(TWO_PATTERN)])
+
+
+# The blocks palletizing_line placed before its look pass (D1595): the robots' belts and blocks,
+# whose places feed the robot plans.
+PALLETIZING_PLACED = ("pallet_belt", "palletizer", "pick_belt", "pick_robot")
+
+
+def palletizing_partly_placed(path: Path) -> Path:
+    """Write palletizing_line at *path* as it was before its look pass: only its belts and robots
+    on the floor, untyped belts, no linked meshes, no user layer: the model the tests about
+    unplaced blocks (the bump, the banner, the canvas fit) were written on. Its run is the same."""
+    model = json.loads((Path(__file__).resolve().parents[1] / "nagasim" / "models"
+                        / "palletizing_line.json").read_text(encoding="utf-8"))
+    for block in model["blocks"]:
+        for key in ("asset_3d", "layer"):
+            block.pop(key, None)
+        if block["name"] not in PALLETIZING_PLACED:
+            block.pop("layout_position", None)
+        if block["type"] == "CONVEYOR":
+            for key in ("type", "cell"):
+                block["params"].pop(key, None)
+    model.pop("view", None)
+    path.write_text(json.dumps(model), encoding="utf-8")
+    return path

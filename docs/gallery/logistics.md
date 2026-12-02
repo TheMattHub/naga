@@ -338,14 +338,14 @@ naga run warehouse_library --replications 3
 flowchart LR
     b0["trucks_fast (SUBMODEL)"]
     b1["trucks_bulk (SUBMODEL)"]
-    b2["dock (SUBMODEL)"]
+    b2["inbound_dock (SUBMODEL)"]
     b3["zone_a (SUBMODEL)"]
     b4["zone_b (SUBMODEL)"]
     b5["orders_fast (SUBMODEL)"]
     b6["orders_bulk (SUBMODEL)"]
-    b7["pick_a (SUBMODEL)"]
+    b7["pick_zone_A (SUBMODEL)"]
     b8["pick_b (SUBMODEL)"]
-    b9["belt (SUBMODEL)"]
+    b9["outbound_belt (SUBMODEL)"]
     b10["shipping (SUBMODEL)"]
     b11["forklifts (SUBMODEL)"]
     b12["left_site (DISPOSE)"]
@@ -367,13 +367,13 @@ flowchart LR
 
 | KPI | Mean | 95% half-width |
 |---|---|---|
-| `system/Total Entities Completed` | 435 | 35 |
-| `system/Avg Throughput Time` | 44.7 | 25 |
-| `system/Avg Queue Length` | 6.15 | 1.3 |
-| `system/Avg Resource Usage %` | 46.4 | 2.2 |
-| `user/pick_a/Log fill rate` | 0.98 | 0.045 |
-| `user/pick_a/Log backorder time` | 0.117 | 0.36 |
-| `user/pick_b/Log fill rate` | 0.8 | 0.86 |
-| `level/zone_a/Log Zone stock/Average` | 12.5 | 11 |
+| `system/Total Entities Completed` | 436 | 33 |
+| `system/Avg Throughput Time` | 44.1 | 23 |
+| `system/Avg Queue Length` | 6.14 | 1.5 |
+| `system/Avg Resource Usage %` | 45.7 | 2.2 |
+| `user/pick_zone_A/Log fill rate` | 0.977 | 0.077 |
+| `user/pick_zone_A/Log backorder time` | 0.24 | 0.89 |
+| `user/pick_b/Log fill rate` | 0.807 | 0.83 |
+| `level/zone_a/Log Zone stock/Average` | 12.8 | 9.7 |
 | `level/zone_b/Log Zone stock/Average` | 29.6 | 54 |
-| `system/Total Cost` | 1,070 | 13 |
+| `system/Total Cost` | 1,060 | 13 |

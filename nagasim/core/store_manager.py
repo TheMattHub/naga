@@ -1,7 +1,6 @@
 import simpy
 from collections import deque
-from nagasim.settings import config
-from nagasim.core.utils import StoreSnapshot
+from nagasim.core.utils import StoreSnapshot, snapshot_log_plan
 from nagasim.core.stats import TimeWeighted, Tally
 import logging
 
@@ -16,14 +15,16 @@ def _item_id(item):
 
 
 class LoggedFilterStore(simpy.FilterStore):
-    def __init__(self, env, capacity=float('inf'), name="UnnamedFilterStore"):
+    def __init__(self, env, capacity=float('inf'), name="UnnamedFilterStore", owner=None):
         super().__init__(env, capacity)
         self.name = name
         # Snapshot deque feeds the flat Excel log sheet only; KPIs come from
         # the collectors below. `log_truncated` (ROADMAP 2.5, DEVLOG #62):
         # same idea as the resource log -- True once more than LOG_HISTORY
         # snapshots have been produced for this store.
-        self.log = deque(maxlen=config.LOG_HISTORY)
+        # #2105, D1626: `simulation.log_resources` names the store or the block that owns it.
+        cap, self.keep_log = snapshot_log_plan(env, name, owner)
+        self.log = deque(maxlen=cap)
         self.log_truncated = False
         # Events that WOULD have been logged: what "did anything happen to this
         # store" means with `record_logs` off (PHASE4 T7).
@@ -123,8 +124,8 @@ class LoggedFilterStore(simpy.FilterStore):
         self.log_events += 1
         if self._env.ctx.watched:           # NS() in a HOLD condition (PHASE5 O4)
             self._env.ctx.touch(("store", self.name))
-        if not self._env.ctx.record_logs:
-            return                      # PHASE4 T7: no flat log for this run
+        if not (self.keep_log and self._env.ctx.record_logs):
+            return                      # PHASE4 T7: no flat log for this run; #2105: or this store
         # Written out, not through a helper, as the resource log is: one
         # per put, get and take. Same record, same truncation rule.
         buffer = self.log
@@ -140,9 +141,9 @@ class StoreManager:
     def __repr__(self):
         return f"<StoreManager with {len(self.stores)} stores: {list(self.stores.keys())}>"
 
-    def register(self, name, capacity=float('inf')):
+    def register(self, name, capacity=float('inf'), owner=None):
         if name not in self.stores:
-            store = LoggedFilterStore(self.env, capacity=capacity, name=name)
+            store = LoggedFilterStore(self.env, capacity=capacity, name=name, owner=owner)
             self.stores[name] = store
         return self.stores[name]
 
@@ -153,4 +154,4 @@ class StoreManager:
         return self.stores.values()
 
     def exists(self, name):
-        return name in self.stores
+        return name in self.stores

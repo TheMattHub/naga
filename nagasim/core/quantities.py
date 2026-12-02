@@ -213,6 +213,7 @@ SECTION_FIELDS: dict[str, tuple[ParamSpec, ...]] = {
                    _p("replications", int, 1, "count", min=1),
                    _p("energy_price", float, 0, "money", kinds=_NUMEXPR),
                    _p("entity_log_limit", int, None, "count", min=0),
+                   _p("log_history", int, None, "count", min=1),           # #2105, D1626
                    _p("timeseries_points", int, 200, "count", min=0)),       # 0: no sampling
     "simulation.sd": (_p("dt", float, None, "time", min=0, min_exclusive=True,
                          unit_key="time_unit"),

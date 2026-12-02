@@ -135,6 +135,10 @@ class GraphModel:
         # Entity-log memory bound (ROADMAP 2.5, DEVLOG #62): same pattern as
         # timeseries_points above, a plain optional setting with a default.
         env.ctx.entity_log_limit = sim_settings.get("entity_log_limit", 100_000)
+        # #2105, D1626: read before the resources and stores are built, which size their logs.
+        env.ctx.log_history = sim_settings.get("log_history")
+        kept = sim_settings.get("log_resources")
+        env.ctx.log_resources = None if kept is None else frozenset(kept)
         # Per-EVENT logs off for a big study (PHASE4 T7). Every summary
         # statistic comes from the collectors and the streaming accumulators,
         # never from these logs, so what is lost is the three flat frames and
@@ -389,11 +393,11 @@ class GraphModel:
         list from number_to_match."""
         name = process.block.name
         if isinstance(process, Hold):
-            process.store = env.ctx.store_manager.register(f"{name}_hold")
+            process.store = env.ctx.store_manager.register(f"{name}_hold", owner=name)
         elif isinstance(process, Batch):
-            process.store = env.ctx.store_manager.register(f"{name}_batch")
+            process.store = env.ctx.store_manager.register(f"{name}_batch", owner=name)
         elif isinstance(process, Match):
-            process.stores = [env.ctx.store_manager.register(f"{name}_match_store_{i}")
+            process.stores = [env.ctx.store_manager.register(f"{name}_match_store_{i}", owner=name)
                               for i in range(process.number_to_match)]
 
     def create_process(self, env, block):

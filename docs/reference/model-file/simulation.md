@@ -3,7 +3,7 @@
 
 # simulation
 
-Run settings: time_limit, warmup, replications, time_unit, currency, entity_log_limit, and the optional real-date calendar.
+Run settings: time_limit, warmup, replications, time_unit, currency, entity_log_limit, log_history, log_resources, and the optional real-date calendar.
 
 Run settings; every one can be overridden per run.
 
@@ -34,6 +34,8 @@ A scenario is a list of overrides applied in order to the base model. An overrid
 | `currency` | string |  | `"EUR"` |  | Cost label only; never enters the arithmetic. |
 | `energy_price` | number or string |  | `0` | money | Money per kWh, a number or an expression, evaluated once at run start. Prices every resource/fleet's "power". |
 | `entity_log_limit` | integer or null |  |  | count | Cap on retained entity-log rows. |
+| `log_history` | integer or null |  |  | count | Cap on the rows each resource, resource set and store log keeps; past it the oldest go and the run warns W_LOG_TRUNCATED. Null: 100000. Summary statistics stay exact. |
+| `log_resources` | array or null |  |  |  | The resources, resource sets and stores (or the HOLD/BATCH/MATCH blocks owning them) that keep a log; the others keep none, and their queue mode and percentile columns read empty, as with record_logs off. Null: all. log_history still caps each. |
 | `log_level` | choice |  |  |  | What a run records: kpi (summaries only), series (plus the time series and dashboard), full (plus the entity, resource and store logs), or a profile: study (kpi), explore and replay (full). Beats record_logs and timeseries_points; a caller's level beats it. Absent: those two settings decide. One of `kpi`, `series`, `full`, `study`, `explore`, `replay`. |
 | `record_logs` | boolean |  | `true` |  | Record the per-EVENT entity/resource/store logs . False returns the three flat log frames empty and leaves every summary statistic exact -- what a big study wants. |
 | `strict_checks` | boolean |  | `false` |  | Stop the run on a conveyor check: an open port, overlapping or unsnapped pieces, a part handed to nothing or routed against its rule become errors with the same code. Off: they are warnings. |

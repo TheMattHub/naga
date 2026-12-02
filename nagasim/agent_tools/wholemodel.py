@@ -73,6 +73,10 @@ def _field(full: dict, name: str, node: dict, required: bool, detail: bool, dept
     if "enum" in node:
         text += " (" + "|".join(str(v) for v in node["enum"]) + ")"
     inner = _def_of(full, node)
+    # `meta` (D1560) is on most sections: the overview names it bare and its fields are the
+    # detail call's, or it is written out once per section (#2097).
+    if name == "meta" and not detail:
+        inner = None
     if inner is not None and depth == 0 and "properties" in inner:
         fields = _fields(full, inner, False, depth + 1)
         text += (" [{" if node.get("type") == "array" else " {") + fields + (
@@ -154,7 +158,7 @@ def _overview() -> str:
                                                           "simulation", *_CORE_SECTIONS)]
     parts = [
         "A model file is ONE JSON object. Every key is optional; '*' marks a required "
-        "field, '=v' a default you may leave out.",
+        "field, '=v' a default.",
         "Example (an M/M/1 queue): " + _example(),
         "blocks: [{name*, type*, params}] -- params as below; a block may have one outgoing link, "
         "a '(branches)' type several.",
@@ -169,7 +173,7 @@ def _overview() -> str:
         "TS(\"name\") from a timeseries_inputs profile, one cycle given once: on 20 of every 60 "
         "is {\"name\": \"pump\", \"times\": [0, 20], \"values\": [1, 0], \"beyond\": \"repeat\", "
         "\"period\": 60} (without period an irregular profile repeats every times[-1] - times[0]); "
-        "a TNOW test on an sd grid switches late by up to dt each time.",
+        "a TNOW test on an sd grid switches up to dt late.",
         "Other sections (fields: get_model_format(sections=[...])): " + ", ".join(others) + ".",
         "Block types (TYPE: what it does | param=default; detail: get_model_format(blocks=[...])):",
         *(_block_line(name, False) for name in sorted(BLOCK_REGISTRY)),

@@ -686,7 +686,8 @@ def run_model(
     feed: Any = None, controllers: dict | None = None, pool: Any = None,
     logic: str | ModuleType | None = None, record_logs: bool | None = None,
     deterministic: bool | None = None, pace: float | None = None,
-    keep_empty: bool = False, log_level: str | None = None) -> Results: ...
+    keep_empty: bool = False, log_level: str | None = None,
+    log_history: int | None = None, log_resources: list[str] | None = None) -> Results: ...
 @overload
 def run_model(
     path: str | os.PathLike[str] | dict[str, Any], *, replications: int | None = None,
@@ -696,7 +697,8 @@ def run_model(
     feed: Any = None, controllers: dict | None = None, pool: Any = None,
     logic: str | ModuleType | None = None, record_logs: bool | None = None,
     deterministic: bool | None = None, pace: float | None = None,
-    keep_empty: bool = False, log_level: str | None = None) -> Results | None: ...
+    keep_empty: bool = False, log_level: str | None = None,
+    log_history: int | None = None, log_resources: list[str] | None = None) -> Results | None: ...
 def run_model(path, *, replications: int | None = None, seed: int = 0, warmup: float | None = None,
               run_length: float | None = None, workers: int | str = 1, on_progress=None,
               should_stop=None, trace=None, bind_data: bool = False, base_dir=None,
@@ -704,7 +706,8 @@ def run_model(path, *, replications: int | None = None, seed: int = 0, warmup: f
               controllers: dict | None = None, pool=None,
               logic: str | ModuleType | None = None, record_logs: bool | None = None, deterministic: bool | None = None,
               pace: float | None = None, keep_empty: bool = False,
-              log_level: str | None = None) -> Results | None:
+              log_level: str | None = None, log_history: int | None = None,
+              log_resources: list[str] | None = None) -> Results | None:
     """Run replications of a model and return its KPI frames.
 
     Replication ``r`` is seeded with ``seed + r``, so a run is reproducible.
@@ -793,6 +796,15 @@ def run_model(path, *, replications: int | None = None, seed: int = 0, warmup: f
         raising the latter). A frame it leaves out raises `NotRecordedError` naming the level to
         re-run at. None (the default) keeps the model's settings: full unless it says otherwise.
         Not together with *record_logs*.
+    log_history : int, optional
+        The rows each resource, resource set and store log keeps (#2105, D1626); past it the
+        oldest go and the run warns ``W_LOG_TRUNCATED``. None keeps the model's own
+        ``simulation.log_history`` (default 100,000).
+    log_resources : list of str, optional
+        Only these resources, resource sets and stores keep a log; the others keep none and
+        their summary rows stay exact except the queue mode/percentile columns. None keeps the
+        model's own ``simulation.log_resources`` (default: all). An unknown name is
+        ``E_LOG_RESOURCES``. To keep the whole log of a few resources, give both.
 
     Returns
     -------
@@ -862,6 +874,13 @@ def run_model(path, *, replications: int | None = None, seed: int = 0, warmup: f
     if deterministic is not None:
         # PHASE6 W4 P1, D119: same pattern as record_logs above.
         path = with_run_setting(path, "deterministic", bool(deterministic))
+    if log_history is not None:
+        # #2105, D1626: same pattern again; a bad count fails here, not in every worker.
+        if isinstance(log_history, bool) or not isinstance(log_history, int) or log_history < 1:
+            raise ValueError(f"log_history must be an integer of at least 1, not {log_history!r}")
+        path = with_run_setting(path, "log_history", log_history)
+    if log_resources is not None:
+        path = with_run_setting(path, "log_resources", list(log_resources))
 
     bindings = None
     if bind_data:
@@ -960,7 +979,12 @@ def _union_problems(lists) -> tuple:
     found: dict = {}
     for problems in lists:
         for item in problems:
-            found.setdefault((item.code, item.block), item)
+            kept = found.setdefault((item.code, item.block), item)
+            if item.code == "W_LOG_TRUNCATED" and kept is not item:
+                # #2105: every log cut in any replication is named, not the first one's only
+                from nagasim.core.outputs import log_truncated_problem
+                found[(item.code, item.block)] = log_truncated_problem(
+                    [*kept.fields["names"], *item.fields["names"]], kept.fields["cap"])
     return tuple(found.values())
 
 
@@ -1155,6 +1179,14 @@ def main(argv=None) -> int:
                              "faster and much smaller on a long run, and every summary statistic "
                              "is unchanged -- only the three flat log sheets come back empty "
                              "(not with --log-level, which leaves frames out instead)")
+    parser.add_argument("--log-history", type=_rows_type, default=None, metavar="ROWS",
+                        help="the rows each resource, resource set and store log keeps "
+                             "(default: the model's simulation.log_history, else 100000); past "
+                             "it the oldest go and the run warns W_LOG_TRUNCATED")
+    parser.add_argument("--log-resources", default=None, metavar="NAMES",
+                        help="comma-separated resources, resource sets and stores that keep a "
+                             "log; the others keep none (default: the model's "
+                             "simulation.log_resources, else all)")
     parser.add_argument("--raw", action="store_true",
                         help="print the per-replication system frame instead of the summary")
     parser.add_argument("--json", action="store_true", dest="as_json",
@@ -1167,6 +1199,10 @@ def main(argv=None) -> int:
         print("--no-logs and --log-level both set what the run records: give one of them")
         return 2
     level = args.log_level      # --no-logs stays the legacy switch, no level named (O4)
+    log_resources = None if args.log_resources is None else         [name.strip() for name in args.log_resources.split(",") if name.strip()]
+    if log_resources == []:     # #2105: an empty list would keep no log at all, silently
+        print("--log-resources: name at least one resource; use --log-level or --no-logs to log nothing")
+        return 2
 
     try:        # imported before the run, so a bad module costs no run (as `naga doe` does)
         controllers = load_controllers(args.controllers)
@@ -1212,6 +1248,8 @@ def main(argv=None) -> int:
         results = run_model(model, replications=args.replications, seed=args.seed,
                             warmup=args.warmup, run_length=args.run_length, workers=args.workers,
                             record_logs=False if args.no_logs else None, log_level=level,
+                            log_history=args.log_history,
+                            log_resources=log_resources,
                             trace=recorder,
                             pace=args.pace, logic=args.logic, controllers=controllers)
     except (logic_authoring.LogicClassNotFound, ImportError) as exc:
@@ -1358,6 +1396,12 @@ def _run_export(spec: str, results, model_path: str, layout=None, trace=None, as
     exporter.write(results, out_path, layout=layout,
                    title=Path(model_path).stem, **extra)
     print(f"{exporter.name} written to {out_path}")
+
+
+def _rows_type(value: str) -> int:
+    if not value.isdigit() or int(value) < 1:
+        raise argparse.ArgumentTypeError(f"must be a whole number of at least 1, not {value}")
+    return int(value)
 
 
 def _pace_type(value: str) -> float:

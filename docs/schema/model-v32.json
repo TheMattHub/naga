@@ -18351,6 +18351,27 @@
           "x-quantity": "count",
           "minimum": 0
         },
+        "log_history": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Cap on the rows each resource, resource set and store log keeps; past it the oldest go and the run warns W_LOG_TRUNCATED. Null: 100000. Summary statistics stay exact.",
+          "x-quantity": "count",
+          "minimum": 1
+        },
+        "log_resources": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The resources, resource sets and stores (or the HOLD/BATCH/MATCH blocks owning them) that keep a log; the others keep none, and their queue mode and percentile columns read empty, as with record_logs off. Null: all. log_history still caps each."
+        },
         "log_level": {
           "type": "string",
           "enum": [

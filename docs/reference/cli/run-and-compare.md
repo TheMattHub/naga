@@ -41,7 +41,8 @@ usage: naga run [-h] [--version] [--replications REPLICATIONS] [--seed SEED]
                 [--player PATH] [--asked FILE] [--lang {en,it}] [--loop]
                 [--state FILE]
                 [--log-level {kpi,series,full,study,explore,replay}]
-                [--no-logs] [--raw] [--json] [--no-checks]
+                [--no-logs] [--log-history ROWS] [--log-resources NAMES]
+                [--raw] [--json] [--no-checks]
                 model
 
 Run a Naga model headless.
@@ -117,6 +118,14 @@ options:
                         summary statistic is unchanged -- only the three flat
                         log sheets come back empty (not with --log-level,
                         which leaves frames out instead)
+  --log-history ROWS    the rows each resource, resource set and store log
+                        keeps (default: the model's simulation.log_history,
+                        else 100000); past it the oldest go and the run warns
+                        W_LOG_TRUNCATED
+  --log-resources NAMES
+                        comma-separated resources, resource sets and stores
+                        that keep a log; the others keep none (default: the
+                        model's simulation.log_resources, else all)
   --raw                 print the per-replication system frame instead of the
                         summary
   --json                print {kpis, checks, replications, log_level} as JSON

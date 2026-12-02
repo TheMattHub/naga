@@ -76,7 +76,7 @@ print(round(results.kpi("store/hold_1_hold/Average Size"), 2), "parts held on av
 
 Bundled models: [(s, S) inventory with backorders](../../gallery/supply-chain.md), [Two-echelon supply chain (library assets)](../../gallery/supply-chain.md), [HOLD on a store's contents](../../gallery/teaching.md), [Delay, seize/release and signal HOLD](../../gallery/teaching.md).
 
-Guides: [Digital twin](../../digital-twin.md), [Coming from SimPy](../../coming-from/simpy.md), [Resources, sets and queue disciplines](../../modelling-guide/resources-queues.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from salabim](../../coming-from/salabim.md), [Continuous quantities: levels, flows and time-series inputs](../../modelling-guide/continuous-quantities.md) and 4 more.
+Guides: [Digital twin](../../digital-twin.md), [Coming from SimPy](../../coming-from/simpy.md), [Resources, sets and queue disciplines](../../modelling-guide/resources-queues.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from salabim](../../coming-from/salabim.md), [Continuous quantities: levels, flows and time-series inputs](../../modelling-guide/continuous-quantities.md) and 5 more.
 
 ## See also
 

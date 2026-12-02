@@ -3291,6 +3291,19 @@ def _defs() -> dict:
                                                 "Prices every resource/fleet's \"power\"."},
                 "entity_log_limit": {"type": ["integer", "null"],
                                      "description": "Cap on retained entity-log rows."},
+                "log_history": {"type": ["integer", "null"], "minimum": 1,
+                                "description": "Cap on the rows each resource, resource set "
+                                               "and store log keeps; past it the oldest go "
+                                               "and the run warns W_LOG_TRUNCATED. Null: "
+                                               "100000. Summary statistics stay exact."},
+                "log_resources": {"type": ["array", "null"], "uniqueItems": True,
+                                  "items": {"type": "string", "minLength": 1},
+                                  "description": "The resources, resource sets and stores (or "
+                                                 "the HOLD/BATCH/MATCH blocks owning them) "
+                                                 "that keep a log; the others keep none, and "
+                                                 "their queue mode and percentile columns "
+                                                 "read empty, as with record_logs off. Null: "
+                                                 "all. log_history still caps each."},
                 "log_level": {"type": "string", "enum": list(LOG_LEVEL_NAMES),
                               "description": "What a run records (D1395): kpi (summaries only), "
                                              "series (plus the time series and dashboard), full "

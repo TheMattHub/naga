@@ -43,6 +43,9 @@ def test_the_format_names_every_block_distribution_and_function_and_its_example_
     detail = T.call("get_model_format", blocks=["process"], sections=["levels"])["format"]
     assert detail.startswith("PROCESS: ") and "priority=0 (int) -- Lower draws first" in detail
     assert "levels: [{" in detail and "initial=0" in detail
+    # #2097: `meta` is named bare in the overview; its fields are the detail call's.
+    assert "meta {" not in text and ", meta" in text
+    assert "meta {status (data|uncertain|assumed)" in T.call("get_model_format", sections=["resources"])["format"]
     assert T.call("get_model_format", blocks=["NOPE"])["error"]["code"] == "E_UNKNOWN_BLOCK_TYPE"
     assert T.call("get_model_format", sections=["nope"])["error"]["code"] == "E_UNKNOWN_SECTION"
 

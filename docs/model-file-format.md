@@ -292,6 +292,17 @@ are the handful of columns that *are* the log: queue-length and store-size mode,
 standard deviation, which report as blank. Worth it on a long study: on the bundled warehouse it
 is about a quarter of the run time and a third of the memory at its own run length, and three
 quarters of the memory over a very long one. `naga run --no-logs` sets it for one run.
+
+`log_history` caps the rows each resource, resource set and store log keeps (null or absent:
+100,000). Past the cap the oldest rows go, so the log misses the start of the run and a reader
+that rebuilds states from it takes the missing time as idle; the run warns `W_LOG_TRUNCATED`
+once, naming every log it cut in any replication. `log_resources` lists the resources, resource
+sets and stores (or the HOLD, BATCH and MATCH blocks that own them) that keep a log at all; the
+others keep none, and their summaries stay exact except the queue mode and percentile columns, as
+with `record_logs: false`. To keep the whole log of the two machines a reader rebuilds states
+from, set both: `"log_resources": ["Saw", "Drill"], "log_history": 10000000`. `run_model`
+takes the same two as `log_history=` and `log_resources=`, and `naga run` as `--log-history`
+and `--log-resources`.
 Studies (`optimize`, `doe`, selection, sensitivity, calibration) and `forecast` run with the logs off by default, **unless** a KPI the study names is computed from them (an objective, constraint, response or calibration target such as `resource/<name>/Queue Len P95`), in which case they stay on, even for a model that set `record_logs: false`. An explicit `record_logs` from the caller always wins.
 
 ## Migration

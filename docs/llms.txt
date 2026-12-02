@@ -282,7 +282,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 - [data_sources](https://thematthub.github.io/naga/reference/model-file/data_sources.html): Declared CSV/Excel/SQLite/SQL/JSON sources model parameters can be read from.
 - [data_bindings](https://thematthub.github.io/naga/reference/model-file/data_bindings.html): Which column, filtered and transformed how, feeds which override path.
 - [initial_state](https://thematthub.github.io/naga/reference/model-file/initial_state.html): Warm start: entities already in blocks, variable values and resource states the run begins with.
-- [simulation](https://thematthub.github.io/naga/reference/model-file/simulation.html): Run settings: time_limit, warmup, replications, time_unit, currency, entity_log_limit, and the optional real-date calendar.
+- [simulation](https://thematthub.github.io/naga/reference/model-file/simulation.html): Run settings: time_limit, warmup, replications, time_unit, currency, entity_log_limit, log_history, log_resources, and the optional real-date calendar.
 - [investment](https://thematthub.github.io/naga/reference/model-file/investment.html): Optional investment case: the baseline scenario, horizon, discount rate, operating hours per year, margin per part and throughput KPI that naga invest compares every scenario with.
 - [dispatch](https://thematthub.github.io/naga/reference/model-file/dispatch.html): Optional storage dispatch plan: a rolling-horizon LP over the bus tags that drives every storage level marked optimal at the cheapest grid cost.
 - [outputs](https://thematthub.github.io/naga/reference/model-file/outputs.html): Optional extra output collection whose cost is opt-in, e.g.
@@ -293,7 +293,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 
 ## Problem codes
 
-- [Problem codes](https://thematthub.github.io/naga/reference/problems/index.html): The 523 codes that a check of a model can report, from nagasim/core/problems.py.
+- [Problem codes](https://thematthub.github.io/naga/reference/problems/index.html): The 525 codes that a check of a model can report, from nagasim/core/problems.py.
 - [Agents](https://thematthub.github.io/naga/reference/problems/agents.html): Agent types, populations and their messages.
 - [Submodels and libraries](https://thematthub.github.io/naga/reference/problems/submodels-and-libraries.html): Submodel definitions and instances, asset libraries and catalogues.
 - [Data, live feeds and the twin](https://thematthub.github.io/naga/reference/problems/data-and-twin.html): Data sources and bindings, network access limits, live feeds, warm starts, saved states, plant mappings, the twin cycle and the MES.

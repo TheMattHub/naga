@@ -254,9 +254,51 @@ def _validate_simulation(layout: dict, problems: list) -> None:
                         f", which is no block of the model", "/simulation/timeseries_counts",
                         hint=f"its blocks: {', '.join(sorted(map(str, names))[:20]) or '(none)'}",
                         fields={"case": "unknown", "name": name}))
+    _validate_log_resources(layout, sim.get("log_resources"), problems)
     # Every other field's unit, from the metadata (units spec): blocks, links,
     # failures and each section's own unit keys, once per layout.
     check_units(layout, problems)
+
+
+# The stores a block owns, by type: what `GraphModel.attach_stores` registers.
+_STORE_SUFFIX = {"HOLD": "_hold", "BATCH": "_batch"}
+
+
+def _validate_log_resources(layout: dict, kept, problems: list) -> None:
+    """#2105, D1626: `simulation.log_resources` names what keeps a snapshot log: a resource
+    (declared, a fleet's, or one a block names undeclared), a resource set, a store or the
+    HOLD/BATCH/MATCH block that owns it. Like timeseries_counts, a model with submodels is
+    judged by name only once flattened."""
+    if kept is None:
+        return
+    if not isinstance(kept, list) or not kept or len(set(map(str, kept))) != len(kept)             or not all(isinstance(name, str) and name for name in kept):
+        problems.append(problem(
+            "E_LOG_RESOURCES", "simulation: log_resources must be a list of different resource, "
+            "resource set or store names; name at least one", "/simulation/log_resources",
+            hint="for example [\"Machine\"]; null keeps every log; use simulation.log_level or "
+                 "record_logs to log nothing", fields={"case": "list"}))
+        return
+    blocks = [b for b in layout.get("blocks", []) if isinstance(b, dict)]
+    if any(str(b.get("type", "")).upper() == "SUBMODEL" for b in blocks):
+        return
+    names = {str(entry.get("name")) for key in ("resources", "resource_sets", "fleets")
+             for entry in layout.get(key) or [] if isinstance(entry, dict)}
+    names |= {str(name) for b in blocks if (name := (b.get("params") or {}).get("resource_name"))}
+    for b in blocks:
+        kind, name = str(b.get("type", "")).upper(), str(b.get("name"))
+        if kind in _STORE_SUFFIX:
+            names |= {name, name + _STORE_SUFFIX[kind]}
+        elif kind == "MATCH":
+            count = (b.get("params") or {}).get("number_to_match", 2)
+            count = count if isinstance(count, int) and not isinstance(count, bool) else 2
+            names |= {name, *(f"{name}_match_store_{i}" for i in range(min(count, 1000)))}
+    for name in kept:
+        if name not in names:
+            problems.append(problem(
+                "E_LOG_RESOURCES", f"simulation: log_resources names '{name[:80]}', which is no "
+                f"resource, resource set or store of the model", "/simulation/log_resources",
+                hint=f"its resources: {', '.join(sorted(names)[:20]) or '(none)'}",
+                fields={"case": "unknown", "name": name}))
 
 
 def _validate_link_delays(layout: dict, problems: list) -> None:

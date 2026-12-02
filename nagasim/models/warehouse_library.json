@@ -45,7 +45,7 @@
       }
     },
     {
-      "name": "dock",
+      "name": "inbound_dock",
       "type": "SUBMODEL",
       "description": "Dock (inbound)",
       "position": [-350.0, -100.0],
@@ -145,7 +145,7 @@
       }
     },
     {
-      "name": "pick_a",
+      "name": "pick_zone_A",
       "type": "SUBMODEL",
       "description": "Order picking from stock",
       "position": [-300.0, 250.0],
@@ -187,7 +187,7 @@
       }
     },
     {
-      "name": "belt",
+      "name": "outbound_belt",
       "type": "SUBMODEL",
       "description": "Conveyor segment",
       "position": [0.0, 340.0],
@@ -211,6 +211,7 @@
       "description": "Shipping dock (outbound)",
       "position": [300.0, 340.0],
       "layout_position": [70.0, 0.0],
+      "layout_rotation": 180.0,
       "params": {
         "definition": "Shipping dock (outbound)",
         "arguments": {
@@ -237,7 +238,7 @@
           "speed_empty": 70.0,
           "load_time": 0.4,
           "unload_time": 0.4,
-          "home_node": "dock/door",
+          "home_node": "inbound_dock/door",
           "park": "stay",
           "dispatch": "nearest",
           "select": "nearest",
@@ -258,17 +259,37 @@
     }
   ],
   "links": [
-    {"source": "trucks_fast", "target": "dock", "source_port": "trucks", "target_port": "in"},
-    {"source": "trucks_bulk", "target": "dock", "source_port": "trucks", "target_port": "in"},
-    {"source": "dock", "target": "forklifts", "source_port": "out", "target_port": "in"},
+    {
+      "source": "trucks_fast",
+      "target": "inbound_dock",
+      "source_port": "trucks",
+      "target_port": "in"
+    },
+    {
+      "source": "trucks_bulk",
+      "target": "inbound_dock",
+      "source_port": "trucks",
+      "target_port": "in"
+    },
+    {"source": "inbound_dock", "target": "forklifts", "source_port": "out", "target_port": "in"},
     {"source": "zone_a", "target": "left_site", "source_port": "out"},
     {"source": "zone_b", "target": "left_site", "source_port": "out"},
     {"source": "forklifts", "target": "left_site", "source_port": "done"},
-    {"source": "orders_fast", "target": "pick_a", "source_port": "orders", "target_port": "orders"},
+    {
+      "source": "orders_fast",
+      "target": "pick_zone_A",
+      "source_port": "orders",
+      "target_port": "orders"
+    },
     {"source": "orders_bulk", "target": "pick_b", "source_port": "orders", "target_port": "orders"},
-    {"source": "pick_a", "target": "belt", "source_port": "picked", "target_port": "in"},
-    {"source": "pick_b", "target": "belt", "source_port": "picked", "target_port": "in"},
-    {"source": "belt", "target": "shipping", "source_port": "out", "target_port": "in"},
+    {
+      "source": "pick_zone_A",
+      "target": "outbound_belt",
+      "source_port": "picked",
+      "target_port": "in"
+    },
+    {"source": "pick_b", "target": "outbound_belt", "source_port": "picked", "target_port": "in"},
+    {"source": "outbound_belt", "target": "shipping", "source_port": "out", "target_port": "in"},
     {"source": "shipping", "target": "left_site", "source_port": "shipped"}
   ],
   "scenarios": [
@@ -368,13 +389,13 @@
     "nodes": [
       {"name": "trucks_fast/yard", "x": -12.0, "y": 6.0},
       {"name": "trucks_bulk/yard", "x": -12.0, "y": 16.0},
-      {"name": "dock/door", "x": 0.0, "y": 10.0},
+      {"name": "inbound_dock/door", "x": 0.0, "y": 10.0},
       {"name": "zone_a/zone", "x": 20.0, "y": 30.0},
       {"name": "zone_b/zone", "x": 45.0, "y": 40.0},
-      {"name": "pick_a/pick", "x": 20.0, "y": 42.0},
+      {"name": "pick_zone_A/pick", "x": 20.0, "y": 42.0},
       {"name": "pick_b/pick", "x": 45.0, "y": 52.0},
-      {"name": "belt/start", "x": 60.0, "y": 25.0},
-      {"name": "belt/end", "x": 70.0, "y": 5.0},
+      {"name": "outbound_belt/start", "x": 60.0, "y": 25.0},
+      {"name": "outbound_belt/end", "x": 70.0, "y": 5.0},
       {"name": "shipping/bay", "x": 70.0, "y": 0.0},
       {"name": "aisle_w", "x": 20.0, "y": 10.0},
       {"name": "aisle_m", "x": 45.0, "y": 10.0},
@@ -382,7 +403,7 @@
     ],
     "segments": [
       {
-        "from": "dock/door",
+        "from": "inbound_dock/door",
         "to": "aisle_w",
         "length": 20.0,
         "two_way": true,
@@ -423,7 +444,7 @@
       },
       {
         "from": "zone_a/zone",
-        "to": "pick_a/pick",
+        "to": "pick_zone_A/pick",
         "length": 6.0,
         "two_way": true,
         "length_unit": "meters",
@@ -439,7 +460,7 @@
       },
       {
         "from": "aisle_e",
-        "to": "belt/start",
+        "to": "outbound_belt/start",
         "length": 18.0,
         "two_way": true,
         "length_unit": "meters",
@@ -455,7 +476,7 @@
       },
       {
         "from": "trucks_fast/yard",
-        "to": "dock/door",
+        "to": "inbound_dock/door",
         "length": 13.0,
         "two_way": true,
         "length_unit": "meters",
@@ -463,7 +484,7 @@
       },
       {
         "from": "trucks_bulk/yard",
-        "to": "dock/door",
+        "to": "inbound_dock/door",
         "length": 13.0,
         "two_way": true,
         "length_unit": "meters",

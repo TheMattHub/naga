@@ -285,6 +285,11 @@ class SimulationContext:
     entity_log_limit: int = 100_000
     entity_log_count: int = 0       # disposed entities retained so far
     entity_log_truncated: bool = False
+    # #2105, D1626 (`simulation.log_history`, `simulation.log_resources`): the cap on each
+    # resource/set/store snapshot log, None = `config.LOG_HISTORY` read when the log is built
+    # (so a caller who set the global still gets it); the names that keep a log, None = all.
+    log_history: int | None = None
+    log_resources: frozenset | None = None
     # Per-EVENT logging (PHASE4 T7, `simulation.record_logs`). False stops the
     # entity/resource/store LOGS being built at all -- the three flat frames
     # come back with their columns and no rows. Every summary statistic is

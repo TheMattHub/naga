@@ -106,6 +106,9 @@ def test_compact_logs_give_the_frames_and_kpis_of_the_plain_containers(monkeypat
     assert system["Entity Log Truncated"] == 1 and system["Resource/Store Log Truncated"] == 1
     assert new.keys() == old.keys()
     for name in new:
+        if name == "run_problems":      # #2105: the cut logs' warning, (run id, [Problem])
+            assert [p.message for p in new[name][1]] == [p.message for p in old[name][1]]
+            continue
         pd.testing.assert_frame_equal(new[name], old[name], check_exact=True, obj=name)
     assert len(new["resource_log"]) == 40       # the cap held; the entity log adds the live entities
 

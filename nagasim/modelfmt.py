@@ -30,7 +30,7 @@ __all__ = ["minimal", "dumps", "render", "main", "BLOCK_KEYS", "TOP_KEYS", "WIDT
 WIDTH = 100         # an array or object goes on one line when it fits in this many columns
 _SECTION_ORDER = {s.name: i for i, s in enumerate(sections.SECTIONS)}
 _BLOCK_ORDER = ("name", "type", "description", "position", "layout_position", "layout_rotation",
-                "asset_3d", "label_offset", "counter_offsets", "queue_row", "meta", "params")
+                "asset_3d", "label_offset", "counter_offsets", "queue_row", "layer", "meta", "params")
 # A block's own keys besides name, type and params (the builder takes them as keywords).
 BLOCK_KEYS = _BLOCK_ORDER[2:-1]
 _DEFINITION_ORDER = ("info", "parameters", "scoped", "repeat", "extends", "remove", "blocks", "links",

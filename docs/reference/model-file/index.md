@@ -47,7 +47,7 @@ One page per top-level key of the model file, from the published JSON Schema (`n
 | [`data_sources`](data_sources.md) | a list of `data_source` entries | Declared CSV/Excel/SQLite/SQL/JSON sources model parameters can be read from. |
 | [`data_bindings`](data_bindings.md) | a list of `data_binding` entries | Which column, filtered and transformed how, feeds which override path. |
 | [`initial_state`](initial_state.md) | an object | Warm start: entities already in blocks, variable values and resource states the run begins with. |
-| [`simulation`](simulation.md) | an object | Run settings: time_limit, warmup, replications, time_unit, currency, entity_log_limit, and the optional real-date calendar. |
+| [`simulation`](simulation.md) | an object | Run settings: time_limit, warmup, replications, time_unit, currency, entity_log_limit, log_history, log_resources, and the optional real-date calendar. |
 | [`investment`](investment.md) | an object | Optional investment case: the baseline scenario, horizon, discount rate, operating hours per year, margin per part and throughput KPI that `naga invest` compares every scenario with. |
 | [`dispatch`](dispatch.md) | an object | Optional storage dispatch plan: a rolling-horizon LP over the bus tags that drives every storage level marked optimal at the cheapest grid cost. |
 | [`outputs`](outputs.md) | an object | Optional extra output collection whose cost is opt-in, e.g. |

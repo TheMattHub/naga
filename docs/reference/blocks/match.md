@@ -86,7 +86,7 @@ print(round(results.kpi("entity/WHEEL/Avg Time"), 2), "time units a wheel waits 
 
 Bundled models: [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md).
 
-Guides: [Digital twin](../../digital-twin.md), [How do I make two kinds of entity wait for each other?](../../how-to/recipes/pair-flows.md), [Batching and matching](../../modelling-guide/batching-matching.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Coming from salabim](../../coming-from/salabim.md) and 4 more.
+Guides: [Digital twin](../../digital-twin.md), [How do I make two kinds of entity wait for each other?](../../how-to/recipes/pair-flows.md), [Batching and matching](../../modelling-guide/batching-matching.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Coming from salabim](../../coming-from/salabim.md) and 5 more.
 
 ## See also
 

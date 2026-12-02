@@ -739,7 +739,8 @@ KPI_DEFINITIONS: dict[str, str] = {
     "Entity Log Truncated": "1 if the entity log hit `simulation.entity_log_limit` and older records "
                             "were dropped (counts/costs stay exact via streaming accumulators either way).",
     "Resource/Store Log Truncated": "1 if any resource or store's bounded snapshot log dropped records "
-                                    "(`config.LOG_HISTORY`); affects only the flat log sheets, not KPIs.",
+                                    "(`simulation.log_history`, warned as `W_LOG_TRUNCATED`); affects "
+                                    "only the flat log sheets, not KPIs.",
     # A warning row, not a KPI: it is absent from a healthy run (and so from the
     # probe run below), but it is defined here so the anti-drift guard passes
     # whenever a probe does produce it.

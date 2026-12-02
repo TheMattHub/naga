@@ -28,7 +28,7 @@ One row per metric (`Metric`, `Value` columns). Metrics observed on the probe ru
 | `Total Cost` | Sum of cost attributed to this object/run (resource busy+idle+usage cost, or an entity's own accumulated cost, or the model-wide total). |
 | `Cost per Completed Entity` | Total Cost divided by Total Entities Completed. |
 | `Entity Log Truncated` | 1 if the entity log hit `simulation.entity_log_limit` and older records were dropped (counts/costs stay exact via streaming accumulators either way). |
-| `Resource/Store Log Truncated` | 1 if any resource or store's bounded snapshot log dropped records (`config.LOG_HISTORY`); affects only the flat log sheets, not KPIs. |
+| `Resource/Store Log Truncated` | 1 if any resource or store's bounded snapshot log dropped records (`simulation.log_history`, warned as `W_LOG_TRUNCATED`); affects only the flat log sheets, not KPIs. |
 
 A run can also emit one WARNING row, absent from the probe above because a healthy run never produces it:
 

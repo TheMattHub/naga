@@ -46,7 +46,7 @@ Current schema version: **32** (`nagasim/core/schema/migrate.py`). See [Model fi
 | `data_sources` | Declared CSV/Excel/SQLite/SQL/JSON sources model parameters can be read from. |
 | `data_bindings` | Which column, filtered and transformed how, feeds which override path. |
 | `initial_state` | Warm start: entities already in blocks, variable values and resource states the run begins with. |
-| `simulation` | Run settings: time_limit, warmup, replications, time_unit, currency, entity_log_limit, and the optional real-date calendar. |
+| `simulation` | Run settings: time_limit, warmup, replications, time_unit, currency, entity_log_limit, log_history, log_resources, and the optional real-date calendar. |
 | `assertions` | Model assertions: a KPI, a comparison operator/value and a replication/confidence budget, checked by `naga check`. |
 
 ## Units

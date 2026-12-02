@@ -17,7 +17,6 @@ import json
 import re
 
 from nagasim.core.graphics import COUNTER_PREFIX
-from nagasim.core.meta import fault as meta_fault, holders as meta_holders
 from nagasim.core.network import unplaced_on_plan
 from nagasim.core.problems import Problem, problem
 from nagasim.core.suggest import did_you_mean
@@ -348,6 +347,9 @@ def meta_problems(layout: dict) -> list[Problem]:
     The places are named here, not found by the schema walk, which stops above a submodel
     definition's blocks and inside a distribution object; the layout as saved, so a flattened
     instance is not counted again."""
+    # Imported here, not at the top: `from nagasim import api` stays at its module budget (#2096).
+    from nagasim.core.meta import fault as meta_fault, holders as meta_holders
+
     out: list[Problem] = []
     for holder, at, where, block in meta_holders(layout):
         found = meta_fault(holder["meta"])
