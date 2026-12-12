@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "pv",
@@ -998,7 +998,8 @@
             "choices": [],
             "refers_to": ""
           }
-        ]
+        ],
+        "graphics": {"fill_source": "Nrg Heat tank"}
       },
       "parameters": [
         {
@@ -1261,5 +1262,23 @@
     "time_unit": "hours",
     "timeseries_points": 168
   },
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "sd",
+        "series": ["level/Nrg EV demand"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      },
+      {
+        "source": "sd",
+        "series": ["level/Nrg Heat tank"],
+        "corner": "top_right",
+        "offset": [16, 204],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

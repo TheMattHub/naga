@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "sir_small_world_1",
@@ -165,5 +165,16 @@
     "description": "SIR spreading over a Watts-Strogatz network (Population Person agents, `network`: \"small_world\", degree K, rewiring Beta): a Susceptible only ever becomes Infected by MESSAGE from a linked neighbour, sent the instant that neighbour recovers (`send(\"infect\", \"links\")` on its own I->R transition) -- so infection rides the network structure itself, not a mean-field rate. Beta=0 collapses the network to a plain ring (each agent linked to its K nearest) and, with a CONSTANT recovery time instead of an exponential one, the outbreak becomes a deterministic wavefront: node at ring-distance d recovers at exactly (d + 1) * Recovery time, so Recovered(t) is an EXACT closed form, not a Monte Carlo estimate -- the oracle this asset ships with. The default instance (Beta 0.1) is an ordinary small-world outbreak, faster and larger than the pure ring since the rewired long-range links shortcut the front; Degree, Beta, Recovery time, Population and Initial infected are this instance's own."
   },
   "simulation": {"time_limit": 52.0, "warmup": 0, "replications": 1},
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "agents",
+        "series": ["SIR SW People"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

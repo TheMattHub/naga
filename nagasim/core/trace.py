@@ -6,9 +6,9 @@ toolkit/pandas dependency.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-__all__ = ["DEFAULT_MAX_EVENTS", "TraceEvent", "TraceRecorder"]
+__all__ = ["DEFAULT_MAX_EVENTS", "MAX_EVENTS_RANGE", "WINDOW_MAX_EVENTS", "SPACED_CAP_FACTOR", "TraceEvent", "TraceRecorder", "cap_for"]
 
 # The post-game recording's cap (PHASE6 L1): a named constant, not a bare
 # literal on the default argument, so a test can monkeypatch it to force
@@ -17,6 +17,16 @@ __all__ = ["DEFAULT_MAX_EVENTS", "TraceEvent", "TraceRecorder"]
 # segment, and 50k was under six simulated hours of the automation floor template.
 # Measured at 250k: about 40 MB more, a second to load, 0.1-0.2 s for a backward seek.
 DEFAULT_MAX_EVENTS = 250_000
+# The caps a person may choose for a recording: the film's and the Run dialog's range, and the
+# player's `--max-events` (D1888). Past the top a recording holds gigabytes.
+MAX_EVENTS_RANGE = (DEFAULT_MAX_EVENTS, 4_000_000)
+# A player's window (`--from/--to`, D1900) records from 0 to its end, so the state at its start is
+# the run's own: without `--max-events` it may hold this many (about 250 MB in memory).
+WINDOW_MAX_EVENTS = 1_000_000
+# #2146 (D1840): a model with vehicle spacing records each wait as a stop and a start again, and
+# a stretch to the next segment as its own leg: terminal_quay_to_yard writes 287k events (241k
+# without spacing) even with a leg's stretches merged, so its standard recording is twice as long.
+SPACED_CAP_FACTOR = 2
 
 _RECORDED_EVENTS = {
     "entity_created", "entity_moved", "entity_disposed", "entity_absorbed",
@@ -56,8 +66,26 @@ _RECORDED_EVENTS = {
     # #2061: a part enters an area link (D1369) and rides it for `duration` from `block` (the
     # source) to `target`; its `entity_moved` came with zero duration when it was forwarded.
     "link_transit",
+    # D1785: a PICKCELL's cup takes a product off a belt or puts it into a pocket.
+    "grip", "release",
+    # D1800: an item put on a FLOWBELT (its abscissa, lateral offset and yaw) or the belt's speed
+    # changing (no entity), so playback poses every item from the odometer.
+    "belt_pose",
 }
 _AGENT_EVENTS = ("agent_state", "agent_moved", "agent_removed", "agent_linked", "agent_unlinked")
+
+
+def cap_for(layout, max_events: int | None = None) -> int:
+    """The recording cap for *layout*: *max_events* (None: `DEFAULT_MAX_EVENTS`); the standard
+    cap, given or by default, is `SPACED_CAP_FACTOR` times larger when the layout's path network
+    turns vehicle spacing on (#2146, D1840). A longer cap the caller chose stands as it is."""
+    from nagasim.core.spacing import spacing_spec
+
+    cap = DEFAULT_MAX_EVENTS if max_events is None else max_events
+    network = layout.get("network") if isinstance(layout, dict) else None
+    if cap == DEFAULT_MAX_EVENTS and spacing_spec(network) is not None:
+        return cap * SPACED_CAP_FACTOR
+    return cap
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +123,10 @@ class TraceEvent:
     # so playback animates each along the curve it belongs to. -1 on an older
     # trace and on every other event kind.
     branch: int = -1
+    # mover_moved under vehicle spacing (D1731): `x0`, `x1` are the fractions of the path's
+    # length the leg starts and ends at; both 0.0 (every other leg) is the whole path. On a
+    # two-lane segment (D1742) `y0` is how far right of its direction the vehicle drives (plan
+    # units) and `y1` the share of the segment it eases in and out over at each end.
     # agent_moved only (PHASE5 AB-3): the motion segment's endpoints; `target`
     # carries the population name, `entity_id` the agent's index, `duration`
     # (t1 - t0) and `path` (a network mover's node list, empty for a straight
@@ -123,18 +155,26 @@ class TraceRecorder:
     rather than bound as the parameter's default so a test can monkeypatch the
     module constant and have it take effect on the next plain `TraceRecorder()`
     (used e.g. by the live game's post-game recording, PHASE6 L1).
+
+    *until* keeps no event after that time (a player's window, D1900): the run goes on, the
+    recording ends there, and that is not `truncated`.
     """
 
-    def __init__(self, max_events: int | None = None):
+    def __init__(self, max_events: int | None = None, until: float | None = None):
         self.max_events = DEFAULT_MAX_EVENTS if max_events is None else max_events
+        self.until = until
         self.events: list[TraceEvent] = []
         self.truncated = False
+        # #2146: each vehicle's last spaced stretch and where it sits in `events`, to extend.
+        self._stretches: dict[tuple, tuple[int, TraceEvent]] = {}
 
     def __call__(self, name, *, block=None, entity=None, t=0.0, target=None, resource=None,
                  duration=0.0, state=None, value=0.0, path=(), travel=None, unit=-1,
                  next_index=-1, pop=None, index=-1, e_type="", x0=0.0, y0=0.0, x1=0.0, y1=0.0,
                  color=None, fleet=None, ahead=-1, **_):
         if name not in _RECORDED_EVENTS:
+            return
+        if self.until is not None and t > self.until:
             return
         if len(self.events) >= self.max_events:
             self.truncated = True
@@ -154,10 +194,26 @@ class TraceRecorder:
             # One vehicle of a fleet (PHASE4 E1): `entity_id` is the unit index
             # within the fleet, `target` the fleet name, so the existing fields
             # carry it with no new ones.
-            self.events.append(TraceEvent(
+            event = TraceEvent(
                 t=t, kind=name, entity_id=unit, e_type="", block=block.name if block else "",
                 target=resource, resource=resource, state=state, duration=duration,
-                path=tuple(path), travel=duration if travel is None else travel))
+                path=tuple(path), travel=duration if travel is None else travel, x0=x0, x1=x1,
+                y0=y0, y1=y1)
+            key = (resource, unit)
+            last = self._stretches.get(key)
+            if last is not None and _continues(last[1], event):
+                index, before = last
+                # The list may have been handed over and replaced (a live feed drains it):
+                # then the stretch is recorded on its own, as before.
+                if index < len(self.events) and self.events[index] is before:
+                    end = event.t + event.duration
+                    merged = replace(before, x1=event.x1, duration=end - before.t,
+                                     travel=end - before.t)
+                    self.events[index] = merged
+                    self._stretches[key] = (index, merged)
+                    return
+            self._stretches[key] = (len(self.events), event)
+            self.events.append(event)
             return
         if name in ("battery", "charge_start", "charge_end"):
             # `entity_id` is the unit index, `target` the fleet, `value` the
@@ -174,22 +230,53 @@ class TraceRecorder:
                 resource=resource, state=state, duration=duration))
             return
         if name == "cycle_phase":
-            # `state` is the segment kind, `value` its index in the cycle.
-            self.events.append(TraceEvent(
-                t=t, kind=name, entity_id=entity.id, e_type=getattr(entity, "e_type", "Unknown"),
-                block=block.name, target=None, duration=duration, state=state, value=value))
-            return
-        if name == "belt_stage":
-            # `state` is the stage, `x0`/`x1` distances from the belt's entry (D734).
+            # `state` is the segment kind, `value` its index in the cycle. A PICKCELL (D1785)
+            # also gives the tool's pose when the segment ends: `x0`, `y0` on the floor plan,
+            # `x1` its height, `y1` its yaw (metres, degrees); every other emitter leaves 0.
             self.events.append(TraceEvent(
                 t=t, kind=name, entity_id=entity.id, e_type=getattr(entity, "e_type", "Unknown"),
                 block=block.name, target=None, duration=duration, state=state, value=value,
+                x0=x0, y0=y0, x1=x1, y1=y1))
+            return
+        if name in ("grip", "release"):
+            # D1785: `value` the cup, `unit` the pocket and `ahead` the carrier's id (-1 on a
+            # grip), `x0`, `y0`, `x1` the cup on the floor plan and its height, `y1` the yaw.
+            self.events.append(TraceEvent(
+                t=t, kind=name, entity_id=entity.id, e_type=getattr(entity, "e_type", "Unknown"),
+                block=block.name, target=None, state=name, value=value, unit=unit, ahead=ahead,
+                x0=x0, y0=y0, x1=x1, y1=y1))
+            return
+        if name == "belt_pose":
+            # D1800: `x0` the item's abscissa and `y0` its lateral offset (metres), `y1` its yaw
+            # (degrees, clockwise as the floor's), `value` the belt's speed from now (metres per
+            # model time unit); entity_id -1 is a speed change of the belt alone.
+            self.events.append(TraceEvent(
+                t=t, kind=name, entity_id=entity.id if entity is not None else -1,
+                e_type=getattr(entity, "e_type", "") if entity is not None else "",
+                block=block.name, target=None, value=value, x0=x0, y0=y0, y1=y1))
+            return
+        section = getattr(block, "trace_as", None) if name in ("belt_stage", "eye") else None
+        if name == "belt_stage":
+            # `state` is the stage, `x0`/`x1` distances from the belt's entry (D734).
+            belt_name = block.name
+            if section is not None:
+                # D1861: a station's belt section rides on its parent belt; a part handed to
+                # the station stays drawn where it stands until the next section takes it.
+                if state == "off" and not section["last"]:
+                    return
+                belt_name, x0, x1 = section["belt"], x0 + section["offset"], x1 + section["offset"]
+            self.events.append(TraceEvent(
+                t=t, kind=name, entity_id=entity.id, e_type=getattr(entity, "e_type", "Unknown"),
+                block=belt_name, target=None, duration=duration, state=state, value=value,
                 x0=x0, x1=x1, ahead=ahead))
             return
         if name == "eye":
+            if section is not None:         # the parent belt's own eye index
+                value = float(section["eyes"][int(value)])
             self.events.append(TraceEvent(
                 t=t, kind=name, entity_id=entity.id, e_type=getattr(entity, "e_type", "Unknown"),
-                block=block.name, target=None, state=state, value=value))
+                block=section["belt"] if section is not None else block.name, target=None,
+                state=state, value=value))
             return
         if name in ("resource_state", "level_changed", "variable_changed"):
             # Both are emitted with block=None (core/resource_manager.py,
@@ -222,3 +309,16 @@ class TraceRecorder:
             value=float(agent[1]) if agent is not None else value,
             unit=unit,
         ))
+
+
+def _continues(before: TraceEvent, event: TraceEvent) -> bool:
+    """#2146: *event* is the next stretch of the spaced leg *before* (D1731) on the same segment,
+    lane, state and order, starting where and when *before* ends: the vehicle drove on without
+    stopping, at the segment's one speed, so one leg from `before.x0` to `event.x1` draws it at
+    the same place at every instant. A stop between them is its own stationary event, so never
+    merged; a leg with no span (spacing off, a gantry) is never merged either."""
+    return (before.x1 > before.x0 and event.x1 > event.x0 and before.path == event.path
+            and before.state == event.state and before.block == event.block
+            and before.y0 == event.y0 and before.y1 == event.y1
+            and abs(event.x0 - before.x1) <= 1e-9
+            and abs(event.t - (before.t + before.duration)) <= 1e-9 * max(1.0, abs(event.t)))

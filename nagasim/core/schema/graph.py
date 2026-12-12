@@ -841,7 +841,12 @@ def validate_graph_structured(layout: dict) -> list[Problem]:
     # Reachability from every CREATE; iterative DFS, cycles legal (DEVLOG #1 -- the
     # legacy graph_model.dfs recurses and blows the stack on a rework loop).
     visited: set[str] = set()
-    stack = [b["name"] for b in creates] + sorted(entered)
+    # A block that makes entities on its own starts a flow as a CREATE does (a pitched
+    # FLOWBELT, D1767; declared as `starts_flow`, D1935).
+    pitched = [b["name"] for b in blocks
+               if getattr(BLOCK_REGISTRY.get(str(b.get("type", "")).upper()), "starts_flow", None)
+               and BLOCK_REGISTRY[str(b.get("type", "")).upper()].starts_flow(b.get("params") or {})]
+    stack = [b["name"] for b in creates] + pitched + sorted(entered)
     while stack:
         current = stack.pop()
         if current in visited:
@@ -859,6 +864,8 @@ def validate_graph_structured(layout: dict) -> list[Problem]:
         long_name = long_name_problem(name, name.rsplit("/", 1)[-1], at)
         if long_name:
             problems.append(long_name)
+        if getattr(BLOCK_REGISTRY.get(btype), "unlinked", False):   # PICKCELL (D1777): reads by name
+            continue
         if name not in visited:
             problems.append(problem("W_UNREACHABLE", f"{name} is unreachable from any CREATE",
                                     at, block=name,
@@ -866,7 +873,8 @@ def validate_graph_structured(layout: dict) -> list[Problem]:
             continue
         # DRAWN links, not the route jumps: a ROUTE still needs its own outgoing
         # link for the entity whose sequence has finished (PHASE4 A2).
-        if not drawn_links.get(name, []) and btype != "DISPOSE":
+        # D1864: a pass station loads the carriers riding past it; its members end in them.
+        if not drawn_links.get(name, []) and btype != "DISPOSE" and not block.get("passing"):
             problems.append(problem(
                 "E_TERMINAL_NOT_DISPOSE",
                 f"{name}: terminal block reachable from a CREATE is not DISPOSE",

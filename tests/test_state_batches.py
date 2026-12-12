@@ -102,7 +102,7 @@ def test_a_formed_batch_is_reproduced_in_distribution():
         assert abs(mean) <= 2.756 * error and error > 0, kpi
 
 
-@pytest.mark.parametrize("name, at", [("warehouse_library", 36.3), ("warehouse_library", 52.07),
+@pytest.mark.parametrize("name, at", [("warehouse_library", 36.3), ("warehouse_library", 106.07),
                                       ("warehouse_library", 300.3), ("mfg_line_library", 56.5),
                                       ("mfg_line_library", 700.3)])
 def test_the_bundled_trucks_truckloads_and_oven_loads_are_carried(name, at):

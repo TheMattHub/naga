@@ -256,6 +256,13 @@ def test_every_tool_is_documented_for_an_llm_and_has_an_input_schema():
         assert set(schema["required"]) <= set(schema["properties"]), name
 
 
+def test_no_tool_description_is_over_a_thousand_characters():
+    """A description is read on every turn, and tools/list grew by answer-field glossaries that the
+    output schemas already carry (#2206): a longer text goes into the answer or the guide."""
+    over = {name: len(spec.description) for name, spec in T.TOOLS.items() if len(spec.description) > 1000}
+    assert not over, over
+
+
 def test_tool_names_are_snake_case_verbs():
     verbs = ("list", "describe", "get", "new", "open", "save", "write", "add", "update", "remove",
              "connect", "disconnect", "reorder", "set", "upsert", "auto", "validate", "run",
@@ -1618,3 +1625,33 @@ def test_the_wrapper_refuses_a_bad_shape_before_the_body(ws):
         error = T.call("run_scenarios", model=model, scenarios=bad, replications=2)["error"]
         assert error["code"] == "E_BAD_ARGUMENT" and error["message"].startswith("`scenarios` item"), error
     assert T.call("write_model", model="m", layout=None)["error"]["message"] == "`layout` must be a JSON object"
+
+
+def test_run_scenarios_compares_policies_from_the_workspace(ws, tmp_path):
+    """D1915: policies per scenario, a policy file confined to the workspace, the gap to a named baseline."""
+    shutil.copy(ROOT / "tests" / "data" / "lost_sales_optimal_policy.json", ws.root / "optimal.json")
+    ok(T.call("open_model", path="lost_sales_policy.json", name="ls"))
+    answer = ok(T.call("run_scenarios", model="ls", kpis=["user/period_cost"], replications=2,
+                       run_length=40, warmup=0, seed=2000, baseline="optimal",
+                       policies={"optimal": {"replenish": "optimal.json"},
+                                 "shortest": {"replenish": "shortest"}}))
+    assert answer["scenarios"] == ["optimal", "shortest"] and answer["baseline"] == "optimal"
+    rows = {r["scenario"]: r for r in answer["comparison"]}
+    assert rows["optimal"]["gap_pct"] == 0.0 and rows["shortest"]["gap_pct"] > 0
+    named = ok(T.call("run_scenarios", model="ls", scenarios=["shortest"], kpis=["user/period_cost"],
+                      replications=1, run_length=20, warmup=0, policies={"shortest": {"replenish": "shortest"}}))
+    assert named["scenarios"] == ["Baseline", "shortest"]     # a policy-only name, with kpis (the probe)
+    outside = tmp_path.parent / "outside_policy.json"
+    shutil.copy(ROOT / "tests" / "data" / "lost_sales_optimal_policy.json", outside)
+    refused = T.call("run_scenarios", model="ls", policies={"p": {"replenish": str(outside)}})
+    assert refused["error"]["code"] == "E_PATH_OUTSIDE_ROOT"
+    typo = T.call("run_scenarios", model="ls", policies={"p": {"replenishh": "shortest"}})
+    assert typo["error"]["code"] == "E_BAD_ARGUMENT" and "replenishh" in typo["error"]["message"]
+    unknown = T.call("run_scenarios", model="ls", baseline="nope", policies={"p": {"replenish": "shortest"}})
+    assert unknown["error"]["code"] == "E_INVALID_MODEL" and "nope" in unknown["error"]["message"]
+    builtin = T.call("run_scenarios", model="ls", policies={"p": {"replenish": "shortst"}})
+    assert builtin["error"]["code"] == "E_BAD_ARGUMENT"
+    assert "unknown built-in controller 'shortst'; built-ins: random, shortest, roundrobin" in builtin["error"]["message"]
+    stopped = ok(T.call("run_scenarios", model="ls", max_seconds=1e-9, baseline="p",
+                        policies={"p": {"replenish": "shortest"}}))
+    assert stopped["completed"] is False and stopped["comparison"] == []

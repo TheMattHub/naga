@@ -890,7 +890,9 @@ KPI_DEFINITIONS: dict[str, str] = {
     "Sessions": "Charges or swaps completed, an interrupted opportunity charge included.",
     "Utilization %": "Share of the charger's point-time with a vehicle charging or swapping.",
     "Avg Wait": "Mean time from a vehicle's arrival to the start of its charge or swap (a wait "
-                "for a charged pack included), in the model's base unit.",
+                "for a charged pack included), in the model's base unit. Under vehicle spacing "
+                "a held charge counts from when its drive was due to end, so a wait for room "
+                "on the way is included.",
     "Avg Queue": "Time-averaged number of vehicles waiting at the charger.",
     "Grid kWh": "Energy drawn from the grid: battery kWh / efficiency, booked when a session "
                 "(or a swapped pack's recharge) ends. Also a row of `energy_summary`.",
@@ -2690,22 +2692,23 @@ def airport_page(out: Path) -> str:
     return "\n".join(lines)
 
 
+def crane_rate(frames) -> float:
+    """Gross moves per crane-hour alongside of a terminal run: the moves over the cranes times the
+    hours each call is worked, from its release to its last move (orders "<call>-D", "<call>-L").
+    Module level so the electrification tutorial's include (tools/gen_docs.py) quotes the same rate."""
+    orders = frames["order_summary"]
+    orders = orders.assign(call=orders["Order"].str.split("-").str[0])
+    calls = orders.groupby(["Run", "call"]).agg(start=("Release", "min"), end=("Completion Time", "max"))
+    hours = (calls["end"] - calls["start"]).sum() / 60
+    cranes = _kpis(frames)["resource/CT Quay cranes/Scheduled Capacity Avg"]
+    return orders["Completed"].sum() / (cranes * hours)
+
+
 def terminal_page(out: Path) -> str:
     """The container terminal page; writes its chart CSV into *out*/data."""
     _, quay, _ = _scenario_runs("terminal_quay_to_yard")
     layout, electric, money = _scenario_runs("terminal_electrification", TERMINAL_POINTS)
     shore_layout, shore, shore_money = _scenario_runs("berth_shore_power")
-
-    def crane_rate(frames) -> float:
-        """Gross moves per crane-hour alongside: the moves over the cranes times the hours
-        each call is worked, from its release to its last move (orders "<call>-D", "<call>-L")."""
-        orders = frames["order_summary"]
-        orders = orders.assign(call=orders["Order"].str.split("-").str[0])
-        calls = orders.groupby(["Run", "call"]).agg(start=("Release", "min"), end=("Completion Time", "max"))
-        hours = (calls["end"] - calls["start"]).sum() / 60
-        cranes = _kpis(frames)["resource/CT Quay cranes/Scheduled Capacity Avg"]
-        return orders["Completed"].sum() / (cranes * hours)
-
     q = _kpis(quay.results["Baseline"])
     vessels = quay.results["Baseline"]["order_summary"]["Order"].str.split("-").str[0].nunique()
     moves, cranes = q["resource/CT Quay cranes/Total Seizes"], q["resource/CT Quay cranes/Scheduled Capacity Avg"]
@@ -2779,7 +2782,9 @@ def terminal_page(out: Path) -> str:
         f"All three move the same {_sig(moves)} containers. The battery carriers work the ships "
         f"at {_sig(rate[battery])} moves per crane-hour against {_sig(rate['Baseline'])}, so the "
         "ships stay alongside a little longer while carriers charge; the AGVs, swapping packs, "
-        f"keep up at {_sig(rate[agv])}. CO2 falls by {_sig(co2[battery], 2)} % "
+        # The words follow the numbers: under vehicle spacing (D1745) the slower AGVs fall behind.
+        f"{'keep up at' if rate[agv] >= 0.97 * rate['Baseline'] else 'work them at'} "
+        f"{_sig(rate[agv])}. CO2 falls by {_sig(co2[battery], 2)} % "
         f"with battery carriers and {_sig(co2[agv], 2)} % with AGVs. The battery case is "
         "marginal at the model's fuel price; the AGV case pays, for the reason in the next "
         "section. Energy cost includes the grid's demand charge; capital is the extra over the "
@@ -3041,8 +3046,9 @@ def gen_llms(out: Path, product: bool = False) -> None:
 
 
 def gen_model_schema(out: Path) -> None:
-    """The model file's JSON Schema at its `$id` (D470): one file per schema version, older
-    versions stay committed so a file's `"$schema"` keeps meaning what it was written for."""
+    """The model file's JSON Schema at its `$id` (D470): the current schema version's file
+    only. A version bump renames the committed file (v31 -> v32, v32 -> v33, D1933), so an
+    older `"$schema"` link stops resolving; the editor completion it gives is the only use."""
     from nagasim.modelschema import build_json_schema
 
     out.mkdir(parents=True, exist_ok=True)

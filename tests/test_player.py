@@ -32,9 +32,13 @@ TABS = re.compile(r'<button type="button" class="tab" value="[^"<>]*">[^<>]*</bu
 
 def split(page: str, tokens=None) -> tuple[str, dict]:
     """(the data block as written, the data in it). Also checks the file's whole
-    shape: the constant page, the block, the rest of the constant page."""
-    before, after = player.page_shell(tokens=tokens).split("__TAPE__")
+    shape: the constant page, the block, the rest of the constant page. A model with canvas
+    graphics (sd_sir's notes, D1880) gets the constant page whose script draws them."""
     page = TABS.sub("", page)
+    for script in (player.SCRIPT, player._with_graphics(player.SCRIPT)):
+        before, after = player.page_shell(script, tokens=tokens).split("__TAPE__")
+        if page.startswith(before) and page.endswith(after):
+            break
     assert page.startswith(before) and page.endswith(after)
     block = page[len(before):len(page) - len(after)]
     return block, json.loads(block)
@@ -48,7 +52,7 @@ def no_address(page: str) -> None:
     block, _data = split(page)
     fixed = page.replace(block, "")             # the constant page: all that is not data
     assert not re.search(r"https?:|ftp:|wss?:|@import|url\(", fixed, re.I)
-    markup = fixed.replace(player.SCRIPT, "")
+    markup = fixed.replace(player._with_graphics(player.SCRIPT), "").replace(player.SCRIPT, "")
     assert not re.search(r"\b(src|href|srcset|action|poster|background|data)\s*=", markup, re.I)
     assert not re.search(r"<(link|img|iframe|object|embed|a|base|form|video|audio|source)\b",
                          markup, re.I)
@@ -165,7 +169,7 @@ def test_text_from_a_model_reaches_the_page_as_data_and_only_as_data():
     assert [b["name"] for b in scene["blocks"]] == [HOSTILE[1], "submodel_7"]
     assert scene["blocks"][1]["label"] == HOSTILE[0]
     assert scene["types"][0] == {"name": HOSTILE[2].upper(), "shape": HOSTILE[3].lower(),
-                                 "color": "#000000"}       # an unknown colour is never passed on
+                                 "color": "#808080"}       # an unknown colour is never passed on: it draws grey (D1674)
     assert scene["resources"] == [HOSTILE[4]] and scene["fleets"] == [HOSTILE[8]]
     assert [level["name"] for level in scene["levels"]] == [HOSTILE[6], HOSTILE[5]]
     assert {row[0] for row in data["kpis"]} == {"system/" + HOSTILE[0], "user/" + HOSTILE[1]}
@@ -636,15 +640,20 @@ def test_engine_commands_read_the_models_floor_plan_from_its_folder_only(tmp_pat
 
 
 def test_naga_run_player_draws_the_models_floor_plan(tmp_path):
+    """D1052, in the layout view only (#2207): a schematic page fits canvas units, so a plan in
+    metres there would shrink to a corner; it draws no plan."""
     layout = json.loads(Path(SERVER).read_text(encoding="utf-8"))
     layout["background"] = {"path": "plan.svg", "units_per_metre": 10}
     (tmp_path / "plan.svg").write_text(PLAN, encoding="utf-8")
-    (tmp_path / "m.json").write_text(json.dumps(layout), encoding="utf-8")
     out = tmp_path / "p.html"
-    assert api.main([str(tmp_path / "m.json"), "--replications", "1", "--run-length", "20", "--warmup", "0",
-                     "--player", str(out)]) == 0
-    _block, data = split(out.read_text(encoding="utf-8"))
-    assert data["art"]["floor"]["w"] == 12.0 and len(data["pics"]) == 1
+    for network, floor in ((None, None), ({"nodes": [{"name": "n", "x": 0, "y": 0}]}, 12.0)):
+        if network:
+            layout["network"] = network         # a node: the layout view
+        (tmp_path / "m.json").write_text(json.dumps(layout), encoding="utf-8")
+        assert api.main([str(tmp_path / "m.json"), "--replications", "1", "--run-length", "20", "--warmup", "0",
+                         "--player", str(out)]) == 0
+        _block, data = split(out.read_text(encoding="utf-8"))
+        assert (data["art"].get("floor") or {}).get("w") == floor and len(data["pics"]) == (floor is not None)
 
 
 def test_naga_scenarios_player_reports_a_too_large_file_as_a_refusal(tmp_path, monkeypatch, capsys):

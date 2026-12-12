@@ -7,6 +7,7 @@ Resources and sets, schedules, failures, calendars and arrivals. The list is gen
 
 | Code | Severity | Meaning | About |
 |---|---|---|---|
+| <span id="e_arrival_lanes"></span>`E_ARRIVAL_LANES` | error | A CREATE in Lanes mode has a lane it cannot read. On screen: "Block {block}: {fault}" | [CREATE](../blocks/create.md) |
 | <span id="e_arrival_mode"></span>`E_ARRIVAL_MODE` | error | A CREATE's arrival_mode is not a known one. On screen: "Block {block}: unknown arrival mode {mode}" | [CREATE](../blocks/create.md) |
 | <span id="e_arrival_schedule"></span>`E_ARRIVAL_SCHEDULE` | error | A CREATE in Schedule mode needs a declared arrival schedule. On screen: "Block {block}: arrival mode Schedule needs a schedule" / "Block {block}: {schedule} is not an arrival schedule" | [CREATE](../blocks/create.md), [`schedules`](../model-file/schedules.md) |
 | <span id="e_calendar_date"></span>`E_CALENDAR_DATE` | error | A field written as a real date is not an ISO 8601 date or timestamp. On screen: "Resource {name}: the down-until date is not valid" / "A time series date is not valid" / "Order {order}: a date is not valid" / "The calendar end is not a valid date" / "The calendar end must be after its start" | [`simulation`](../model-file/simulation.md) |

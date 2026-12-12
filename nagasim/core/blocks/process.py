@@ -28,7 +28,7 @@ import simpy
 
 from nagasim.core import blocking, costs
 from nagasim.core.base_process import BaseProcess
-from nagasim.core.block_spec import (BlockSpec, DIST_PARAMS, HOLD_SPACE_PARAMS, QUEUE_PARAMS,
+from nagasim.core.block_spec import (BlockSpec, DIST_PARAMS, STATION_PARAM, HOLD_SPACE_PARAMS, QUEUE_PARAMS,
                                      WORKER_BLOCKED_MODES, WORKER_PARAMS, WORKER_WHEN_BLOCKED,
                                      ParamSpec)
 from nagasim.core.blocks._common import evaluate_expression
@@ -609,6 +609,7 @@ SPEC = BlockSpec(
                   description="With on_preempt \"restart\" only: draw a FRESH service "
                               "time from this block's own random stream on each restart, instead "
                               "of repeating the same sample. Off (the default) repeats it.", quantity="none"),
+        STATION_PARAM,
     ),
     factory=lambda env, block: Process(env, block, delay=1),
     family="work", shape="double",

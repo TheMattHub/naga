@@ -59,6 +59,14 @@ def _value(value) -> str:
     return json.dumps(value, separators=(",", ":"))
 
 
+def _default(value) -> str:
+    """`=v` for a default worth reading; nothing for an empty one ("", {}, [], false, 0, null):
+    527 bytes of the overview, which says so (#2206)."""
+    empty = value is None or value == "" or value == [] or value == {} or (
+        isinstance(value, (int, float)) and value == 0)
+    return "" if empty else "=" + _value(value)
+
+
 def _def_of(full: dict, node: dict) -> dict | None:
     ref = node.get("$ref") or (node.get("items") or {}).get("$ref")
     return full["$defs"].get(ref.rsplit("/", 1)[-1]) if ref else None
@@ -69,7 +77,7 @@ def _field(full: dict, name: str, node: dict, required: bool, detail: bool, dept
     its own fields in braces one level deep, and in detail its description's first sentence."""
     text = name + ("*" if required else "")
     if "default" in node:
-        text += "=" + _value(node["default"])
+        text += _default(node["default"])
     if "enum" in node:
         text += " (" + "|".join(str(v) for v in node["enum"]) + ")"
     inner = _def_of(full, node)
@@ -124,7 +132,7 @@ def _block_line(name: str, detail: bool) -> str:
     spec = BLOCK_REGISTRY[name]
     summary = _first_sentence(spec.cls.__doc__, 160)
     if not detail:
-        params = ", ".join(p.name + ("*" if p.required else "") + "=" + _value(p.default)
+        params = ", ".join(p.name + ("*" if p.required else "") + _default(p.default)
                            for p in spec.params if not p.name.endswith("unit"))
         return f"{name}{' (branches)' if spec.multi_output else ''}: {summary} | {params}"
     lines = [f"{name}{' (branches)' if spec.multi_output else ''}: "
@@ -158,7 +166,7 @@ def _overview() -> str:
                                                           "simulation", *_CORE_SECTIONS)]
     parts = [
         "A model file is ONE JSON object. Every key is optional; '*' marks a required "
-        "field, '=v' a default.",
+        "field, '=v' a default (none written when it is empty, 0 or false).",
         "Example (an M/M/1 queue): " + _example(),
         "blocks: [{name*, type*, params}] -- params as below; a block may have one outgoing link, "
         "a '(branches)' type several.",
@@ -255,7 +263,7 @@ def write_model(layout: dict, model: str | None = None, name: str | None = None)
         migrated = schema_mod.migrate(copy.deepcopy(raw))
         fresh = ModelDocument(migrated)
         if not any(isinstance(b, dict) and b.get("position") for b in raw.get("blocks") or ()):
-            fresh.move_blocks(layout_tools.auto_layout(fresh))
+            layout_tools.apply_arrangement(fresh, layout_tools.arrange(fresh))
         # Unknown keys at every level come from the document's own check (D1220).
         problems = schema_mod.consent_problems(raw) + _problems(fresh)
     except schema_mod.ModelValidationError:

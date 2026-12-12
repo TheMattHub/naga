@@ -18,7 +18,6 @@ Submodel definitions and instances, asset libraries and catalogues. The list is 
 | <span id="e_asset_parameter"></span>`E_ASSET_PARAMETER` | error | A parameter's type, default, range or choices are inconsistent. | -- |
 | <span id="e_asset_requires"></span>`E_ASSET_REQUIRES` | error | An asset's required model-level records name an unknown section, or are malformed. | -- |
 | <span id="e_asset_test"></span>`E_ASSET_TEST` | error | An asset test entry is malformed. | -- |
-| <span id="e_asset_test_failed"></span>`E_ASSET_TEST_FAILED` | error | An asset test's KPI is outside its tolerance. | -- |
 | <span id="e_asset_unknown_name"></span>`E_ASSET_UNKNOWN_NAME` | error | A definition expression names something that is no parameter, variable or built-in (often a misspelt parameter). | -- |
 | <span id="e_catalogue_column"></span>`E_CATALOGUE_COLUMN` | error | A catalogue row is missing a declared column, or a preset maps a column the catalogue does not declare. | -- |
 | <span id="e_catalogue_value"></span>`E_CATALOGUE_VALUE` | error | A catalogue cell's type does not fit the parameter the preset maps it to. | -- |

@@ -3,7 +3,7 @@
 A package since ARCH-REVIEW C2; this module re-exports every name callers
 import, so `from nagasim.core.schema import X` and `schema.X` keep working:
 
-- `migrate`: `CURRENT_VERSION`, `migrate`, `ModelValidationError`, `CONSENT_KEYS`
+- `migrate`: `CURRENT_VERSION`, `migrate`, `ModelValidationError`, `refusal_problems`, `CONSENT_KEYS`
 - `prepare`: `read_layout`, `load_layout`, `prepare`, `validate_model[_structured]`,
   `fatal_problems`, `format_problems`, `requires_run_length`
 - `layout`: `validate_layout_structured` (runs every section validator)
@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from nagasim.core.problems import PROBLEM_CODES, Problem, problem
 from nagasim.core.schema.migrate import (CONSENT_KEYS, CURRENT_VERSION, ModelValidationError,
-                                         migrate)
+                                         migrate, refusal_problems)
 from nagasim.core.schema.sections_validation import (CONNECTION_SOURCE_KINDS, DATA_SOURCE_KINDS,
                                                      DATA_TRANSFORM_PREFIXES, DATA_TRANSFORMS,
                                                      LIVE_SOURCE_OPTIONS, REMOTE_SOURCE_KINDS,
@@ -34,7 +34,8 @@ from nagasim.core.schema.prepare import (fatal_problems, format_problems, load_l
                                          validate_model_structured)
 from nagasim.core.seizing import QUEUEING_BLOCK_TYPES
 
-__all__ = ["CURRENT_VERSION", "ModelValidationError", "migrate", "validate_model",
+__all__ = ["CURRENT_VERSION", "ModelValidationError", "migrate", "refusal_problems",
+           "validate_model",
            "requires_run_length", "Problem", "PROBLEM_CODES", "problem",
            "validate_layout_structured", "validate_graph_structured",
            "validate_submodels_structured", "validate_model_structured", "fatal_problems",

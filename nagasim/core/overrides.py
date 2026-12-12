@@ -158,6 +158,28 @@ def _resolve_submodel(layout: dict, rest: str, path: str) -> tuple[dict, str]:
     return _descend(entry, fields, path)
 
 
+def block_at(layout: dict, path: str) -> tuple[dict, list[str]] | None:
+    """(block, fields after its name) an override path `blocks.<block>...` or
+    `submodels.<Definition>.blocks.<block>...` names, with the names split as `_resolve` splits
+    them (a block name may hold dots); None for any other path or one that names nothing."""
+    section, _, rest = str(path or "").partition(".")
+    try:
+        if section == "blocks":
+            return _split_entry("blocks", layout.get("blocks") or [], rest, path)
+        if section == _SUBMODEL_SECTION:
+            definitions = layout.get(_SUBMODEL_SECTION) or {}
+            if not isinstance(definitions, dict):
+                return None
+            name, remainder = _split_key(definitions, rest, path, "submodel definition")
+            inner, _, block_rest = remainder.partition(".")
+            if inner == "blocks" and isinstance(definitions[name], dict):
+                return _split_entry("blocks", definitions[name].get("blocks") or [], block_rest,
+                                    path)
+    except ModelValidationError:
+        return None
+    return None
+
+
 def _resolve_network(layout: dict, rest: str, path: str) -> tuple[dict, str]:
     """"network.nodes.<name>.<field>" / "network.segments.<a>-><b>.<field>"."""
     network = layout.get("network") or {}

@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "wolf_sheep_1",
@@ -93,6 +93,89 @@
   "populations": [
     {"name": "Sheep", "type": "Sheep", "count": 35, "max_count": 4000},
     {"name": "Wolves", "type": "Wolf", "count": 17, "max_count": 2000}
+  ],
+  "annotations": [
+    {
+      "id": "text_1",
+      "kind": "text",
+      "text": "Wolves, sheep and grass on a 30 x 30 grid",
+      "position": [-120, -205],
+      "font_size": 22
+    },
+    {
+      "id": "text_2",
+      "kind": "text",
+      "text": "Sheep eat grass, wolves eat sheep, and grass grows back. Each animal\nis an agent that moves one cell a tick and spends energy.",
+      "position": [-120, -150],
+      "font_size": 14
+    },
+    {"id": "frame_1", "kind": "frame", "title": "", "rect": [-120, -80, 450, 260]},
+    {
+      "id": "text_3",
+      "kind": "text",
+      "text": "1. The model: one block",
+      "position": [-105, -77],
+      "font_size": 16
+    },
+    {
+      "id": "text_4",
+      "kind": "text",
+      "text": "Double-click the block to open the\nstatecharts of Sheep and Wolf.\nSelect it to edit how much energy\nfood gives and how often they breed.",
+      "position": [-100, 60],
+      "font_size": 14
+    },
+    {"id": "frame_2", "kind": "frame", "title": "", "rect": [350, -80, 450, 260]},
+    {
+      "id": "text_5",
+      "kind": "text",
+      "text": "2. Live values: press Run, then play",
+      "position": [365, -77],
+      "font_size": 16
+    },
+    {
+      "id": "counter_1",
+      "kind": "counter",
+      "position": [375, -35],
+      "label": "Sheep",
+      "source": {"of": "expr", "expr": "COUNT(\"wolf_sheep_1/Sheep\")"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 16
+    },
+    {
+      "id": "counter_2",
+      "kind": "counter",
+      "position": [375, 15],
+      "label": "Wolves",
+      "source": {"of": "expr", "expr": "COUNT(\"wolf_sheep_1/Wolves\")"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 16
+    },
+    {"id": "frame_3", "kind": "frame", "title": "", "rect": [-120, 200, 450, 170]},
+    {
+      "id": "text_6",
+      "kind": "text",
+      "text": "3. What to watch",
+      "position": [-105, 203],
+      "font_size": 16
+    },
+    {
+      "id": "text_7",
+      "kind": "text",
+      "text": "The two populations rise and fall in\nturn: more sheep feed more wolves,\nwhich then eat the sheep down. The\nrun is random: each seed differs.",
+      "position": [-100, 240],
+      "font_size": 14
+    },
+    {"id": "frame_4", "kind": "frame", "title": "", "rect": [350, 200, 450, 170]},
+    {"id": "text_8", "kind": "text", "text": "4. Try this", "position": [365, 203], "font_size": 16},
+    {
+      "id": "text_9",
+      "kind": "text",
+      "text": "Wolf gain from food 20: energy per\nsheep eaten. Sheep gain 4: energy\nper green cell. Lower a gain and\nthat species starves more often.",
+      "position": [370, 240],
+      "font_size": 14
+    }
   ],
   "submodels": {
     "Wolf-Sheep predation with grass (grid)": {
@@ -205,5 +288,23 @@
     "description": "NetLogo's 'Wolf Sheep Predation' in its sheep-wolves-grass version, with NetLogo's own parameters: 35 Sheep and 17 Wolves (NetLogo's 100/50 scaled to this 30x30 torus, about a third of its 51x51 world) wander one Moore cell per tick in random order and lose 1 energy a tick. GRASS is a patch that regrows (`grow: {rate: 1, max: 30}`): a cell at 30 is green, a sheep on it gains Sheep gain from food and sets it to 0, and it is green again exactly 30 ticks later -- NetLogo's grass-regrowth-time countdown, counted up. A Wolf eats ONE sheep on its cell, drawn from its own stream (the one-to-one claim: `remove: {population: Sheep, where: <same cell as sender>, random: true}`), and gains Wolf gain from food only then; two wolves on one sheep cannot both eat it. Either species reproduces with its probability each tick (halving its energy with the newborn) and dies below zero energy. Oracle (seed 1, 300 ticks, statistics after a 50-tick warm-up): sheep, wolves AND grass coexist through repeated boom-bust oscillations -- a sheep starts with under 8 energy and pays 1 a tick, so sheep still alive at t=300 can only be eating regrown grass. A qualitative oracle on the Min/Max/Final columns: a small predator-prey system is chaotic, and averaging replications would average away the cycles. Known deviation: a newborn is placed at a random cell (the population's placement rule), not beside its parent."
   },
   "simulation": {"time_limit": 300.0, "warmup": 0, "replications": 1},
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "agents",
+        "series": ["Sheep"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      },
+      {
+        "source": "agents",
+        "series": ["Wolves"],
+        "corner": "top_right",
+        "offset": [16, 204],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

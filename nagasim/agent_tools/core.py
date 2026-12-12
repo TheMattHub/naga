@@ -33,7 +33,8 @@ from nagasim.core import schema as schema_mod, suggest
 from nagasim.core.errors import ModelRunError
 from nagasim.core.loglevels import NotRecordedError
 from nagasim.core.agents import PYTHON_CONSENT, PythonRefused
-from nagasim.core.document import ModelDocument, view_settings
+from nagasim.chartcards import stale
+from nagasim.core.document import ModelDocument, checked_chart_cards, view_settings
 from nagasim.core.itemlogic import ItemCodeUntrusted
 from nagasim.settings import itemtrust
 from nagasim.settings.userpaths import user_data_dir
@@ -961,22 +962,20 @@ _document_args("import_event_log",
 def import_event_log(path: str, name: str | None = None, routing: Literal["auto", "markov", "variants"] = "auto",
                    time_unit: Literal["seconds", "minutes", "hours", "days"] = "minutes", idle_waits: bool = False,
                    columns: dict[str, str] | None = None, sheet: str | None = None) -> dict:
-    """Draft a model from an event log (a CSV or .xlsx of timestamps per case): what happened
-    to each case, activity by activity.
+    """Draft a model from an event log (a CSV or .xlsx of timestamps per case): what happened to
+    each case, activity by activity.
 
     The log needs a case id, an activity and a timestamp (or start and end) per row, or XES
-    traces; lifecycle and resource columns make the draft better. An .xlsx gives cell values,
-    never formulas; another format is refused. The draft has one CREATE fitted to the case arrivals, one block per activity with its fitted
-    time, routing from the observed transitions and resources from the resource column,
-    and opens in the workspace under *name* like `open_model`. Nothing is written to disk.
+    traces; lifecycle and resource columns improve the draft. An .xlsx gives cell values, never
+    formulas. The draft has one CREATE fitted to the case arrivals, one block per activity with
+    its fitted time, routing from the observed transitions and resources from the resource
+    column. It opens in the workspace under *name* like `open_model`; nothing is written to disk.
 
-    It is a first draft: read `assumptions` (what the log could not tell) and `dropped`
-    before trusting its numbers.
-    The file must be under the workspace root; a log over a size ceiling or with a DOCTYPE
-    is refused outright, and no argument changes either.
-
-    With *idle_waits*, "idle_waits" lists the activities that got a modelled wait. The two lists
-    are cut to fit one reply; the totals count them all.
+    It is a first draft: read `assumptions` (what the log could not tell) and `dropped` before
+    trusting its numbers. The file must be under the workspace root; a log over a size ceiling
+    or with a DOCTYPE is refused, and no argument changes either. With *idle_waits*, "idle_waits"
+    lists the activities that got a modelled wait. Both lists are cut to fit one reply; the
+    totals count all.
     """
     from nagasim import discover
 
@@ -1092,20 +1091,45 @@ _document_args("set_view", model="Workspace model name.",
                queue_display="compact (per-form layer limits) or tall (no limit).",
                draw_guard='on, limit, limit_2d: pause 3D over limit, sample 2D '
                           'over limit_2d; off/looser waits for the user to Allow in the app.',
-               layers='{kind or block layer: bool}, merged; missing shows.')
+               layers='{kind or block layer: bool}, merged; missing shows.',
+               charts='Chart cards replacing the list; [] clears. See list_chart_cards.')
+
+CHARTS_HINT = ('call list_chart_cards for cards that can be pinned, '
+               'e.g. charts=[{"source": "sd", "series": ["level/Stock"]}]')
+
+
+def _checked_cards(layout: dict, cards: list) -> list:
+    """*cards* checked by the schema and against the model's own levels, auxiliaries,
+    populations and widgets (a card for one it lacks would draw nothing): E_VIEW otherwise."""
+    try:
+        checked = checked_chart_cards(cards)
+        gone = stale(layout, None, checked)
+    except (ValueError, TypeError) as exc:
+        raise ToolError("E_VIEW", str(exc), CHARTS_HINT) from None
+    if gone:
+        raise ToolError("E_VIEW", f"chart card {gone[0]}: the model has no {checked[gone[0]]['series']}",
+                        CHARTS_HINT)
+    return checked
 
 
 @tool(returns={**EDIT, "view": dict})
 def set_view(model: str, queue_display: str | None = None, draw_guard: dict | None = None,
-             layers: dict | None = None) -> dict:
-    """Set the model's 2D and 3D display, one undo step; an omitted argument keeps its value."""
-    # D1504 (queue display), D1506 (draw guard), D1508 (this tool), D1516 (layers).
+             layers: dict | None = None, charts: list[dict] | None = None) -> dict:
+    """Set the model's 2D/3D display and chart cards; an omitted argument keeps its value."""
+    # D1504 (queue display), D1506 (draw guard), D1508 (this tool), D1516 (layers), D1885 (charts).
     doc, before = _open(model)
+    # The cards are checked first so a refused card leaves the other settings unapplied too.
+    cards = None if charts is None else _checked_cards(doc.to_layout(), charts)
     try:
         doc.set_view_settings(queue_display, draw_guard, layers)
     except ValueError as exc:
         raise ToolError("E_VIEW", str(exc), 'e.g. queue_display="tall", draw_guard={"limit": 50000}')
-    return _edit_result(doc, before, {"view": view_settings(doc.view)})
+    if cards is not None:
+        doc.set_chart_cards(cards)
+    view = view_settings(doc.view)
+    if "charts" in (doc.view or {}):        # absent until set: the editor shows its defaults
+        view["charts"] = list(doc.view["charts"])
+    return _edit_result(doc, before, {"view": view})
 
 
 @tool(read_only=True, returns={"open": list, "files": list, "root": str})
@@ -1126,6 +1150,14 @@ def list_models() -> dict:
                  for name, doc in sorted(_WORKSPACE.models.items())],
         "files": files,
     }
+
+
+# The parameters that say what a block does: the one list get_model_summary and the study's
+# "Parameters:" lines keep (they had two that had drifted apart, #2206).
+KEY_PARAMS = ("resource_name", "distribution", "dist_params", "mode", "probs", "conditions",
+              "assignments", "stat_name", "kind", "expr", "definition", "signal_name", "schedule",
+              "schedule_name", "arrival_mode", "lanes", "max_arrivals", "batch_size", "capacity",
+              "length", "speed", "pitch", "robot", "pick_areas", "place_areas")
 
 
 @tool(read_only=True, returns={
@@ -1153,10 +1185,7 @@ def get_model_summary(model: str) -> dict:
     blocks = []
     for block in layout["blocks"]:
         params = block.get("params", {})
-        keep = {k: v for k, v in params.items()
-                if k in ("resource_name", "distribution", "dist_params", "mode", "probs",
-                         "conditions", "assignments", "stat_name", "kind", "max_arrivals",
-                         "definition", "signal_name", "batch_size", "capacity")}
+        keep = {k: v for k, v in params.items() if k in KEY_PARAMS}
         blocks.append({"name": block["name"], "type": block["type"], "params": keep})
     problems = _problems(doc)
     return {

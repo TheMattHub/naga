@@ -12,7 +12,7 @@ the warning W_GRAPHIC and the drawers leave it (or its bad part) out, so it neve
     raster_size(image)              the (w, h) in whole px an image is decoded at, sides capped
     block_resources(layout)         {block: the resource it seizes, or ""}, for `counter_value`
     counter_value(entry, state, kpis, series, blocks=None)   a counter's value now, or None
-    counter_text(entry, value)      "<label> <value> <unit>", "--" for no value
+    counter_text(entry, value)      "<label> <value> <unit>", "--" (or its `empty` text) for no value
     build_counter_exprs(layout)     the compiled `expr` counters, sampled as series "@<id>"
 
 Images are embedded in the model (a PNG data URI or SVG text), so a model file names no file to
@@ -119,6 +119,7 @@ _STYLE = {
     "text": (("text",), lambda v: isinstance(v, str), "its text is not text"),
     "label": (("counter",), lambda v: isinstance(v, str), "its label is not text"),
     "unit": (("counter",), lambda v: isinstance(v, str), "its unit is not text"),
+    "empty": (("counter",), lambda v: isinstance(v, str), "its empty text is not text"),
 }
 
 
@@ -379,8 +380,14 @@ def _percent(busy, capacity) -> float | None:
 
 def counter_text(entry: dict, value: float | None) -> str:
     """`"<label> <value> <unit>"` without empty parts, the value with the counter's `decimals`
-    (0 for a bad one), "--" for None. Never a format string from the file."""
+    (0 for a bad one), "--" for None, or `"<label> <empty>"` for None when the counter has an
+    `empty` text. Never a format string from the file."""
     decimals = entry.get("decimals", 0) if _decimals_ok(entry) else 0
+    empty = entry.get("empty")
+    if value is None and isinstance(empty, str) and empty.strip():
+        # D1722: a counter that names its no-value state ("free") shows that word alone.
+        parts = [entry.get("label"), empty]
+        return " ".join(p.strip() for p in parts if isinstance(p, str) and p.strip())
     shown = "--" if value is None else f"{value:.{decimals}f}"
     parts = [entry.get("label"), shown, entry.get("unit")]
     return " ".join(p.strip() for p in parts if isinstance(p, str) and p.strip())

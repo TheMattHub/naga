@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "pallets_fast",
@@ -212,11 +212,14 @@
       "select": "nearest",
       "cost_busy": 41.0,
       "cost_idle": 16.0,
-      "cost_per_use": 0.0
+      "cost_per_use": 0.0,
+      "length_m": 2.4,
+      "width_m": 1.1
     }
   ],
   "network": {
     "length_factor": 1.0,
+    "traffic": {"spacing": true, "gap_m": 1.0},
     "nodes": [
       {"name": "dock", "x": 0.0, "y": 10.0},
       {"name": "aisle_w", "x": 20.0, "y": 10.0},

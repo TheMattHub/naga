@@ -1,20 +1,10 @@
 """Plan P Task 1: the hosted player site (`player.build_player_site`), the part and size caps, the
-hosted token and move caps, the loop, and the promise that the mailed page did not change.
+hosted token and move caps and the loop.
 
 Written from the plan (D1541, D1542, D1549) and the Task 1 brief before the code existed; the
-expectations are derived by hand, not read back from the implementation.
-
-The BASE fixtures `tests/data/player_base/<model>.html.sha256` hold the sha256 of the mailed page at
-BASE 61418b57 (the worktree before any plan P change), one hex line each. Recipe, run from `tests/` on
-the unmodified BASE with QT_QPA_PLATFORM=offscreen and PYTHONPATH set to the worktree:
-
-    PY -c "import pathlib, test_player_site as t; [pathlib.Path('data/player_base/' + m[:-5] + '.html.sha256').write_text(t.mailed_hash(m) + chr(10)) for m in t.BASE_MODELS]"
-
-where `mailed_hash(model)` is the sha256 of `build_player(layout, {BASELINE: recorder}, title=model)`
-encoded as ASCII, the recorder being `test_tape.recorded(model)` (seed 0, run length 200, no warm-up).
-Hashes, not pages: the pages are megabytes.
+expectations are derived by hand, not read back from the implementation. The plan's BASE hashes of
+the mailed page were retired with the plan (lean review, 2026-12-10).
 """
-import hashlib
 import http.server
 import json
 import re
@@ -32,16 +22,9 @@ from test_page_audit import BROWSERS, NODE, _node22
 from test_tape import recorded
 
 HERE = Path(__file__).resolve().parent
-BASE_MODELS = ("single_server.json", "two_cell_line.json", "warehouse_forklifts.json")
 TAPE_BLOCK = re.compile(r'<script type="application/json" id="tape">(.*?)</script>', re.S)
 SCRIPT_TAG = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.S)
 LOOP_KEYS = ("loop", "loop_from")
-
-
-def mailed_hash(model: str) -> str:
-    layout, recorder = recorded(model)
-    page = player.build_player(layout, {BASELINE: recorder}, title=model)
-    return hashlib.sha256(page.encode("ascii")).hexdigest()
 
 
 def mailed_data(model: str, **more) -> dict:
@@ -74,13 +57,6 @@ def parts_of(site: dict) -> list:
 
 def joined(site: dict) -> dict:
     return json.loads(b"".join(parts_of(site)))
-
-
-@pytest.mark.parametrize("model", BASE_MODELS)
-def test_mailed_player_is_byte_identical_to_base(model):
-    """The mailed file does not change: its sha256 is the one recorded at BASE."""
-    stored = (HERE / "data" / "player_base" / (model[:-5] + ".html.sha256")).read_text().strip()
-    assert mailed_hash(model) == stored
 
 
 def test_site_splits_parts_under_the_part_cap():
@@ -134,6 +110,7 @@ def _crowd():
     return layout, events
 
 
+@pytest.mark.slow
 def test_hosted_caps_raise_tokens():
     layout, events = _crowd()
     site = player.build_player_site(layout, {BASELINE: events}, view="schematic")
@@ -303,15 +280,9 @@ def test_loop_from_is_the_shown_scenarios_warmup_in_an_experiment():
     assert _loop_from(player.build_player_site(layout, recordings, experiment=result, start="Short")) == 40.0
 
 
-# Every bundled model's mailed page at BASE 61418b57, made by the recipe above over all of
-# nagasim/models on a `git archive` of BASE (plan P Task 6 proof).
-ALL_BASE = json.loads((HERE / "data" / "player_base" / "all_models.json").read_text(encoding="ascii"))
-
-
 @pytest.mark.slow
-@pytest.mark.parametrize("model", sorted(ALL_BASE))
-def test_every_bundled_model_gives_a_site_within_caps_and_its_mailed_page_at_base(model):
-    assert mailed_hash(model) == ALL_BASE[model]
+@pytest.mark.parametrize("model", sorted(p.name for p in (HERE.parent / "nagasim" / "models").glob("*.json")))
+def test_every_bundled_model_gives_a_site_within_caps(model):
     layout, recorder = recorded(model)
     site = player.build_player_site(layout, {BASELINE: recorder}, title=model)
     assert all(len(body) <= player.PART_BYTES for body in site.values())

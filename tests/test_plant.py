@@ -446,6 +446,7 @@ def test_an_entity_on_a_timed_link_stays_in_the_block_it_left(name, tmp_path):
     ("abm_wolf_sheep", ("agents",), ())])
 def test_what_is_not_mappable_is_lost_and_the_rest_is_the_run(name, lost, approximate, tmp_path):
     model = api.load_layout(MODELS / f"{name}.json")
+    (model.get("network") or {}).pop("traffic", None)     # a state cannot carry vehicle spacing (D1735)
     simulated = _recorded(model)
     run = Timeline(simulated)
     seen = [run.state_at(t) for t in _instants(simulated)[::50]]
@@ -705,6 +706,7 @@ def test_a_state_from_a_plant_names_the_blocks_inside_an_asset_and_what_it_does_
         == set(Timeline(events).state_at(mapper.now)["counts"])     # the instances a view shows
     assert state.start(model, doc)[1] == []
     fleets = api.load_layout(MODELS / "warehouse_forklifts.json")
+    fleets["network"].pop("traffic", None)      # a state cannot carry vehicle spacing (D1735)
     _doc, problems = state.from_plant(fleets, {"at": 5.0})
     assert any("fleets and vehicles" in p.message for p in problems)
     # and its accumulating belt is carried (D460): only a non-accumulating one is refused

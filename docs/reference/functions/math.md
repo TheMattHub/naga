@@ -25,7 +25,7 @@ plain Python.
 
 Example: `abs(-3.5)` gives 3.5.
 
-Used in the bundled models Sugarscape with regrowth (grid, patches).
+Used in the bundled models Sugarscape with regrowth (grid, patches), Lost-sales inventory with a replenishment policy.
 
 ## ceil
 
@@ -61,7 +61,7 @@ math.floor.
 
 Example: `floor(2.9)` gives 2.
 
-Used in the bundled models Wolf-Sheep predation with grass (grid), Order-driven warehouse (library assets).
+Used in the bundled models Wolf-Sheep predation with grass (grid).
 
 ## IF
 
@@ -135,7 +135,7 @@ Example: `MODULO(-7, 3)` gives -1.
 
 Example: `round(3.14159, 2)` gives 3.14.
 
-Used in the bundled models Order-driven warehouse (library assets), Emergency department: bedside scan (film template), Two-echelon supply chain (library assets).
+Used in the bundled models Order-driven warehouse (library assets), Emergency department: bedside scan (film template), Emergency department: diagnostic pathway in 3D, Two-echelon supply chain (library assets).
 
 ## sqrt
 
@@ -171,9 +171,9 @@ a / b, or 0 when b is 0.
 
 Example: `ZIDZ(6, 0)` gives 0.
 
-Used in the bundled models Emergency department: bedside scan (film template).
+Used in the bundled models Emergency department: bedside scan (film template), Emergency department: diagnostic pathway in 3D.
 
 ## See also
 
 - [All function groups and the grammar](index.md), [Distributions](../distributions/index.md)
-- Guides that use them: [Agent-based modelling](../../agent-based-modelling.md), [From an event log to a model in five minutes](../../event-log-tutorial.md), [System dynamics](../../system-dynamics.md), [Coming from SimPy](../../coming-from/simpy.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [How do I combine event flow, system dynamics and agents?](../../goals/hybrid-model.md) and 7 more
+- Guides that use them: [Lost-sales inventory: a DynaPlex policy checked in simulation](../../dynaplex-policies.md), [Agent-based modelling](../../agent-based-modelling.md), [From an event log to a model in five minutes](../../event-log-tutorial.md), [System dynamics](../../system-dynamics.md), [Coming from SimPy](../../coming-from/simpy.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md) and 8 more

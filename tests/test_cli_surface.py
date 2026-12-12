@@ -26,7 +26,7 @@ def test_scenarios_default_fits_100_columns(capsys):
     code, out = run(capsys, "scenarios", *argv)
     lines = out.out.splitlines()
     assert code == 0 and len(lines) <= 40 and max(map(len, lines)) <= 100
-    assert lines[0].split() == ["KPI", "Scenario", "Mean", "Diff", "+/-", "Significant"]
+    assert lines[0].split() == ["KPI", "Scenario", "Mean", "Diff", "+/-", "Gap", "%", "Significant"]
     assert not any(line.lstrip().startswith("cost/") for line in lines)
     code, out = run(capsys, "scenarios", *argv, "--kpi", "cost/Robot cell/Amount")
     assert [line.split()[0] for line in out.out.splitlines()[1:]] == ["cost/Robot"] * 2

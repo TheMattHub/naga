@@ -195,6 +195,9 @@ def _refuse_kinds(session) -> None:
         for kind, found in (("a worker fleet", fleet.kind == "worker"),
                             ("a gantry", fleet.motion == "gantry"),
                             ("segment capacities", fleet.traffic is not None),
+                            # D1735: a spaced vehicle's room (the slots it holds, part of a
+                            # segment) has no words in a vehicle record yet.
+                            ("vehicle spacing", getattr(fleet, "spacing", None) is not None),
                             ("a cobot fleet that exchanges parts",      # D449
                              bool(fleet.arm) and fleet.exchange and tended),
                             ("scheduled charging", fleet.charge_schedule is not None)):
@@ -1063,6 +1066,22 @@ def from_plant(layout, seen: dict, *, name: str | None = None):
             return out
         if extra:
             out["holds"] = extra
+        if kind == "STATION" and not params.get("tending") and not entity["serving"]:
+            # #2114 (D1670): a STATION passes a part on in the instant it gets there, so no
+            # run holds one at it; a plant that last saw it there saw that instant. It
+            # arrives now, and the station forwards it to whatever holds it in a run.
+            out["arrives"] = clock
+            since = entity["since"]
+            if since is not None and clock - since > 1e-9 * max(1.0, abs(clock)):
+                problems.append(problem(
+                    "W_STATE_NOT_COVERED", f"a {entity['e_type'] or 'unit'} the plant has seen "
+                    f"at STATION '{name}' since {since:g} ({clock - since:g} at the clock): a "
+                    f"STATION holds nobody, so it arrives there now",
+                    f"/{initial_state.SECTION}/entities", hint="map the plant's code to the "
+                    "block the part is really in",
+                    fields={"case": "station_dwell", "name": name, "e_type": entity["e_type"],
+                            "dwell": clock - since}))
+            return out
         if entity["serving"]:
             out["in_service"] = 1
             step = (seen.get("steps") or {}).get(name)
@@ -1288,6 +1307,16 @@ def _plant_fleets(flat, blocks, seen, entities, problems, routes, clock) -> tupl
                                    "since": entity["since"],
                                    **({"attributes": attributes} if attributes else {})}))
         records = [{"node": said[unit]["node"]} for unit in range(count)]
+        for unit in range(count):
+            if said[unit].get("assumed"):
+                # The path is the section's, not `fleets/<name>`: that one refuses the fleet.
+                problems.append(problem(
+                    "W_STATE_NOT_COVERED", f"vehicle {unit} of fleet '{fleet}' has reported no "
+                    f"node: it starts at its start node '{said[unit]['node']}'",
+                    f"/{initial_state.SECTION}/fleets", hint="map and report the vehicle's node "
+                    "(a \"vehicle\" signal)",
+                    fields={"case": "vehicle_start", "name": fleet, "unit": unit,
+                            "node": said[unit]["node"]}))
         if trips is not None and waits is not None and str(spec.get("arm") or "").strip() \
                 and routes.tended:
             _plant_tending(spec, said, records, set(trips), waits, entities, routes, clock,

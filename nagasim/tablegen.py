@@ -24,7 +24,7 @@ ordered by `step`. A station with `x`/`y` also gets a `network` node (named by
 its `node` cell, default the station name) and its `node` param set
 (ARCHITECTURE 5.21), and every pair of consecutive routing stations on nodes
 gets one two-way segment, so the ROUTE can always travel. Canvas positions come from the existing
-auto-layout (`core/layout_tools.auto_layout`), not from `x`/`y` -- those are
+auto-layout (`core/layout_tools.arrange`), not from `x`/`y` -- those are
 LAYOUT (floor-plan) coordinates, a different space than the schematic canvas.
 
 **D128, engine vs product (ARCHITECTURE section 10, O8).** This module sits
@@ -79,7 +79,8 @@ from pathlib import Path
 from nagasim.core.distributions import (distribution_mean, distribution_scale_params,
                                         get_distribution_params, scale_distribution_params)
 from nagasim.core.document import ModelDocument
-from nagasim.core.layout_tools import auto_layout
+from nagasim.core import layout_checks
+from nagasim.core.layout_tools import apply_arrangement, arrange
 from nagasim.core.orders import CSV_COLUMNS as ORDER_CSV_COLUMNS
 from nagasim.core.orders import ORDERS_MODE, orders_from_csv
 
@@ -481,7 +482,7 @@ def generate(source) -> dict:
     if "Schedules" in tables:
         doc.set_schedules(_schedules_from_rows(tables["Schedules"]))
 
-    doc.move_blocks(auto_layout(doc))
+    apply_arrangement(doc, arrange(doc))
     return doc.to_layout()
 
 
@@ -538,6 +539,9 @@ def main(argv=None) -> int:
         print(f"wrote model: {args.output}")
     else:
         print(text)
+    # D1905: what auto-layout left for a person or an agent to move; stderr keeps stdout JSON.
+    for line in layout_checks.report_lines(layout):
+        print(line, file=sys.stderr)
     return 0
 
 

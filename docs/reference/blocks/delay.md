@@ -33,6 +33,7 @@ In a deterministic run, the wait is the distribution's mean instead of a draw. T
 | `distribution` | str | `'Constant'` |  |  |  | Name of a registered distribution (see the distribution reference). |
 | `dist_params` | dict | `{'value': 0.0}` |  | time | `time_unit` | Parameters for `distribution`, by name (e.g. {"rate": 0.5} for Exponential). |
 | `time_unit` | str | `'base'` |  |  |  | Unit the sampled duration is expressed in: "base" (the model's own unit, no conversion) or one of seconds/minutes/hours/days. |
+| `on` | dict | `{}` |  |  |  | A station on a belt: {"belt": a CONVEYOR, "at": where it starts (a distance from the belt's entry, in the belt's length unit), "length": how much belt it covers (default one spacing), "mode", "side"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode "stop_belt" (the default): the whole belt stands while it holds an item. "pass" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. "side": the item is taken off beside the belt (on `side`, "left" or "right") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt. |
 
 ## Statistics
 
@@ -50,6 +51,7 @@ A check of the model reports these about this block:
 |---|---|
 | `E_DELAY_UNKNOWN` | A literal DELAY("name") call names no declared delay. |
 | `E_SD_FUNCTION_CONTEXT` | An inline SMOOTH/DELAY call sits where no delay can be generated (a block, a price); only a flow rate, an auxiliary or a delay input may hold one. |
+| `E_STATION_BLOCK` | A block with `on` is not a PROCESS, DELAY or BATCH with a carrier_type, or its mode is not stop_belt, side or (a carrier BATCH only) pass. |
 | `W_SDIMPORT_APPROX` | sdimport/mdlimport translated a construct with a documented approximation (a bare DELAY, a non-euler/rk4 method, a non-day/hour/minute/second time unit, a clock not starting at 0, a graphical function/lookup with no input equation). |
 
 ## Example
@@ -72,7 +74,7 @@ print(round(results.kpi("entity/DEFAULT/Avg Time"), 2), "mean time in the model 
 
 ## Used in
 
-Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Priority jobs with rework](../../gallery/manufacturing.md) and 6 more.
+Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md) and 10 more.
 
 Guides: [Coming from Vensim](../../coming-from/vensim.md), [Event log to model](../../event-log-to-model.md), [How do I total a subscripted value and remember a past one?](../../how-to/recipes/regions-memory.md), [System dynamics](../../system-dynamics.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md) and 10 more.
 

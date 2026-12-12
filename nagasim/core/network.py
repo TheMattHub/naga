@@ -42,7 +42,7 @@ from nagasim.core.quantities import SECTION_FIELDS, field_factor, param, scaled
 from nagasim.core.timeunits import ModelUnits, units_of
 
 __all__ = ["Network", "Segment", "build_network", "node_of_block", "block_nodes", "block_place",
-           "point_on_path", "validate_network_structured", "GRID_CELL_M", "on_plan", "unplaced_on_plan",
+           "point_on_path", "height_on_path", "validate_network_structured", "GRID_CELL_M", "on_plan", "unplaced_on_plan",
            "near_neighbours", "plan_place",
            "normalise_rotation", "rotate_offset"]
 
@@ -81,10 +81,12 @@ def rotate_offset(dx: float, dy: float, degrees: float) -> tuple[float, float]:
 class Segment:
     """One drivable link between two nodes."""
 
-    __slots__ = ("a", "b", "length", "two_way", "speed", "capacity", "index")
+    __slots__ = ("a", "b", "length", "two_way", "speed", "capacity", "index", "single_track",
+                 "lane_width")
 
     def __init__(self, a: str, b: str, length: float, two_way: bool = True,
-                 speed: float | None = None, capacity: int | None = None, index: int = 0):
+                 speed: float | None = None, capacity: int | None = None, index: int = 0,
+                 single_track: bool = False, lane_width: float | None = None):
         self.a = a
         self.b = b
         self.length = float(length)
@@ -92,6 +94,11 @@ class Segment:
         self.speed = speed
         self.capacity = capacity
         self.index = index
+        # D1742 (revises D1734): under vehicle spacing a two-way segment is two lanes unless it is single track.
+        self.single_track = bool(single_track) and self.two_way
+        # D1832: the width of each of its two lanes under vehicle spacing (metres); None takes
+        # the network's `traffic.lane_width_m`, else the widest vehicle plus the gap.
+        self.lane_width = lane_width
 
     @property
     def name(self) -> str:
@@ -121,6 +128,7 @@ class Network:
                     self.adjacency[seg.b].append((seg.a, seg.length, seg))
         self._trees: dict[tuple, tuple[dict, dict]] = {}
         self._pairs: dict[tuple[str, str], float] = {}      # distance(), memoised
+        self.heights: dict[str, float] = {}     # node -> metres above the floor, display only (D1715)
         # Routing by TIME only exists once a segment caps a speed (PHASE4 T7,
         # ARCHITECTURE D80): with no limit anywhere every route is length / one
         # speed, so time and length order the routes identically and a model
@@ -263,12 +271,15 @@ def build_network(section, units: ModelUnits | None = None) -> Network:
     fields = SECTION_FIELDS["network.segments"]
     length_factor = _number(section.get("length_factor"), 1.0)
     nodes: dict[str, tuple[float, float]] = {}
+    heights: dict[str, float] = {}
     for entry in section.get("nodes") or []:
         if not isinstance(entry, dict):
             continue
         name = str(entry.get("name", "")).strip()
         if name:
             nodes[name] = (_number(entry.get("x"), 0.0), _number(entry.get("y"), 0.0))
+            if _number(entry.get("height"), 0.0):
+                heights[name] = _number(entry.get("height"), 0.0)
 
     segments = []
     for index, entry in enumerate(section.get("segments") or []):
@@ -287,14 +298,23 @@ def build_network(section, units: ModelUnits | None = None) -> Network:
         if speed is not None:
             speed = scaled(float(speed), field_factor(param(fields, "speed"), entry, units, fields))
         capacity = entry.get("capacity")
+        lane = entry.get("lane_width_m")
         segments.append(Segment(a, b, float(length), bool(entry.get("two_way", True)),
                                 None if speed is None else float(speed),
-                                None if capacity is None else int(capacity), index))
-    return Network(nodes, segments)
+                                None if capacity is None else int(capacity), index,
+                                entry.get("single_track") is True,
+                                float(lane) if _positive(lane) else None))
+    network = Network(nodes, segments)
+    network.heights = heights
+    return network
 
 
 def _euclidean(p: tuple[float, float], q: tuple[float, float]) -> float:
     return math.hypot(q[0] - p[0], q[1] - p[1])
+
+
+def _positive(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
 
 
 def _number(value, default: float) -> float:
@@ -338,6 +358,33 @@ def point_on_path(network: Network, path, progress: float) -> tuple[float, float
             return (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
         want -= length
     return network.point(path[-1])
+
+
+def height_on_path(network: Network, path, progress: float) -> float:
+    """The height (metres, display only) *progress* (0..1) of the way along *path*, by length as
+    `point_on_path` places it: the nodes' `height`, 0 for a node without one, straight between
+    two nodes (D1715: an aircraft on its glide path or climb-out). 0 on a network with none."""
+    heights = getattr(network, "heights", None)
+    path = list(path)
+    if not heights or not path:
+        return 0.0
+    if len(path) == 1:
+        return heights.get(path[0], 0.0)
+    pairs = list(zip(path, path[1:]))
+    declared = network.path_segments(path)
+    lengths = ([seg.length for seg in declared] if len(declared) == len(pairs)
+               else [_euclidean(network.point(a), network.point(b)) for a, b in pairs])
+    total = sum(lengths)
+    if total <= 0:
+        return heights.get(path[0], 0.0)
+    want = min(max(progress, 0.0), 1.0) * total
+    for (a, b), length in zip(pairs, lengths):
+        if want <= length or length <= 0:
+            f = 0.0 if length <= 0 else want / length
+            ha, hb = heights.get(a, 0.0), heights.get(b, 0.0)
+            return ha + (hb - ha) * f
+        want -= length
+    return heights.get(path[-1], 0.0)
 
 
 # -- where a block sits ------------------------------------------------------
@@ -655,6 +702,12 @@ def validate_network_structured(layout: dict) -> tuple[list, set]:
                 hint="make it one-way, give it capacity 2, or add a passing place; "
                      "a run that locks up stops with a deadlock error",
                 fields={"case": "deadlock", "index": index}))
+        if entry.get("single_track") is not None and not isinstance(entry.get("single_track"), bool):
+            problems.append(problem(
+                "E_NETWORK_SEGMENT", f"network segment {index}: single_track must be a boolean",
+                f"{at}/single_track", hint="true (one lane both ways under vehicle spacing) or "
+                                           "false (two lanes)",
+                fields={"case": "singletrack", "index": index}))
         if entry.get("two_way") is not None and not isinstance(entry.get("two_way"), bool):
             problems.append(problem(
                 "E_NETWORK_SEGMENT", f"network segment {index}: two_way must be a boolean",
@@ -662,6 +715,8 @@ def validate_network_structured(layout: dict) -> tuple[list, set]:
                 fields={"case": "twoway", "index": index}))
 
     problems.extend(_attachment_problems(layout, names, known))
+    from nagasim.core.spacing import lane_problems     # spacing reads the network, not back
+    problems.extend(lane_problems(layout))
     return problems, names
 
 

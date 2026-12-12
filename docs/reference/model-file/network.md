@@ -24,6 +24,7 @@ A fleet with `kind` set to `worker` supplies people to PROCESS and SEIZE blocks 
 | Field | Type | Required | Default | Unit | Description |
 |---|---|---|---|---|---|
 | `length_factor` | number |  | `1.0` | ratio | Multiplies the straight-line distance when a segment declares no explicit length. 1.0 is straight aisles. |
+| `traffic` | object |  |  |  | Vehicle spacing, off when absent: every network vehicle holds room on the floor, keeps its fleet's length plus `gap_m` behind the one ahead, and a two-way segment is two lanes (one with `single_track`), each `lane_width_m` wide (a segment's own, else this one's; absent, the widest vehicle plus `gap_m`). A run that locks up stops with a deadlock error. |
 | `nodes` | list of object |  |  |  | -- |
 | `segments` | list of object |  |  |  | -- |
 
@@ -44,7 +45,7 @@ m = nb.Model(network={'nodes': [{'name': 'A', 'x': 0, 'y': 0}, {'name': 'B', 'x'
 
 ## Used in
 
-Bundled models: [Courier on a path network](../../gallery/agent-based.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md) and 3 more.
+Bundled models: [Courier on a path network](../../gallery/agent-based.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md) and 4 more.
 
 Guides: [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Agent-based modelling](../../agent-based-modelling.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Coming from Mesa](../../coming-from/mesa.md), [Coming from NetLogo](../../coming-from/netlogo.md) and 1 more.
 

@@ -34,6 +34,7 @@ import json
 from pathlib import Path
 
 from nagasim.core.block_registry import BLOCK_REGISTRY
+from nagasim.core.handling import CARRIER_SCHEMA
 from nagasim.core.loglevels import NAMES as LOG_LEVEL_NAMES
 from nagasim.core.meta import STATUSES as META_STATUSES
 from nagasim.core.blocks.create import ARRIVAL_MODES
@@ -348,6 +349,12 @@ def _block_variant(type_name: str, spec) -> dict:
             "layer": {"type": "string",
                       "description": "The block's user layer, which the 3D view shows or hides "
                                      "as one (view.layers). Display only."},
+            # D1652: display only, like layer. Kept loose here (the schema is repeated per block
+            # type); `fill_problems` (E_FILL) judges the value and says which case is wrong.
+            "fill": {"type": ["string", "number", "object"],
+                     "description": "How full the block's racking is drawn in the 3D view: \"stock\", "
+                                    "\"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity "
+                                    "type), \"from\" (a block whose stock it follows)}. Display only."},
             "locals": _LOCALS,
             # D1343: written by flattening, like `locals`.
             "instance_place": {"type": "array", "items": {"type": "number"}, "minItems": 3,
@@ -560,6 +567,7 @@ def _defs() -> dict:
                          "properties": {k: {"type": "number", "exclusiveMinimum": 0}
                                         for k in ("length", "width", "height")},
                          "additionalProperties": False},
+                "carrier": CARRIER_SCHEMA,
                 "holding_cost": {
                                  "description": "WIP cost per entity per base time unit."},
                 "holding_cost_time_unit": _unit_schema("time", "Unit `holding_cost` is per."),
@@ -1939,6 +1947,32 @@ def _defs() -> dict:
                 "length_factor": {
                     "description": "Multiplies the straight-line distance when a segment declares "
                                    "no explicit length. 1.0 is straight aisles."},
+                "traffic": {
+                    "type": "object",
+                    "description": "Vehicle spacing (D1731), off when absent: every network "
+                                   "vehicle holds room on the floor, keeps its fleet's length "
+                                   "plus `gap_m` behind the one ahead, and a two-way segment is "
+                                   "two lanes (one with `single_track`), each `lane_width_m` "
+                                   "wide (a segment's own, else this one's; absent, the widest "
+                                   "vehicle plus `gap_m`). A run that locks up stops with a "
+                                   "deadlock error.",
+                    "properties": {
+                        "spacing": {"type": "boolean", "default": False,
+                                    "description": "Turns vehicle spacing on."},
+                        "gap_m": {"type": "number", "minimum": 0, "default": 1.0,
+                                  "description": "Metres kept clear between two vehicles."},
+                        "lane_width_m": {"type": "number", "exclusiveMinimum": 0,
+                                         "description": "Metres from one lane's centre line to "
+                                                        "the other's on a two-lane segment (each "
+                                                        "lane's width); a segment's own "
+                                                        "`lane_width_m` overrides it. Absent, a "
+                                                        "lane is the widest vehicle plus `gap_m` "
+                                                        "wide. Narrower, vehicles still pass and "
+                                                        "W_NETWORK_LANE_NARROW names the size "
+                                                        "they need."},
+                    },
+                    "additionalProperties": False,
+                },
                 "nodes": {
                     "type": "array",
                     "items": {
@@ -1948,7 +1982,15 @@ def _defs() -> dict:
                             "x": {"type": "number"},
                             "y": {"type": "number"},
                             "capacity": {"type": ["integer", "null"], "minimum": 1,
-                                         "description": "Recorded, not enforced in this build."},
+                                         "description": "Vehicles that may stand on it at once "
+                                                        "under vehicle spacing (`traffic`); "
+                                                        "recorded only otherwise."},
+                            # D1715: display only; a path's length stays the plan distance.
+                            "height": {"type": "number",
+                                       "description": "Height above the floor in metres, display only: "
+                                                      "a mover on a segment is drawn at the height "
+                                                      "interpolated between its two nodes (an aircraft "
+                                                      "on its approach or climb). Travel times ignore it."},
                         },
                         "required": ["name"],
                         "additionalProperties": False,
@@ -1966,6 +2008,16 @@ def _defs() -> dict:
                                                       "length_factor."},
                             "length_unit": _unit_schema("length", "Unit `length` is in."),
                             "two_way": {"type": "boolean", "default": True},
+                            "single_track": {"type": "boolean", "default": False,
+                                             "description": "Under vehicle spacing (`traffic`), "
+                                                            "a two-way segment is two lanes, one "
+                                                            "each way; true makes it one lane, "
+                                                            "taken by one vehicle at a time."},
+                            "lane_width_m": {"type": "number", "exclusiveMinimum": 0,
+                                             "description": "Under vehicle spacing, the width of "
+                                                            "each of this segment's two lanes in "
+                                                            "metres, over the network's "
+                                                            "`traffic.lane_width_m`."},
                             "speed": {"type": ["number", "null"],
                                       "description": "Speed LIMIT on this segment; it changes "
                                                      "travel time, never the route chosen."},
@@ -2290,7 +2342,11 @@ def _defs() -> dict:
                                            "editor's generic vehicle when absent."},
                 "length_m": {
                              "description": "Vehicle length in metres for the floor-plan marker "
-                                            "(default 2.4)."},
+                                            "(default 2.4), and the room it takes under vehicle "
+                                            "spacing."},
+                "width_m": {
+                            "description": "Vehicle width in metres under vehicle spacing "
+                                           "(default 0.45 of its length)."},
                 "battery": {
                     "type": "object",
                     "description": "Each unit (vehicle, worker or gantry crane) carries "
@@ -2735,6 +2791,7 @@ def _defs() -> dict:
                 "opacity": {"type": "number", "minimum": 0, "maximum": 1},
                 "label": {"type": "string"},
                 "unit": {"type": "string"},
+                "empty": {"type": "string"},
                 "decimals": {"type": "integer", "minimum": 0, "maximum": DECIMALS_MAX},
                 "source": {
                     "type": "object",
@@ -3438,7 +3495,9 @@ _FILLED_DESCRIPTIONS = {
         "initial": "Its value at the start of each replication: a number, a boolean or an expression."},
     "entity_type": {
         "name": "The entity type's name, the `e_type` a CREATE block gives its entities.",
-        "shape": "The shape the editor draws for these entities, such as \"circle\".",
+        "shape": "The shape the editor draws for these entities, such as \"circle\". A solid (\"cube\", "
+                 "\"sphere\", \"hemisphere\", \"cylinder\", \"cone\", \"capsule\" or \"torus\") is also "
+                 "drawn as that solid in 3D, filling the type's size.",
         "color": "The colour the editor draws these entities in, as a hex string such as \"#1f77b4\"."},
     "timeseries_input": {
         "name": "The profile's name, the first argument of TS(\"name\").",
@@ -3515,6 +3574,7 @@ _FILLED_DESCRIPTIONS = {
         "opacity": "How opaque the item is, from 0 (clear) to 1 (solid).",
         "label": "The words before a counter's value.",
         "unit": "The words after a counter's value.",
+        "empty": "The words a counter shows after its label while it has no value, such as free (default: -- and its unit).",
         "decimals": "The decimals a counter shows, 0 to 4 (default 0).",
         "source": "What a counter shows.",
         "image": "The picture of an image item, embedded: svg text or a png data URI.",
@@ -3570,8 +3630,27 @@ _FILLED_DESCRIPTIONS = {
                       "(default 20000); the 2D canvas draws every k-th new move over limit_2d "
                       "tokens (default 30000). On by default.",
         "layers": "Which 3D layers show: a kind (equipment, tiles, names, pads, items, floor, "
-                  "building, network) or a block's user layer, to true or false; missing is shown."},
+                  "building, network) or a block's user layer, to true or false; missing is shown.",
+        "charts": "The chart cards on the canvas, each a source (timeseries, sd, agents, dashboard, "
+                  "schedule, material_flow), its series, a corner, an offset and a size. An empty "
+                  "list means no cards; a missing key means the editor's default."},
 }
+
+
+def _chart_card_schema() -> dict:
+    """The JSON Schema of one `view.charts` card; the rules are `checked_chart_cards`'s."""
+    from nagasim.core.schema.shape import CARD_MIN, CHART_CORNERS, CHART_SOURCES
+
+    def pair(low):
+        return {"type": "array", "minItems": 2, "maxItems": 2,
+                "prefixItems": [{"type": "integer", "minimum": low[0]},
+                                {"type": "integer", "minimum": low[1]}]}
+    return {"type": "object",
+            "properties": {"source": {"enum": list(CHART_SOURCES)},
+                           "series": {"type": "array", "items": {"type": "string", "minLength": 1}},
+                           "corner": {"enum": list(CHART_CORNERS)},
+                           "offset": pair((0, 0)), "size": pair(CARD_MIN)},
+            "required": ["source"], "additionalProperties": False}
 
 
 def _describe(defs: dict, shaped: dict) -> None:
@@ -3768,6 +3847,7 @@ def build_json_schema() -> dict:
                                                            "maximum": 2_000_000_000}},
                                "additionalProperties": False},
                 "layers": {"type": "object", "additionalProperties": {"type": "boolean"}},
+                "charts": {"type": "array", "items": _chart_card_schema()},
                 "canvases": {
                     "type": "object",
                     "propertyNames": {"enum": ["process", "stock_and_flow", "statechart"]},
@@ -3883,7 +3963,7 @@ def main_schema(argv=None) -> int:
 
 
 def main_validate(argv=None) -> int:
-    """`naga validate model.json [--json]`: print structured problems.
+    """`naga validate model.json [--json] [--layout]`: print structured problems.
     Exit code 1 when any of them is an error."""
     from nagasim.core import schema as schema_mod
 
@@ -3894,6 +3974,10 @@ def main_validate(argv=None) -> int:
     add_model_argument(parser)
     parser.add_argument("--json", action="store_true", dest="as_json",
                         help="emit the problems as a JSON array instead of one line each")
+    # D1905: opt-in, so a load or a run of a shipped model stays quiet about cosmetics.
+    parser.add_argument("--layout", action="store_true",
+                        help="also check the process canvas: things closer than 20 units "
+                             "(W_LAYOUT_OVERLAP, a warning)")
     args = parser.parse_args(argv)
 
     try:
@@ -3912,14 +3996,15 @@ def main_validate(argv=None) -> int:
         try:
             layout = schema_mod.migrate(raw)
         except schema_mod.ModelValidationError as exc:
-            problems = [schema_mod.problem("E_SCHEMA_VERSION", message, "/schema_version",
-                                           hint="save the file from this build, or upgrade Naga")
-                        for message in exc.problems]
+            problems = schema_mod.refusal_problems(exc)
         else:
             # Against the RAW file as well: migrate() strips a data source's
             # "allow_network", and the point of the warning is to say it did nothing.
             problems = (schema_mod.consent_problems(raw)
                         + schema_mod.validate_model_structured(layout))
+            if args.layout:
+                from nagasim.core.layout_checks import overlap_problems
+                problems += overlap_problems(layout)
 
     if args.as_json:
         print(json.dumps([p.as_dict() for p in problems], indent=2))

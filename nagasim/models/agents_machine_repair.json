@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [],
   "agent_types": [
     {
@@ -67,6 +67,17 @@
         "min": 0,
         "max": 1,
         "thresholds": [0.7, 0.9]
+      }
+    ]
+  },
+  "view": {
+    "charts": [
+      {
+        "source": "agents",
+        "series": ["Machines"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
       }
     ]
   }

@@ -36,7 +36,7 @@ def exits(results):
 
 # -- migration 31 -> 32 -----------------------------------------------------------------------
 def test_an_old_transfer_time_becomes_a_constant_delay_in_its_unit():
-    assert CURRENT_VERSION == 32
+    assert CURRENT_VERSION == 33
     link = migrate(one_link(transfer_time=10, transfer_time_unit="seconds", capacity=2))["links"][0]
     assert link == {"source": "create_1", "target": "dispose_1", "capacity": 2,
                     "delay": const(10, time_unit="seconds")}

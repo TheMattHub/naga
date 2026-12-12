@@ -31,6 +31,8 @@ from nagasim.core.robotics.chain import (
     IK_ROT_TOL, SINGULAR_TOL, _DOWN, Robot, _rot, fk, ik, joint_values, pose, rot_log, task_sigma_min,
     within_limits)
 from nagasim.core.robotics.delta import delta_display
+# intercept imports this module only inside intercept_ptp, so this way round is acyclic.
+from nagasim.core.robotics.intercept import Intercept, intercept_ptp
 from nagasim.core.utils import is_finite_number
 
 __all__ = ["ROBOT_KINDS", "RobotMoveError", "RobotMove", "ptp_limits", "ptp_seconds", "lin_limits",
@@ -564,47 +566,3 @@ class BeltPick:
     limit: float
 
 
-@dataclass(frozen=True)
-class Intercept:
-    t: float
-    point: np.ndarray
-    q: np.ndarray
-    seconds: float
-
-
-def intercept_ptp(robot: Robot, base: np.ndarray, q_start, belt: BeltLine, yaw_deg=0.0,
-                  payload_kg=0.0, t_max=60.0) -> Intercept | None:
-    """The earliest t at which a PTP from *q_start* reaches the belt point it
-    meets: the first 0.05 s step that makes it, then bisection to 1e-6 s. None
-    when no t in [0, t_max] is reachable."""
-    q_start = np.asarray(q_start, dtype=float)
-    inv = np.linalg.inv(base)
-
-    def at(t):
-        point = belt.origin + belt.direction * (belt.s0 + belt.speed * t)
-        frame = np.eye(4)
-        frame[:3, :3] = _rot((0, 0, 1), -math.radians(float(yaw_deg))) @ _DOWN
-        frame[:3, 3] = point
-        q = ik(robot, inv @ frame, q_start)
-        seconds = None if q is None else ptp_seconds(robot, q_start, q, payload_kg)
-        return point, q, seconds
-
-    lo, t = None, 0.0
-    while t <= t_max + 1e-12:
-        point, q, seconds = at(t)
-        if seconds is not None and seconds <= t:
-            break
-        lo, t = t, round(t + 0.05, 10)
-    else:
-        return None
-    hi = t
-    if lo is not None:
-        while hi - lo > 1e-6:
-            mid = (lo + hi) / 2.0
-            _p, _q, sec = at(mid)
-            if sec is not None and sec <= mid:
-                hi = mid
-            else:
-                lo = mid
-        point, q, seconds = at(hi)
-    return Intercept(hi, point, q, seconds)

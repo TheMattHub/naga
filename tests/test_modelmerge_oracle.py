@@ -201,8 +201,9 @@ def test_ours_deletes_theirs_modifies_conflict():
     only = conflicts[0]
     assert _conflict_path(only) == "blocks.delay_1"
     assert _conflict_ours(only) is None            # deleted on ours' side
+    # v28 fills time_unit; D1862's station parameter `on` is published with default {} (not a station)
     assert _conflict_theirs(only) == {**dl_theirs, "params": {**dl_theirs["params"],
-                                                          "time_unit": "minutes"}}   # v28
+                                                          "time_unit": "minutes", "on": {}}}
 
     # GUESS: delete-vs-modify resolves like changed/changed -- ours wins.
     _assert_layouts_equal(ours, merged)

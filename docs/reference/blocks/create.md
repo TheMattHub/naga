@@ -33,7 +33,7 @@ The `sequence` is a literal routing name that every entity starts at step 0. Whe
 | Parameter | Type | Default | Required | Quantity | Unit key | Description |
 |---|---|---|---|---|---|---|
 | `e_type` | str | `'DEFAULT'` |  |  |  | Entity type assigned to every entity this block creates. |
-| `arrival_mode` | str | `'Interarrival'` |  |  |  | "Interarrival": sample the gap from `distribution`. "Schedule": a non-homogeneous Poisson process driven by `schedule_name`. "Orders": release the model's declared orders, each at its own release time with its due date, quantity and routing. |
+| `arrival_mode` | str | `'Interarrival'` |  |  |  | "Interarrival": sample the gap from `distribution`. "Schedule": a non-homogeneous Poisson process driven by `schedule_name`. "Orders": release the model's declared orders, each at its own release time with its due date, quantity and routing. "Lanes": products across a FLOWBELT in lanes, each with its own intervals (`lanes`). |
 | `schedule_name` | str | `''` |  |  |  | Name of an arrival Schedule to drive from, when arrival_mode is "Schedule". |
 | `distribution` | str | `'Constant'` |  |  |  | Name of a registered distribution (see the distribution reference). |
 | `dist_params` | dict | `{'value': 1.0}` |  | time | `time_unit` | Parameters for `distribution`, by name (e.g. {"rate": 0.5} for Exponential). |
@@ -44,6 +44,7 @@ The `sequence` is a literal routing name that every entity starts at step 0. Whe
 | `start_time_unit` | str | `'base'` |  |  |  | Unit of `start_time`: "base" (the model's) or one of its quantity's units. |
 | `sequence` | str | `''` |  |  |  | Name of a declared routing sequence: every entity created here starts it at step 0. Empty = no routing. It is a literal name, not an expression -- use an ASSIGN to entity.sequence when the routing depends on the entity. |
 | `population` | str | `''` |  |  |  | Name of a declared population. When set, every entity created here also gets a new agent there (its statechart starts), and entity.agent points to it. Empty = off. A full population raises the same error a spawn action would. |
+| `lanes` | list | `[]` |  |  |  | Arrival mode "Lanes": products across a FLOWBELT, one row per lane: {"lateral": offset left of the belt's centre line, "intervals": [times between arrivals, used in turn and repeated], "start"?: first arrival after start_time, "end"?: none from start_time + end on, "missing"?: probability a product is missing, "yaw"?: degrees, "jitter"?: {"along", "lateral", "yaw"}: uniform half-widths, "types"?: entity types in turn, "score"?: {"mean", "sd"}: a normal score clamped to [0, 1], "reject_below"?: a score below it makes the product "reject_type" (default REJECT)}. Times in the model's time unit, lengths in its length unit. Each product carries lane, along, lateral, yaw and score. |
 
 ## Statistics
 
@@ -59,6 +60,7 @@ A check of the model reports these about this block:
 
 | Code | Meaning |
 |---|---|
+| `E_ARRIVAL_LANES` | A CREATE in Lanes mode has a lane it cannot read. |
 | `E_ARRIVAL_MODE` | A CREATE's arrival_mode is not a known one. |
 | `E_ARRIVAL_SCHEDULE` | A CREATE in Schedule mode needs a declared arrival schedule. |
 | `E_CREATE_NO_OUTPUT` | A CREATE block has no outgoing link. |
@@ -94,9 +96,9 @@ print(int(results.kpi("system/Total Entities Completed")), "entities completed")
 
 ## Used in
 
-Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md) and 35 more.
+Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md) and 39 more.
 
-Guides: [Model file format](../../model-file-format.md), [Digital twin](../../digital-twin.md), [Event log to model](../../event-log-to-model.md), [Entities and attributes](../../modelling-guide/entities-attributes.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from SimPy](../../coming-from/simpy.md) and 48 more.
+Guides: [Model file format](../../model-file-format.md), [Pick-and-place lines](../../modelling-guide/pick-and-place.md), [Digital twin](../../digital-twin.md), [Event log to model](../../event-log-to-model.md), [Entities and attributes](../../modelling-guide/entities-attributes.md), [Coming from AnyLogic](../../coming-from/anylogic.md) and 49 more.
 
 ## See also
 

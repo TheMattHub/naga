@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "trucks_fast",
@@ -68,6 +68,7 @@
       "description": "Storage zone",
       "position": [-50.0, -250.0],
       "layout_position": [20.0, 30.0],
+      "asset_3d": "fabkit/pallet_rack",
       "params": {
         "definition": "Storage zone",
         "arguments": {
@@ -87,6 +88,7 @@
       "description": "Storage zone",
       "position": [-50.0, -80.0],
       "layout_position": [45.0, 40.0],
+      "asset_3d": "fabkit/pallet_rack",
       "params": {
         "definition": "Storage zone",
         "arguments": {
@@ -149,7 +151,8 @@
       "type": "SUBMODEL",
       "description": "Order picking from stock",
       "position": [-300.0, 250.0],
-      "layout_position": [20.0, 42.0],
+      "layout_position": [20.0, 44.0],
+      "asset_3d": "logistics/person_to_goods_picking_motion",
       "params": {
         "definition": "Order picking from stock",
         "arguments": {
@@ -170,7 +173,8 @@
       "type": "SUBMODEL",
       "description": "Order picking from stock",
       "position": [-300.0, 420.0],
-      "layout_position": [45.0, 52.0],
+      "layout_position": [45.0, 44.0],
+      "asset_3d": "logistics/person_to_goods_picking_motion",
       "params": {
         "definition": "Order picking from stock",
         "arguments": {
@@ -187,31 +191,13 @@
       }
     },
     {
-      "name": "outbound_belt",
-      "type": "SUBMODEL",
-      "description": "Conveyor segment",
-      "position": [0.0, 340.0],
-      "layout_position": [65.0, 15.0],
-      "layout_rotation": 296.57,
-      "params": {
-        "definition": "Conveyor segment",
-        "arguments": {
-          "station_name": "",
-          "length_m": 30.0,
-          "speed": 12.0,
-          "spacing": 1.4,
-          "accumulating": true,
-          "exit_resource": ""
-        }
-      }
-    },
-    {
-      "name": "shipping",
+      "name": "shipping_dock",
       "type": "SUBMODEL",
       "description": "Shipping dock (outbound)",
       "position": [300.0, 340.0],
-      "layout_position": [70.0, 0.0],
-      "layout_rotation": 180.0,
+      "layout_position": [69.0, 44.0],
+      "layout_rotation": 270.0,
+      "queue_row": {"anchor": [0.42, -0.5]},
       "params": {
         "definition": "Shipping dock (outbound)",
         "arguments": {
@@ -255,7 +241,63 @@
       "type": "DISPOSE",
       "description": "Left the site",
       "position": [600.0, 340.0],
-      "layout_position": [80.0, 0.0]
+      "layout_position": [82.0, 44.0],
+      "layer": "Flow logic"
+    },
+    {
+      "name": "belt_from_pick_A",
+      "type": "CONVEYOR",
+      "description": "Belt conveyor from pick zone A",
+      "position": [-150.0, 340.0],
+      "layout_position": [24.5, 44.0],
+      "params": {
+        "speed": 12.0,
+        "spacing": 1.4,
+        "path": [
+          {"straight": 13.0},
+          {"arc": {"radius": 1.5, "angle": 90, "turn": "right"}},
+          {"straight": 1.5},
+          {"arc": {"radius": 1.5, "angle": 90, "turn": "left"}},
+          {"straight": 8.0},
+          {"arc": {"radius": 1.5, "angle": 90, "turn": "left"}},
+          {"straight": 1.5},
+          {"arc": {"radius": 1.5, "angle": 90, "turn": "right"}}
+        ],
+        "type": "belt",
+        "cell": 1.4
+      }
+    },
+    {
+      "name": "outbound_belt",
+      "type": "CONVEYOR",
+      "description": "Belt conveyor to the shipping dock",
+      "position": [0.0, 340.0],
+      "layout_position": [51.5, 44.0],
+      "params": {
+        "speed": 12.0,
+        "spacing": 1.4,
+        "path": [{"straight": 14.5}],
+        "type": "belt",
+        "cell": 1.4
+      }
+    },
+    {
+      "name": "rack_A",
+      "type": "SUBMODEL",
+      "description": "Pallet rack",
+      "position": [50.0, -310.0],
+      "layout_position": [25.816, 30.0],
+      "fill": {"from": "zone_a"},
+      "params": {"definition": "Pallet rack"}
+    },
+    {
+      "name": "rack_B",
+      "type": "SUBMODEL",
+      "description": "Pallet rack",
+      "position": [50.0, -140.0],
+      "layout_position": [50.816, 40.0],
+      "fill": {"from": "zone_b"},
+      "params": {"definition": "Pallet rack"}
     }
   ],
   "links": [
@@ -282,15 +324,26 @@
       "target_port": "orders"
     },
     {"source": "orders_bulk", "target": "pick_b", "source_port": "orders", "target_port": "orders"},
+    {"source": "shipping_dock", "target": "left_site", "source_port": "shipped"},
+    {
+      "source": "belt_from_pick_A",
+      "target": "outbound_belt",
+      "source_port": "out",
+      "target_port": "in"
+    },
     {
       "source": "pick_zone_A",
-      "target": "outbound_belt",
+      "target": "belt_from_pick_A",
       "source_port": "picked",
       "target_port": "in"
     },
     {"source": "pick_b", "target": "outbound_belt", "source_port": "picked", "target_port": "in"},
-    {"source": "outbound_belt", "target": "shipping", "source_port": "out", "target_port": "in"},
-    {"source": "shipping", "target": "left_site", "source_port": "shipped"}
+    {
+      "source": "outbound_belt",
+      "target": "shipping_dock",
+      "source_port": "out",
+      "target_port": "in"
+    }
   ],
   "scenarios": [
     {
@@ -351,11 +404,29 @@
     {"name": "Bulk", "steps": [{"station": "Storage B", "values": {}}]}
   ],
   "entities": [
-    {"name": "Fast mover", "shape": "square", "color": "BLUE", "holding_cost": 0.0},
-    {"name": "Bulk", "shape": "circle", "color": "ORANGE", "holding_cost": 0.0},
+    {
+      "name": "Fast mover",
+      "shape": "square",
+      "color": "BLUE",
+      "holding_cost": 0.0,
+      "size": {"length": 1.2, "width": 0.8, "height": 1.0}
+    },
+    {
+      "name": "Bulk",
+      "shape": "circle",
+      "color": "ORANGE",
+      "holding_cost": 0.0,
+      "size": {"length": 1.2, "width": 0.8, "height": 1.0}
+    },
     {"name": "PALLET", "shape": "square", "color": "BROWN", "holding_cost": 0.0},
-    {"name": "TRUCK", "shape": "rect", "color": "GREY", "holding_cost": 0.0},
-    {"name": "ORDER", "shape": "triangle", "color": "GREEN", "holding_cost": 0.0},
+    {"name": "TRUCK", "shape": "rect", "color": "ORANGE", "holding_cost": 0.0},
+    {
+      "name": "ORDER",
+      "shape": "triangle",
+      "color": "GREEN",
+      "holding_cost": 0.0,
+      "size": {"length": 0.6, "width": 0.4, "height": 0.4}
+    },
     {"name": "TRUCKLOAD", "shape": "rect", "color": "BLUE", "holding_cost": 0.0}
   ],
   "levels": [
@@ -382,24 +453,24 @@
       "select": "nearest",
       "cost_busy": 0.0,
       "cost_idle": 0.0,
-      "cost_per_use": 0.0
+      "cost_per_use": 0.0,
+      "length_m": 4.0,
+      "width_m": 1.25
     }
   ],
   "network": {
+    "traffic": {"spacing": true, "gap_m": 1.0},
     "nodes": [
       {"name": "trucks_fast/yard", "x": -12.0, "y": 6.0},
       {"name": "trucks_bulk/yard", "x": -12.0, "y": 16.0},
       {"name": "inbound_dock/door", "x": 0.0, "y": 10.0},
       {"name": "zone_a/zone", "x": 20.0, "y": 30.0},
       {"name": "zone_b/zone", "x": 45.0, "y": 40.0},
-      {"name": "pick_zone_A/pick", "x": 20.0, "y": 42.0},
-      {"name": "pick_b/pick", "x": 45.0, "y": 52.0},
-      {"name": "outbound_belt/start", "x": 60.0, "y": 25.0},
-      {"name": "outbound_belt/end", "x": 70.0, "y": 5.0},
-      {"name": "shipping/bay", "x": 70.0, "y": 0.0},
+      {"name": "pick_zone_A/pick", "x": 20.0, "y": 44.0},
+      {"name": "pick_b/pick", "x": 45.0, "y": 44.0},
+      {"name": "shipping_dock/bay", "x": 69.0, "y": 44.0},
       {"name": "aisle_w", "x": 20.0, "y": 10.0},
-      {"name": "aisle_m", "x": 45.0, "y": 10.0},
-      {"name": "aisle_e", "x": 70.0, "y": 10.0}
+      {"name": "aisle_m", "x": 45.0, "y": 10.0}
     ],
     "segments": [
       {
@@ -413,14 +484,6 @@
       {
         "from": "aisle_w",
         "to": "aisle_m",
-        "length": 25.0,
-        "two_way": true,
-        "length_unit": "meters",
-        "speed_unit": "m/min"
-      },
-      {
-        "from": "aisle_m",
-        "to": "aisle_e",
         "length": 25.0,
         "two_way": true,
         "length_unit": "meters",
@@ -445,7 +508,7 @@
       {
         "from": "zone_a/zone",
         "to": "pick_zone_A/pick",
-        "length": 6.0,
+        "length": 14.0,
         "two_way": true,
         "length_unit": "meters",
         "speed_unit": "m/min"
@@ -453,23 +516,7 @@
       {
         "from": "zone_b/zone",
         "to": "pick_b/pick",
-        "length": 6.0,
-        "two_way": true,
-        "length_unit": "meters",
-        "speed_unit": "m/min"
-      },
-      {
-        "from": "aisle_e",
-        "to": "outbound_belt/start",
-        "length": 18.0,
-        "two_way": true,
-        "length_unit": "meters",
-        "speed_unit": "m/min"
-      },
-      {
-        "from": "aisle_e",
-        "to": "shipping/bay",
-        "length": 10.0,
+        "length": 4.0,
         "two_way": true,
         "length_unit": "meters",
         "speed_unit": "m/min"
@@ -1006,6 +1053,7 @@
             "refers_to": ""
           }
         ],
+        "graphics": {"fill_source": "Log Zone stock"},
         "geometry": {"nodes": [{"name": "zone", "dx": 0.0, "dy": 0.0, "attach": true}]}
       },
       "parameters": [
@@ -1647,154 +1695,6 @@
       ],
       "annotations": []
     },
-    "Conveyor segment": {
-      "info": {
-        "description": "A belt between two points on the floor. Capacity is floor(length / spacing) and travel is length / speed, both exact. A belt only backs up against something the model can name: give it the resource at its far end (the loaders, the wrapper, a Picking station's picker pool) and an accumulating belt packs pallets against the stop while a non-accumulating one stops dead. The end stop may belong to ANOTHER asset -- a shared pool by its plain name, or one asset's own scoped resource as \"<instance>/<resource>\". The asset brings both of its endpoints as network nodes; drag the far one to where the belt really ends. Name the station at its head and the belt becomes a routing step in its own right, so a vehicle delivers onto it.",
-        "library": {"library": "logistics", "asset": "conveyor_segment", "version": "2.1.0"},
-        "parameters": [
-          {
-            "name": "station_name",
-            "type": "name",
-            "default": "",
-            "unit": "",
-            "label": "Station at the head",
-            "help": "Name this belt as a routing STEP and a vehicle can deliver onto it: the pallet is carried to the head of the belt and rides from there. Empty leaves the belt an ordinary linked block.",
-            "group": "Routing",
-            "min": null,
-            "max": null,
-            "choices": [],
-            "refers_to": ""
-          },
-          {
-            "name": "length_m",
-            "type": "number",
-            "default": 40.0,
-            "unit": "metres",
-            "label": "Belt length",
-            "help": "",
-            "group": "Belt",
-            "min": 1e-09,
-            "max": null,
-            "choices": [],
-            "refers_to": ""
-          },
-          {
-            "name": "speed",
-            "type": "number",
-            "default": 12.0,
-            "unit": "metres per minute",
-            "label": "Belt speed",
-            "help": "",
-            "group": "Belt",
-            "min": 1e-09,
-            "max": null,
-            "choices": [],
-            "refers_to": ""
-          },
-          {
-            "name": "spacing",
-            "type": "number",
-            "default": 1.4,
-            "unit": "metres",
-            "label": "Space one pallet takes",
-            "help": "",
-            "group": "Belt",
-            "min": 1e-09,
-            "max": null,
-            "choices": [],
-            "refers_to": ""
-          },
-          {
-            "name": "accumulating",
-            "type": "bool",
-            "default": true,
-            "unit": "",
-            "label": "Accumulating",
-            "help": "On: a blocked pallet's followers pack against it and the belt keeps loading. Off: the whole belt stops until the far end clears.",
-            "group": "Belt",
-            "min": null,
-            "max": null,
-            "choices": [],
-            "refers_to": ""
-          },
-          {
-            "name": "exit_resource",
-            "type": "name",
-            "default": "",
-            "unit": "",
-            "label": "End stop",
-            "help": "The resource a pallet must take a unit of before it may leave the belt -- the usual pairing is a PROCESS with action \"Delay Release\" at the far end, which is what a Picking station does with \"Picker taken\" set to Delay Release. A resource owned by another asset instance is written \"<instance>/<resource>\". Empty means a free-running belt that never blocks.",
-            "group": "Belt",
-            "min": null,
-            "max": null,
-            "choices": [],
-            "refers_to": "resource"
-          }
-        ],
-        "geometry": {
-          "nodes": [
-            {"name": "start", "dx": -10.0, "dy": 0.0, "attach": true},
-            {"name": "end", "dx": 10.0, "dy": 0.0, "attach": true}
-          ]
-        }
-      },
-      "parameters": [
-        {
-          "name": "station_name",
-          "default": "",
-          "type": "name",
-          "description": "Name this belt as a routing STEP and a vehicle can deliver onto it: the pallet is carried to the head of the belt and rides from there. Empty leaves the belt an ordinary linked block."
-        },
-        {"name": "length_m", "default": 40.0, "type": "number"},
-        {"name": "speed", "default": 12.0, "type": "number"},
-        {"name": "spacing", "default": 1.4, "type": "number"},
-        {
-          "name": "accumulating",
-          "default": true,
-          "type": "bool",
-          "description": "On: a blocked pallet's followers pack against it and the belt keeps loading. Off: the whole belt stops until the far end clears."
-        },
-        {
-          "name": "exit_resource",
-          "default": "",
-          "type": "name",
-          "refers_to": "resource",
-          "description": "The resource a pallet must take a unit of before it may leave the belt -- the usual pairing is a PROCESS with action \"Delay Release\" at the far end, which is what a Picking station does with \"Picker taken\" set to Delay Release. A resource owned by another asset instance is written \"<instance>/<resource>\". Empty means a free-running belt that never blocks."
-        }
-      ],
-      "blocks": [
-        {"name": "in", "type": "SUB_ENTRY", "description": "Onto the belt", "position": [0.0, 0.0]},
-        {
-          "name": "at_belt",
-          "type": "STATION",
-          "description": "Head of the belt",
-          "position": [100.0, 0.0],
-          "params": {"station": {"$arg": "station_name"}, "node": "$start"}
-        },
-        {
-          "name": "belt",
-          "type": "CONVEYOR",
-          "description": "Belt",
-          "position": [200.0, 0.0],
-          "params": {
-            "length": {"$arg": "length_m"},
-            "speed": {"$arg": "speed"},
-            "spacing": {"$arg": "spacing"},
-            "accumulating": {"$arg": "accumulating"},
-            "exit_resource": {"$arg": "exit_resource"},
-            "from_node": "$start",
-            "to_node": "$end"
-          }
-        },
-        {"name": "out", "type": "SUB_EXIT", "description": "Off the belt", "position": [400.0, 0.0]}
-      ],
-      "links": [
-        {"source": "in", "target": "at_belt"},
-        {"source": "at_belt", "target": "belt"},
-        {"source": "belt", "target": "out"}
-      ],
-      "annotations": []
-    },
     "Shipping dock (outbound)": {
       "info": {
         "description": "The outbound end: pallets are consolidated into truck loads, the load is loaded through one of the dock's doors, and the pallets leave again as themselves -- so pallet counts, costs and DUE DATES all survive the batch. A load goes out when it is full or when the cut-off time since its first pallet passes, whichever comes first; a cut-off of 0 means a truck only ever leaves full.",
@@ -2315,15 +2215,30 @@
       ],
       "links": [{"source": "in", "target": "carry"}, {"source": "carry", "target": "out"}],
       "annotations": []
+    },
+    "Pallet rack": {
+      "info": {
+        "description": "A 5.8 m pallet rack bay at its real size, drawn as a prop: entities pass straight through; the Logistics storage zone models the stock it holds. Mesh: \"Pallet rack\" by OpenShopfloor (FabKit), CC BY 4.0, changed; see the library's licence.",
+        "library": {"library": "fabkit", "asset": "pallet_rack", "version": "1.0.0"},
+        "owns": {}
+      },
+      "parameters": [],
+      "blocks": [
+        {"name": "in", "type": "SUB_ENTRY", "description": "In", "position": [0.0, 0.0]},
+        {"name": "out", "type": "SUB_EXIT", "description": "Out", "position": [200.0, 0.0]}
+      ],
+      "links": [{"source": "in", "target": "out"}],
+      "annotations": []
     }
   },
   "info": {
     "title": "Order-driven warehouse (library assets)",
     "category": "Logistics",
-    "description": "An order-driven warehouse built from the Logistics library alone: inbound trucks, a receiving dock, forklifts putting pallets away into two rack zones that HOLD them as stock, customer orders drawing that stock with backorders when it is short, order picking, a take-away belt and an outbound dock that consolidates truck loads. Inbound and outbound are two entity streams that meet at each zone's level; each asset brought its own network node when it was placed, and the aisles joining them are the only geometry drawn by hand.",
+    "description": "An order-driven warehouse built from library assets: inbound trucks, a receiving dock, forklifts putting pallets away into two pallet-rack zones that HOLD them as stock, customer orders drawing that stock with backorders when it is short, order picking, belt conveyors on the floor that carry each picked order to the outbound dock, and that dock consolidating truck loads. Inbound and outbound are two entity streams that meet at each zone's level; each asset brought its own network node when it was placed, and the aisles and the conveyors are the only geometry drawn by hand.",
     "author": "Naga",
-    "notes": "Metres, minutes, metres per minute. Fast movers and bulk pallets have their own zone, their own order stream and their own picking station, so a shortage in one is visible on its own fill rate. The zones open with about half their positions filled and the two streams are sized to roughly balance, which is what makes the demand-surge scenario a real question rather than a foregone conclusion."
+    "notes": "Metres, minutes, metres per minute. Fast movers and bulk pallets have their own zone, their own order stream and their own picking station, so a shortage in one is visible on its own fill rate. The zones open with about half their positions filled and the two streams are sized to roughly balance, which is what makes the demand-surge scenario a real question rather than a foregone conclusion. A pallet is a 1.2 x 0.8 x 1.0 m load and a picked order a 0.6 x 0.4 x 0.4 m carton; the conveyors run at 12 m/min and hold one carton per 1.4 m, and zone A's orders ride 33.4 m further than zone B's."
   },
   "simulation": {"time_limit": 960, "warmup": 180, "replications": 5},
-  "outputs": {}
+  "outputs": {},
+  "view": {"layers": {"network": false, "Flow logic": false}}
 }

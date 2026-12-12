@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [],
   "timeseries_inputs": [
     {
@@ -44,5 +44,16 @@
     "notes": "By hand: the level rises by 4 a minute from 20 and reaches 100 at minute 20; the pump's surplus of 4 a minute spills for 20 minutes; from minute 40 the level falls by 2 a minute and reaches 0 at minute 90. Area under the level: 1200 + 2000 + 2500 = 5700 litre-minutes, so the average is 57."
   },
   "simulation": {"time_limit": 100, "warmup": 0, "replications": 1},
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "sd",
+        "series": ["level/Tank"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

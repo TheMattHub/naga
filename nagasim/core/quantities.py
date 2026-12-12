@@ -128,7 +128,8 @@ SECTION_FIELDS: dict[str, tuple[ParamSpec, ...]] = {
                _p("load_time", str, "0", "time", kinds=_NUMEXPR, unit_key="time_unit"),
                _p("unload_time", str, "0", "time", kinds=_NUMEXPR, unit_key="time_unit"),
                _unit("time_unit"), _p("loads", int, 1, "count", min=1),
-               _p("length_m", float, None, "length", min=0, unit_key=""), *_COSTS),
+               _p("length_m", float, None, "length", min=0, unit_key=""),
+               _p("width_m", float, None, "length", min=0, unit_key=""), *_COSTS),
     "motion_profiles": (_p("speed", float, 1.0, "speed", min=0, min_exclusive=True,
                            unit_key="speed_unit"),
                         _p("collaborative_speed", float, None, "speed", min=0,
@@ -205,7 +206,10 @@ SECTION_FIELDS: dict[str, tuple[ParamSpec, ...]] = {
                          _unit("length_unit"),
                          _p("speed", float, None, "speed", min=0, min_exclusive=True),
                          _unit("speed_unit"),
-                         _p("capacity", int, None, "count", min=1)),
+                         _p("capacity", int, None, "count", min=1),
+                         # D1832: metres by name (unit_key ""), as a zone's radius_m.
+                         _p("lane_width_m", float, None, "length", min=0, min_exclusive=True,
+                            unit_key="")),
     # The model's own unit: these convert when the model unit changes (D160).
     "simulation": (_p("time_limit", float, None, "time", min=0, unit_key="time_unit"),
                    _p("warmup", float, 0.0, "time", min=0, unit_key="time_unit"),

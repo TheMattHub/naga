@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "population_1",
@@ -68,6 +68,7 @@
             "refers_to": ""
           }
         ],
+        "graphics": {"fill_source": "SD Population"},
         "owns": {
           "levels": ["SD Population"],
           "auxiliaries": ["SD growth rate", "SD carrying capacity"],
@@ -118,5 +119,16 @@
     "replications": 1,
     "sd": {"dt": 0.1, "method": "rk4", "time_unit": "minutes"}
   },
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "sd",
+        "series": ["level/SD Population"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

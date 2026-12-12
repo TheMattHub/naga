@@ -35,14 +35,15 @@ def test_the_format_names_every_block_distribution_and_function_and_its_example_
     assert all(f"\n{name}" in text for name in BLOCK_REGISTRY)
     assert all(f"{name}(" in text for name in DISTRIBUTION_REGISTRY)
     assert "Exponential(rate)" in text and "IDLE/1: free units" in text
-    assert len(text) < 20_000                  # read once per conversation, then every turn
+    # Read once per conversation, then every turn; 20,000 until PICKCELL's line (D1786).
+    assert len(text) < 20_500
     example = json.loads(text.split("Example (an M/M/1 queue): ", 1)[1].split("\n", 1)[0])
     answer = T.call("write_model", model="example", layout=example)
     assert answer["ok"] and answer["problems"] == [], answer
 
     detail = T.call("get_model_format", blocks=["process"], sections=["levels"])["format"]
     assert detail.startswith("PROCESS: ") and "priority=0 (int) -- Lower draws first" in detail
-    assert "levels: [{" in detail and "initial=0" in detail
+    assert "levels: [{" in detail and "initial" in detail  # empty defaults are left out (D1945)
     # #2097: `meta` is named bare in the overview; its fields are the detail call's.
     assert "meta {" not in text and ", meta" in text
     assert "meta {status (data|uncertain|assumed)" in T.call("get_model_format", sections=["resources"])["format"]

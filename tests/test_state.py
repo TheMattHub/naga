@@ -273,7 +273,10 @@ def test_a_state_between_two_states_is_taken_again():
 # computed from the per-event log, which depend on the order of events inside one instant
 # (the new run's own).
 def _bundled(name, **simulation):
+    """The bundled model *name* with vehicle spacing off: a state cannot carry it (D1735), and
+    these tests are about what a state does carry (D1745 turned it on in the vehicle models)."""
     model = json.loads((MODELS / f"{name}.json").read_text(encoding="utf-8"))
+    (model.get("network") or {}).pop("traffic", None)
     model["simulation"] = {**model.get("simulation", {}), "replications": 1, **simulation}
     return model
 
@@ -951,3 +954,12 @@ def test_a_resumed_run_equals_the_uninterrupted_one_by_feature(build, at):
         reference = _kpis(api.run_model(model, warmup=at, replications=1))
         assert {"slot/table/Entered", "slot/table/Overflows"} <= reference.keys()
     _reproduces(model, at)
+
+
+@pytest.mark.parametrize("name", ["automation_floor", "warehouse_forklifts", "warehouse_library"])
+def test_a_bundled_model_with_vehicle_spacing_is_refused_by_name(name):
+    """D1735, D1745: the bundled vehicle models drive with spacing on, so a state is refused by
+    name (the twin goes on monitoring) until a state can carry the room each vehicle holds. The
+    terminal models were refused before, for their yard cranes (a gantry)."""
+    model = json.loads((MODELS / f"{name}.json").read_text(encoding="utf-8"))
+    assert state.refused_kind(model) == "vehicle spacing"

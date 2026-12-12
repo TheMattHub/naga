@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "random_walker_1",
@@ -74,5 +74,16 @@
     "description": "One Walker agent in a 100x100 continuous space, placed at [0, 0] and sent moving to [80, 0] the instant it starts (an entry action on its initial state); it enters Arrived on the 'arrived' message move_to delivers on the exact arrival instant. A straight trip at a fixed speed is a deterministic oracle: sojourn in Moving equals distance/speed exactly, no tolerance needed. Copy this asset, add more agents with a random {\"kind\": \"random\"} placement and a move_to target expression (e.g. another agent's position via AGENT(...)) to build a crowd or a pursuit model."
   },
   "simulation": {"time_limit": 100.0, "warmup": 0, "replications": 1},
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "agents",
+        "series": ["Walkers"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

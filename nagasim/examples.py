@@ -1,6 +1,6 @@
 """The models that ship in the package, by name.
 
-    naga examples                 -> the names, with their titles
+    naga examples                 -> the names, one per line (`--long` adds the titles)
     naga run single_server        -> a command that takes a model path also takes a name
 
 A name is the file's stem under `nagasim/models/`: letters, digits, `_` and `-` only, so
@@ -58,12 +58,17 @@ def main(argv=None) -> int:
         description="List the models that ship in the package. A command that takes a model "
                     "path also takes one of these names: naga run single_server.")
     parser.add_argument("--path", action="store_true", help="print the folder they are in instead")
+    # Names only by default: the titles were 3 KB of every first contact, growing with each model.
+    parser.add_argument("--long", action="store_true", help="add each model's title")
     args = parser.parse_args(argv)
     if args.path:
         sys.stdout.write(f"{DIR}\n")
         return 0
     width = max(len(name) for name in names())
     for name in names():
+        if not args.long:
+            sys.stdout.write(f"{name}\n")
+            continue
         info = json.loads((DIR / f"{name}.json").read_text(encoding="utf-8")).get("info") or {}
         sys.stdout.write(f"{name:<{width}}  {info.get('title', '')}\n")
     return 0

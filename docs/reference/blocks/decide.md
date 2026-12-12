@@ -100,9 +100,9 @@ print(int(results.kpi("resource/Fast/Total Seizes")), "went the fast way,", int(
 
 ## Used in
 
-Bundled models: [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md) and 10 more.
+Bundled models: [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md) and 12 more.
 
-Guides: [How do I train a policy with reinforcement learning?](../../goals/train-a-policy-with-rl.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Digital twin](../../digital-twin.md), [Continuous quantities: levels, flows and time-series inputs](../../modelling-guide/continuous-quantities.md), [Expressions and variables](../../modelling-guide/expressions-variables.md) and 10 more.
+Guides: [How do I train a policy with reinforcement learning?](../../goals/train-a-policy-with-rl.md), [Lost-sales inventory: a DynaPlex policy checked in simulation](../../dynaplex-policies.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Digital twin](../../digital-twin.md), [Continuous quantities: levels, flows and time-series inputs](../../modelling-guide/continuous-quantities.md) and 12 more.
 
 ## See also
 

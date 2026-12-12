@@ -107,7 +107,7 @@ def test_gen2_layout_migrates_to_v4():
 
     delay_params = migrated["blocks"][1]["params"]
     assert delay_params == {"distribution": "Constant", "dist_params": {"value": 5},
-                           "time_unit": "minutes"}
+                           "time_unit": "minutes", "on": {}}     # every default filled (#496)
     assert "distribution_params" not in delay_params
 
     dispose_params = migrated["blocks"][2]["params"]

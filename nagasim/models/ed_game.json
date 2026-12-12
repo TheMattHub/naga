@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "arrivals",
@@ -206,6 +206,117 @@
     }
   ],
   "populations": [{"name": "Patients", "type": "Patient", "count": 0, "max_count": 400}],
+  "annotations": [
+    {
+      "id": "text_1",
+      "kind": "text",
+      "text": "Emergency department: a staffing game",
+      "position": [-120, -330],
+      "font_size": 44
+    },
+    {
+      "id": "text_2",
+      "kind": "text",
+      "text": "Patients arrive about 3.5 an hour, see a triage nurse, then wait for a doctor.\nWhile they wait they can get worse: Stable, Deteriorating, then Critical.\nPlay it with Run > Play as game to change the staff and divert ambulances.\nTime is in hours.",
+      "position": [-120, -245],
+      "font_size": 28
+    },
+    {"id": "frame_1", "kind": "frame", "title": "", "rect": [-120, 0, 2000, 330]},
+    {
+      "id": "text_3",
+      "kind": "text",
+      "text": "1. The patient's path",
+      "position": [-100, 5],
+      "font_size": 30
+    },
+    {
+      "id": "text_4",
+      "kind": "text",
+      "text": "Each patient is also an agent: open\nthe Statechart tab. Doctors take the\nsickest first, so a Critical patient\njumps the queue.",
+      "position": [1000, 30],
+      "font_size": 26
+    },
+    {"id": "frame_2", "kind": "frame", "title": "", "rect": [-120, 410, 900, 430]},
+    {
+      "id": "text_5",
+      "kind": "text",
+      "text": "2. Divert ambulances?",
+      "position": [-100, 415],
+      "font_size": 30
+    },
+    {
+      "id": "text_6",
+      "kind": "text",
+      "text": "Every 8 hours you choose. Diverting\nturns away 6 in 10 new arrivals until\nthe next review. A plain Run never\ndiverts.",
+      "position": [-100, 660],
+      "font_size": 24
+    },
+    {"id": "frame_3", "kind": "frame", "title": "", "rect": [820, 410, 1060, 430]},
+    {
+      "id": "text_7",
+      "kind": "text",
+      "text": "3. Live values: press Run, then play",
+      "position": [845, 415],
+      "font_size": 30
+    },
+    {
+      "id": "counter_1",
+      "kind": "counter",
+      "position": [845, 490],
+      "label": "Waiting for a doctor",
+      "source": {"of": "expr", "expr": "NQ(\"Doctor\")"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 28
+    },
+    {
+      "id": "counter_2",
+      "kind": "counter",
+      "position": [845, 555],
+      "label": "Doctors busy",
+      "source": {"of": "expr", "expr": "NR(\"Doctor\")"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 28
+    },
+    {
+      "id": "counter_3",
+      "kind": "counter",
+      "position": [845, 620],
+      "label": "Patients in the ED",
+      "source": {"of": "expr", "expr": "COUNT(\"Patients\")"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 28
+    },
+    {
+      "id": "counter_4",
+      "kind": "counter",
+      "position": [1420, 490],
+      "label": "Critical now",
+      "source": {"of": "expr", "expr": "COUNT(\"Patients\", \"Critical\")"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 28
+    },
+    {
+      "id": "counter_5",
+      "kind": "counter",
+      "position": [1420, 555],
+      "label": "Diverted so far",
+      "source": {"of": "expr", "expr": "diverted_count"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 28
+    },
+    {
+      "id": "text_8",
+      "kind": "text",
+      "text": "With 4 doctors the queue stays short.\nTry 2 doctors with the slider: the queue\nand the Critical count grow.",
+      "position": [845, 710],
+      "font_size": 24
+    }
+  ],
   "info": {
     "title": "Emergency department: staffing game",
     "category": "Games",

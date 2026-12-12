@@ -1,0 +1,2297 @@
+{
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
+  "blocks": [
+    {
+      "name": "Triage",
+      "type": "SUBMODEL",
+      "description": "Triage station",
+      "position": [2400.0, 0.0],
+      "layout_position": [9.0, 4.0],
+      "params": {
+        "definition": "Triage station",
+        "arguments": {
+          "station_name": "Triage",
+          "service_time": 5.0,
+          "staff_fleet": "Triage nurse/Hc Nurses"
+        }
+      }
+    },
+    {
+      "name": "Waiting room",
+      "type": "SUBMODEL",
+      "position": [2700.0, 0.0],
+      "layout_position": [17.0, 4.0],
+      "params": {
+        "definition": "Waiting room",
+        "arguments": {"station_name": "Waiting room", "seats": 24}
+      }
+    },
+    {
+      "name": "CT",
+      "type": "SUBMODEL",
+      "description": "CT room",
+      "position": [3000.0, 0.0],
+      "layout_position": [39.0, 4.0],
+      "params": {"definition": "CT room", "arguments": {"station_name": "CT", "service_time": 20.0}}
+    },
+    {
+      "name": "Triage nurse",
+      "type": "SUBMODEL",
+      "description": "Nurses",
+      "position": [2400.0, -300.0],
+      "params": {
+        "definition": "Nurses",
+        "arguments": {"count": 1, "speed": 1.2, "home_node": "Triage/door"}
+      }
+    },
+    {
+      "name": "Nurses",
+      "type": "SUBMODEL",
+      "position": [2700.0, -300.0],
+      "layout_position": [18.0, 19.5],
+      "asset_3d": "healthcare/nurses_station",
+      "params": {
+        "definition": "Nurses",
+        "arguments": {"count": 3, "speed": 1.2, "home_node": "desk_e"}
+      }
+    },
+    {
+      "name": "Doctors",
+      "type": "SUBMODEL",
+      "position": [3000.0, -300.0],
+      "layout_position": [21.2, 19.5],
+      "asset_3d": "healthcare/bedside_scanner_cart",
+      "params": {
+        "definition": "Doctors",
+        "arguments": {"count": 3, "speed": 1.2, "home_node": "desk_w"}
+      }
+    },
+    {
+      "name": "Porters",
+      "type": "SUBMODEL",
+      "position": [3300.0, -300.0],
+      "params": {
+        "definition": "Porters",
+        "arguments": {"count": 2, "speed": 1.2, "home_node": "porters"}
+      }
+    },
+    {
+      "name": "Radiologist",
+      "type": "SUBMODEL",
+      "description": "Doctors",
+      "position": [3600.0, -300.0],
+      "layout_position": [44.5, 4.0],
+      "asset_3d": "healthcare/reporting_desk",
+      "params": {
+        "definition": "Doctors",
+        "arguments": {"count": 1, "speed": 1.2, "home_node": "reporting"}
+      }
+    },
+    {
+      "name": "Pathway patients",
+      "type": "CREATE",
+      "description": "Patients with a suspected time-critical condition, one every 24 minutes on average (invented)",
+      "position": [0.0, 0.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "e_type": "PATIENT",
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.041666666666666664}
+      }
+    },
+    {
+      "name": "Other patients",
+      "type": "CREATE",
+      "description": "Background patients with other complaints, one every 36 minutes on average (invented); they share the bays, staff and CT",
+      "position": [0.0, 160.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "e_type": "PATIENT",
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.027777777777777776}
+      }
+    },
+    {
+      "name": "Pathway details",
+      "type": "ASSIGN",
+      "description": "The patient's own times, the hidden truth and what each test would show, drawn once at arrival",
+      "position": [200.0, 0.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "entity.background", "expr": "0"},
+          {"target": "entity.walk", "expr": "72"},
+          {"target": "entity.visit_min", "expr": "TRIA(8, 12, 20)"},
+          {"target": "entity.scan_min", "expr": "TRIA(6, 9, 14)"},
+          {"target": "entity.draw_min", "expr": "TRIA(3, 5, 8)"},
+          {"target": "entity.lab_min", "expr": "TRIA(45, 60, 95)"},
+          {"target": "entity.report_min", "expr": "TRIA(20, 30, 45)"},
+          {"target": "entity.has_condition", "expr": "1 if RAND() < 0.1 else 0"},
+          {
+            "target": "entity.scan_positive",
+            "expr": "(1 if RAND() < 0.9 else 0) if entity.has_condition == 1 else (1 if RAND() < 0.1 else 0)"
+          },
+          {
+            "target": "entity.score_high",
+            "expr": "(1 if RAND() < 0.5 else 0) if entity.has_condition == 1 else (1 if RAND() < 0.1 else 0)"
+          },
+          {
+            "target": "entity.marker_positive",
+            "expr": "(1 if RAND() < 0.95 else 0) if entity.has_condition == 1 else (1 if RAND() < 0.3 else 0)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Other details",
+      "type": "ASSIGN",
+      "description": "Background patients: no bedside scan; one in five needs a CT for another reason",
+      "position": [200.0, 160.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "entity.background", "expr": "1"},
+          {"target": "entity.walk", "expr": "72"},
+          {"target": "entity.visit_min", "expr": "TRIA(8, 12, 20)"},
+          {"target": "entity.scan_min", "expr": "TRIA(6, 9, 14)"},
+          {"target": "entity.draw_min", "expr": "TRIA(3, 5, 8)"},
+          {"target": "entity.lab_min", "expr": "TRIA(45, 60, 95)"},
+          {"target": "entity.report_min", "expr": "TRIA(20, 30, 45)"},
+          {"target": "entity.has_condition", "expr": "0.0"},
+          {"target": "entity.scan_positive", "expr": "0"},
+          {"target": "entity.score_high", "expr": "1 if RAND() < 0.2 else 0"},
+          {"target": "entity.marker_positive", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "Arrive",
+      "type": "ASSIGN",
+      "description": "Into the department: the route to triage and the waiting room",
+      "position": [400.0, 0.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "entity.sequence", "expr": "\"arrive\""},
+          {"target": "entity.step", "expr": "0"},
+          {"target": "in_ed", "expr": "in_ed + 1"}
+        ]
+      }
+    },
+    {
+      "name": "Walk in",
+      "type": "ROUTE",
+      "description": "Walks in from the entrance",
+      "position": [600.0, 0.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"dist_params": {"value": 0}, "travel": "network", "speed": "entity.walk"}
+    },
+    {
+      "name": "Entrance",
+      "type": "STATION",
+      "description": "The walk-in entrance",
+      "position": [800.0, 0.0],
+      "layout_position": [2.0, 4.0],
+      "params": {"node": "entrance"}
+    },
+    {
+      "name": "To triage",
+      "type": "ROUTE",
+      "description": "Walks to the triage desk",
+      "position": [1000.0, 0.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"dist_params": {"value": 0}, "travel": "network", "speed": "entity.walk"}
+    },
+    {
+      "name": "To the waiting room",
+      "type": "ROUTE",
+      "description": "Walks to the waiting room",
+      "position": [1400.0, 0.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"dist_params": {"value": 0}, "travel": "network", "speed": "entity.walk"}
+    },
+    {
+      "name": "Wait for a bay",
+      "type": "SEIZE",
+      "description": "Waits seated until any bay is free (no queue of its own, so the patient keeps a waiting-room seat)",
+      "position": [1800.0, 0.0],
+      "layout_position": [17.0, 5.0],
+      "params": {"resource_name": "Bays", "queue_capacity": 1}
+    },
+    {
+      "name": "Pick a bay",
+      "type": "DECIDE",
+      "description": "First free bay (link k-1 = Bay k; ELSE the last bay)",
+      "position": [2000.0, 0.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "mode": "Condition",
+        "conditions": [
+          "IDLE(\"Bay 1\") > 0",
+          "IDLE(\"Bay 2\") > 0",
+          "IDLE(\"Bay 3\") > 0",
+          "IDLE(\"Bay 4\") > 0",
+          "IDLE(\"Bay 5\") > 0",
+          "IDLE(\"Bay 6\") > 0",
+          "IDLE(\"Bay 7\") > 0"
+        ]
+      }
+    },
+    {
+      "name": "To the bay",
+      "type": "ROUTE",
+      "description": "Walks to the bay it was given",
+      "position": [2400.0, 320.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"dist_params": {"value": 0}, "travel": "network", "speed": "entity.walk"}
+    },
+    {
+      "name": "Take bay 1",
+      "type": "SEIZE",
+      "description": "Bay 1 is taken",
+      "position": [2200.0, 0.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 1"}
+    },
+    {
+      "name": "Route to bay 1",
+      "type": "ASSIGN",
+      "description": "Route to bay 1, CT and back",
+      "position": [2300.0, 0.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "entity.bay", "expr": "1"},
+          {"target": "entity.sequence", "expr": "\"bay_1\""},
+          {"target": "entity.step", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "Take bay 2",
+      "type": "SEIZE",
+      "description": "Bay 2 is taken",
+      "position": [2200.0, 80.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 2"}
+    },
+    {
+      "name": "Route to bay 2",
+      "type": "ASSIGN",
+      "description": "Route to bay 2, CT and back",
+      "position": [2300.0, 80.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "entity.bay", "expr": "2"},
+          {"target": "entity.sequence", "expr": "\"bay_2\""},
+          {"target": "entity.step", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "Take bay 3",
+      "type": "SEIZE",
+      "description": "Bay 3 is taken",
+      "position": [2200.0, 160.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 3"}
+    },
+    {
+      "name": "Route to bay 3",
+      "type": "ASSIGN",
+      "description": "Route to bay 3, CT and back",
+      "position": [2300.0, 160.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "entity.bay", "expr": "3"},
+          {"target": "entity.sequence", "expr": "\"bay_3\""},
+          {"target": "entity.step", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "Take bay 4",
+      "type": "SEIZE",
+      "description": "Bay 4 is taken",
+      "position": [2200.0, 240.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 4"}
+    },
+    {
+      "name": "Route to bay 4",
+      "type": "ASSIGN",
+      "description": "Route to bay 4, CT and back",
+      "position": [2300.0, 240.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "entity.bay", "expr": "4"},
+          {"target": "entity.sequence", "expr": "\"bay_4\""},
+          {"target": "entity.step", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "Take bay 5",
+      "type": "SEIZE",
+      "description": "Bay 5 is taken",
+      "position": [2200.0, 320.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 5"}
+    },
+    {
+      "name": "Route to bay 5",
+      "type": "ASSIGN",
+      "description": "Route to bay 5, CT and back",
+      "position": [2300.0, 320.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "entity.bay", "expr": "5"},
+          {"target": "entity.sequence", "expr": "\"bay_5\""},
+          {"target": "entity.step", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "Take bay 6",
+      "type": "SEIZE",
+      "description": "Bay 6 is taken",
+      "position": [2200.0, 400.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 6"}
+    },
+    {
+      "name": "Route to bay 6",
+      "type": "ASSIGN",
+      "description": "Route to bay 6, CT and back",
+      "position": [2300.0, 400.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "entity.bay", "expr": "6"},
+          {"target": "entity.sequence", "expr": "\"bay_6\""},
+          {"target": "entity.step", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "Take bay 7",
+      "type": "SEIZE",
+      "description": "Bay 7 is taken",
+      "position": [2200.0, 480.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 7"}
+    },
+    {
+      "name": "Route to bay 7",
+      "type": "ASSIGN",
+      "description": "Route to bay 7, CT and back",
+      "position": [2300.0, 480.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "entity.bay", "expr": "7"},
+          {"target": "entity.sequence", "expr": "\"bay_7\""},
+          {"target": "entity.step", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "Take bay 8",
+      "type": "SEIZE",
+      "description": "Bay 8 is taken",
+      "position": [2200.0, 560.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 8"}
+    },
+    {
+      "name": "Route to bay 8",
+      "type": "ASSIGN",
+      "description": "Route to bay 8, CT and back",
+      "position": [2300.0, 560.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "entity.bay", "expr": "8"},
+          {"target": "entity.sequence", "expr": "\"bay_8\""},
+          {"target": "entity.step", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "Porter back",
+      "type": "TRANSPORT",
+      "description": "The same porter brings the patient back to the bay",
+      "position": [3000.0, 640.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"fleet": "Porters/Hc Porters"}
+    },
+    {
+      "name": "Leave the bay",
+      "type": "DECIDE",
+      "description": "Frees the bay the patient holds (link k-1 = Bay k; ELSE the last)",
+      "position": [2600.0, 960.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "mode": "Condition",
+        "conditions": [
+          "entity.bay == 1",
+          "entity.bay == 2",
+          "entity.bay == 3",
+          "entity.bay == 4",
+          "entity.bay == 5",
+          "entity.bay == 6",
+          "entity.bay == 7"
+        ]
+      }
+    },
+    {
+      "name": "Free a bay",
+      "type": "RELEASE",
+      "description": "One bay fewer in use",
+      "position": [3000.0, 960.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bays"}
+    },
+    {
+      "name": "Free bay 1",
+      "type": "RELEASE",
+      "description": "Bay 1 is free",
+      "position": [2800.0, 864.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 1"}
+    },
+    {
+      "name": "Free bay 2",
+      "type": "RELEASE",
+      "description": "Bay 2 is free",
+      "position": [2800.0, 928.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 2"}
+    },
+    {
+      "name": "Free bay 3",
+      "type": "RELEASE",
+      "description": "Bay 3 is free",
+      "position": [2800.0, 992.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 3"}
+    },
+    {
+      "name": "Free bay 4",
+      "type": "RELEASE",
+      "description": "Bay 4 is free",
+      "position": [2800.0, 1056.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 4"}
+    },
+    {
+      "name": "Free bay 5",
+      "type": "RELEASE",
+      "description": "Bay 5 is free",
+      "position": [2800.0, 1120.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 5"}
+    },
+    {
+      "name": "Free bay 6",
+      "type": "RELEASE",
+      "description": "Bay 6 is free",
+      "position": [2800.0, 1184.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 6"}
+    },
+    {
+      "name": "Free bay 7",
+      "type": "RELEASE",
+      "description": "Bay 7 is free",
+      "position": [2800.0, 1248.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 7"}
+    },
+    {
+      "name": "Free bay 8",
+      "type": "RELEASE",
+      "description": "Bay 8 is free",
+      "position": [2800.0, 1312.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"resource_name": "Bay 8"}
+    },
+    {
+      "name": "Decision",
+      "type": "RECORD",
+      "description": "Arrival to decision, minutes",
+      "position": [3200.0, 960.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "stat_name": "arrival_to_decision",
+        "kind": "tally",
+        "expr": "TNOW - entity.creation_time"
+      }
+    },
+    {
+      "name": "Count decisions",
+      "type": "ASSIGN",
+      "description": "The dashboard's counters; the route out",
+      "position": [3400.0, 960.0],
+      "layout_position": [18.0, 19.5],
+      "params": {
+        "assignments": [
+          {"target": "decisions", "expr": "decisions + 1"},
+          {"target": "decision_sum", "expr": "decision_sum + TNOW - entity.creation_time"},
+          {"target": "entity.sequence", "expr": "\"leave\""},
+          {"target": "entity.step", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "Walk out",
+      "type": "ROUTE",
+      "description": "Walks out of the department",
+      "position": [3600.0, 960.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"dist_params": {"value": 0}, "travel": "network", "speed": "entity.walk"}
+    },
+    {
+      "name": "Exit",
+      "type": "STATION",
+      "description": "Out of the department",
+      "position": [3800.0, 960.0],
+      "layout_position": [47.0, 9.5],
+      "params": {"node": "exit"}
+    },
+    {
+      "name": "Leaves the ED",
+      "type": "ASSIGN",
+      "description": "One patient fewer in the department",
+      "position": [4000.0, 960.0],
+      "layout_position": [18.0, 19.5],
+      "params": {"assignments": [{"target": "in_ed", "expr": "in_ed - 1"}]}
+    },
+    {
+      "name": "Leaves",
+      "type": "DISPOSE",
+      "description": "The patient leaves the department",
+      "position": [4200.0, 960.0],
+      "layout_position": [18.0, 19.5]
+    },
+    {
+      "name": "Bay 1",
+      "type": "SUBMODEL",
+      "position": [2400.0, 0.0],
+      "layout_position": [10.5, 13.6],
+      "layout_rotation": 180.0,
+      "asset_3d": "healthcare/exam_bay",
+      "params": {
+        "definition": "ED bay",
+        "arguments": {
+          "station_name": "Bay 1",
+          "back_name": "Bay 1 return",
+          "doctors": "Doctors/Hc Doctors",
+          "nurses": "Nurses/Hc Nurses",
+          "radiologist": "Radiologist/Hc Doctors",
+          "desk": "reporting",
+          "cart": "Ultrasound cart",
+          "porters": "Porters/Hc Porters"
+        }
+      }
+    },
+    {
+      "name": "Bay 2",
+      "type": "SUBMODEL",
+      "position": [2650.0, 0.0],
+      "layout_position": [15.5, 13.6],
+      "layout_rotation": 180.0,
+      "asset_3d": "healthcare/exam_bay",
+      "params": {
+        "definition": "ED bay",
+        "arguments": {
+          "station_name": "Bay 2",
+          "back_name": "Bay 2 return",
+          "doctors": "Doctors/Hc Doctors",
+          "nurses": "Nurses/Hc Nurses",
+          "radiologist": "Radiologist/Hc Doctors",
+          "desk": "reporting",
+          "cart": "Ultrasound cart",
+          "porters": "Porters/Hc Porters"
+        }
+      }
+    },
+    {
+      "name": "Bay 3",
+      "type": "SUBMODEL",
+      "position": [2900.0, 0.0],
+      "layout_position": [20.5, 13.6],
+      "layout_rotation": 180.0,
+      "asset_3d": "healthcare/exam_bay",
+      "params": {
+        "definition": "ED bay",
+        "arguments": {
+          "station_name": "Bay 3",
+          "back_name": "Bay 3 return",
+          "doctors": "Doctors/Hc Doctors",
+          "nurses": "Nurses/Hc Nurses",
+          "radiologist": "Radiologist/Hc Doctors",
+          "desk": "reporting",
+          "cart": "Ultrasound cart",
+          "porters": "Porters/Hc Porters"
+        }
+      }
+    },
+    {
+      "name": "Bay 4",
+      "type": "SUBMODEL",
+      "position": [3150.0, 0.0],
+      "layout_position": [25.5, 13.6],
+      "layout_rotation": 180.0,
+      "asset_3d": "healthcare/exam_bay",
+      "params": {
+        "definition": "ED bay",
+        "arguments": {
+          "station_name": "Bay 4",
+          "back_name": "Bay 4 return",
+          "doctors": "Doctors/Hc Doctors",
+          "nurses": "Nurses/Hc Nurses",
+          "radiologist": "Radiologist/Hc Doctors",
+          "desk": "reporting",
+          "cart": "Ultrasound cart",
+          "porters": "Porters/Hc Porters"
+        }
+      }
+    },
+    {
+      "name": "Bay 5",
+      "type": "SUBMODEL",
+      "position": [2400.0, 160.0],
+      "layout_position": [10.5, 25.4],
+      "asset_3d": "healthcare/exam_bay",
+      "params": {
+        "definition": "ED bay",
+        "arguments": {
+          "station_name": "Bay 5",
+          "back_name": "Bay 5 return",
+          "doctors": "Doctors/Hc Doctors",
+          "nurses": "Nurses/Hc Nurses",
+          "radiologist": "Radiologist/Hc Doctors",
+          "desk": "reporting",
+          "cart": "Ultrasound cart",
+          "porters": "Porters/Hc Porters"
+        }
+      }
+    },
+    {
+      "name": "Bay 6",
+      "type": "SUBMODEL",
+      "position": [2650.0, 160.0],
+      "layout_position": [15.5, 25.4],
+      "asset_3d": "healthcare/exam_bay",
+      "params": {
+        "definition": "ED bay",
+        "arguments": {
+          "station_name": "Bay 6",
+          "back_name": "Bay 6 return",
+          "doctors": "Doctors/Hc Doctors",
+          "nurses": "Nurses/Hc Nurses",
+          "radiologist": "Radiologist/Hc Doctors",
+          "desk": "reporting",
+          "cart": "Ultrasound cart",
+          "porters": "Porters/Hc Porters"
+        }
+      }
+    },
+    {
+      "name": "Bay 7",
+      "type": "SUBMODEL",
+      "position": [2900.0, 160.0],
+      "layout_position": [20.5, 25.4],
+      "asset_3d": "healthcare/exam_bay",
+      "params": {
+        "definition": "ED bay",
+        "arguments": {
+          "station_name": "Bay 7",
+          "back_name": "Bay 7 return",
+          "doctors": "Doctors/Hc Doctors",
+          "nurses": "Nurses/Hc Nurses",
+          "radiologist": "Radiologist/Hc Doctors",
+          "desk": "reporting",
+          "cart": "Ultrasound cart",
+          "porters": "Porters/Hc Porters"
+        }
+      }
+    },
+    {
+      "name": "Bay 8",
+      "type": "SUBMODEL",
+      "position": [3150.0, 160.0],
+      "layout_position": [25.5, 25.4],
+      "asset_3d": "healthcare/exam_bay",
+      "params": {
+        "definition": "ED bay",
+        "arguments": {
+          "station_name": "Bay 8",
+          "back_name": "Bay 8 return",
+          "doctors": "Doctors/Hc Doctors",
+          "nurses": "Nurses/Hc Nurses",
+          "radiologist": "Radiologist/Hc Doctors",
+          "desk": "reporting",
+          "cart": "Ultrasound cart",
+          "porters": "Porters/Hc Porters"
+        }
+      }
+    }
+  ],
+  "links": [
+    {"source": "Pathway patients", "target": "Pathway details"},
+    {"source": "Other patients", "target": "Other details"},
+    {"source": "Pathway details", "target": "Arrive"},
+    {"source": "Other details", "target": "Arrive"},
+    {"source": "Arrive", "target": "Walk in"},
+    {"source": "Walk in", "target": "Entrance"},
+    {"source": "Entrance", "target": "To triage"},
+    {"source": "To triage", "target": "Leaves"},
+    {"source": "Triage", "target": "To the waiting room", "source_port": "out"},
+    {"source": "To the waiting room", "target": "Leaves"},
+    {"source": "Waiting room", "target": "Wait for a bay", "source_port": "out"},
+    {"source": "Wait for a bay", "target": "Pick a bay"},
+    {"source": "Pick a bay", "target": "Take bay 1"},
+    {"source": "Take bay 1", "target": "Route to bay 1"},
+    {"source": "Route to bay 1", "target": "To the bay"},
+    {"source": "Pick a bay", "target": "Take bay 2"},
+    {"source": "Take bay 2", "target": "Route to bay 2"},
+    {"source": "Route to bay 2", "target": "To the bay"},
+    {"source": "Pick a bay", "target": "Take bay 3"},
+    {"source": "Take bay 3", "target": "Route to bay 3"},
+    {"source": "Route to bay 3", "target": "To the bay"},
+    {"source": "Pick a bay", "target": "Take bay 4"},
+    {"source": "Take bay 4", "target": "Route to bay 4"},
+    {"source": "Route to bay 4", "target": "To the bay"},
+    {"source": "Pick a bay", "target": "Take bay 5"},
+    {"source": "Take bay 5", "target": "Route to bay 5"},
+    {"source": "Route to bay 5", "target": "To the bay"},
+    {"source": "Pick a bay", "target": "Take bay 6"},
+    {"source": "Take bay 6", "target": "Route to bay 6"},
+    {"source": "Route to bay 6", "target": "To the bay"},
+    {"source": "Pick a bay", "target": "Take bay 7"},
+    {"source": "Take bay 7", "target": "Route to bay 7"},
+    {"source": "Route to bay 7", "target": "To the bay"},
+    {"source": "Pick a bay", "target": "Take bay 8"},
+    {"source": "Take bay 8", "target": "Route to bay 8"},
+    {"source": "Route to bay 8", "target": "To the bay"},
+    {"source": "To the bay", "target": "Leaves"},
+    {"source": "CT", "target": "Porter back", "source_port": "out"},
+    {"source": "Porter back", "target": "Leaves"},
+    {"source": "Bay 1", "target": "Leave the bay", "source_port": "out"},
+    {"source": "Leave the bay", "target": "Free bay 1"},
+    {"source": "Free bay 1", "target": "Free a bay"},
+    {"source": "Bay 2", "target": "Leave the bay", "source_port": "out"},
+    {"source": "Leave the bay", "target": "Free bay 2"},
+    {"source": "Free bay 2", "target": "Free a bay"},
+    {"source": "Bay 3", "target": "Leave the bay", "source_port": "out"},
+    {"source": "Leave the bay", "target": "Free bay 3"},
+    {"source": "Free bay 3", "target": "Free a bay"},
+    {"source": "Bay 4", "target": "Leave the bay", "source_port": "out"},
+    {"source": "Leave the bay", "target": "Free bay 4"},
+    {"source": "Free bay 4", "target": "Free a bay"},
+    {"source": "Bay 5", "target": "Leave the bay", "source_port": "out"},
+    {"source": "Leave the bay", "target": "Free bay 5"},
+    {"source": "Free bay 5", "target": "Free a bay"},
+    {"source": "Bay 6", "target": "Leave the bay", "source_port": "out"},
+    {"source": "Leave the bay", "target": "Free bay 6"},
+    {"source": "Free bay 6", "target": "Free a bay"},
+    {"source": "Bay 7", "target": "Leave the bay", "source_port": "out"},
+    {"source": "Leave the bay", "target": "Free bay 7"},
+    {"source": "Free bay 7", "target": "Free a bay"},
+    {"source": "Bay 8", "target": "Leave the bay", "source_port": "out"},
+    {"source": "Leave the bay", "target": "Free bay 8"},
+    {"source": "Free bay 8", "target": "Free a bay"},
+    {"source": "Free a bay", "target": "Decision"},
+    {"source": "Decision", "target": "Count decisions"},
+    {"source": "Count decisions", "target": "Walk out"},
+    {"source": "Walk out", "target": "Exit"},
+    {"source": "Exit", "target": "Leaves the ED"},
+    {"source": "Leaves the ED", "target": "Leaves"}
+  ],
+  "scenarios": [
+    {
+      "name": "Bedside scan first",
+      "goal": "The doctor scans at the bed after the visit; a positive scan goes to CT at once, a negative one goes on as standard.",
+      "overrides": [{"path": "variables.scan_first.initial", "value": 1}]
+    }
+  ],
+  "resources": [
+    {"name": "Hc Space", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Bays", "capacity": 8},
+    {"name": "Bay 1", "capacity": 1},
+    {"name": "Bay 2", "capacity": 1},
+    {"name": "Bay 3", "capacity": 1},
+    {"name": "Bay 4", "capacity": 1},
+    {"name": "Bay 5", "capacity": 1},
+    {"name": "Bay 6", "capacity": 1},
+    {"name": "Bay 7", "capacity": 1},
+    {"name": "Bay 8", "capacity": 1},
+    {"name": "Ultrasound cart", "capacity": 1}
+  ],
+  "sequences": [
+    {
+      "name": "arrive",
+      "steps": [{"station": "Entrance"}, {"station": "Triage"}, {"station": "Waiting room"}]
+    },
+    {"name": "leave", "steps": [{"station": "Exit"}]},
+    {
+      "name": "bay_1",
+      "steps": [{"station": "Bay 1"}, {"station": "CT"}, {"station": "Bay 1 return"}]
+    },
+    {
+      "name": "bay_2",
+      "steps": [{"station": "Bay 2"}, {"station": "CT"}, {"station": "Bay 2 return"}]
+    },
+    {
+      "name": "bay_3",
+      "steps": [{"station": "Bay 3"}, {"station": "CT"}, {"station": "Bay 3 return"}]
+    },
+    {
+      "name": "bay_4",
+      "steps": [{"station": "Bay 4"}, {"station": "CT"}, {"station": "Bay 4 return"}]
+    },
+    {
+      "name": "bay_5",
+      "steps": [{"station": "Bay 5"}, {"station": "CT"}, {"station": "Bay 5 return"}]
+    },
+    {
+      "name": "bay_6",
+      "steps": [{"station": "Bay 6"}, {"station": "CT"}, {"station": "Bay 6 return"}]
+    },
+    {
+      "name": "bay_7",
+      "steps": [{"station": "Bay 7"}, {"station": "CT"}, {"station": "Bay 7 return"}]
+    },
+    {
+      "name": "bay_8",
+      "steps": [{"station": "Bay 8"}, {"station": "CT"}, {"station": "Bay 8 return"}]
+    }
+  ],
+  "variables": [
+    {"name": "scan_first", "initial": 0},
+    {"name": "in_ed", "initial": 0},
+    {"name": "decisions", "initial": 0},
+    {"name": "decision_sum", "initial": 0}
+  ],
+  "entities": [{"name": "PATIENT", "shape": "circle", "color": "ORANGE"}],
+  "fleets": [
+    {
+      "name": "Hc Nurses",
+      "kind": "worker",
+      "count": 6,
+      "speed": 1.2,
+      "home": "",
+      "cost_busy": 0.0,
+      "cost_idle": 0.0,
+      "length_m": 0.6,
+      "speed_unit": "m/s"
+    },
+    {
+      "name": "Hc Doctors",
+      "kind": "worker",
+      "count": 3,
+      "speed": 1.2,
+      "home": "",
+      "cost_busy": 0.0,
+      "cost_idle": 0.0,
+      "length_m": 0.6,
+      "speed_unit": "m/s"
+    },
+    {
+      "name": "Hc Porters",
+      "kind": "worker",
+      "count": 2,
+      "speed": 1.2,
+      "home": "",
+      "cost_busy": 0.0,
+      "cost_idle": 0.0,
+      "length_m": 0.6,
+      "speed_unit": "m/s"
+    }
+  ],
+  "network": {
+    "nodes": [
+      {"name": "Triage/door", "x": 9.0, "y": 4.0},
+      {"name": "Waiting room/door", "x": 17.0, "y": 4.0},
+      {"name": "CT/door", "x": 39.0, "y": 4.0},
+      {"name": "entrance", "x": 2.0, "y": 4.0},
+      {"name": "c_entrance", "x": 2.0, "y": 9.5},
+      {"name": "c_triage", "x": 9.0, "y": 9.5},
+      {"name": "c_waiting", "x": 17.0, "y": 9.5},
+      {"name": "c_west", "x": 7.0, "y": 9.5},
+      {"name": "c_east", "x": 29.0, "y": 9.5},
+      {"name": "c_ct", "x": 39.0, "y": 9.5},
+      {"name": "c_report", "x": 44.5, "y": 9.5},
+      {"name": "porters", "x": 33.0, "y": 9.5},
+      {"name": "exit", "x": 47.0, "y": 9.5},
+      {"name": "w_n", "x": 7.0, "y": 16.4},
+      {"name": "w_s", "x": 7.0, "y": 22.6},
+      {"name": "e_n", "x": 29.0, "y": 16.4},
+      {"name": "e_s", "x": 29.0, "y": 22.6},
+      {"name": "desk_w", "x": 16.4, "y": 19.5},
+      {"name": "desk_e", "x": 19.6, "y": 19.5},
+      {"name": "ring_w", "x": 16.4, "y": 16.4},
+      {"name": "ring_e", "x": 19.6, "y": 22.6},
+      {"name": "cart", "x": 21.2, "y": 19.5},
+      {"name": "reporting", "x": 44.5, "y": 5.0},
+      {"name": "Bay 1/door", "x": 10.5, "y": 13.6},
+      {"name": "ring_1", "x": 10.5, "y": 16.4},
+      {"name": "Bay 2/door", "x": 15.5, "y": 13.6},
+      {"name": "ring_2", "x": 15.5, "y": 16.4},
+      {"name": "Bay 3/door", "x": 20.5, "y": 13.6},
+      {"name": "ring_3", "x": 20.5, "y": 16.4},
+      {"name": "Bay 4/door", "x": 25.5, "y": 13.6},
+      {"name": "ring_4", "x": 25.5, "y": 16.4},
+      {"name": "Bay 5/door", "x": 10.5, "y": 25.4},
+      {"name": "ring_5", "x": 10.5, "y": 22.6},
+      {"name": "Bay 6/door", "x": 15.5, "y": 25.4},
+      {"name": "ring_6", "x": 15.5, "y": 22.6},
+      {"name": "Bay 7/door", "x": 20.5, "y": 25.4},
+      {"name": "ring_7", "x": 20.5, "y": 22.6},
+      {"name": "Bay 8/door", "x": 25.5, "y": 25.4},
+      {"name": "ring_8", "x": 25.5, "y": 22.6}
+    ],
+    "segments": [
+      {
+        "from": "c_entrance",
+        "to": "c_west",
+        "length": 5.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "c_west",
+        "to": "c_triage",
+        "length": 2.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "c_triage",
+        "to": "c_waiting",
+        "length": 8.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "c_waiting",
+        "to": "c_east",
+        "length": 12.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "c_east",
+        "to": "porters",
+        "length": 4.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "porters",
+        "to": "c_ct",
+        "length": 6.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "c_ct",
+        "to": "c_report",
+        "length": 5.5,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "c_report",
+        "to": "exit",
+        "length": 2.5,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "w_n",
+        "to": "ring_1",
+        "length": 3.5,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_1",
+        "to": "ring_2",
+        "length": 5.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_2",
+        "to": "ring_w",
+        "length": 0.9,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_w",
+        "to": "ring_3",
+        "length": 4.1,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_3",
+        "to": "ring_4",
+        "length": 5.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_4",
+        "to": "e_n",
+        "length": 3.5,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "w_s",
+        "to": "ring_5",
+        "length": 3.5,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_5",
+        "to": "ring_6",
+        "length": 5.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_6",
+        "to": "ring_e",
+        "length": 4.1,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_e",
+        "to": "ring_7",
+        "length": 0.9,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_7",
+        "to": "ring_8",
+        "length": 5.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_8",
+        "to": "e_s",
+        "length": 3.5,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "c_west",
+        "to": "w_n",
+        "length": 6.9,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "w_n",
+        "to": "w_s",
+        "length": 6.2,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "c_east",
+        "to": "e_n",
+        "length": 6.9,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "e_n",
+        "to": "e_s",
+        "length": 6.2,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_w",
+        "to": "desk_w",
+        "length": 3.1,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "ring_e",
+        "to": "desk_e",
+        "length": 3.1,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "desk_e",
+        "to": "cart",
+        "length": 1.6,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "entrance",
+        "to": "c_entrance",
+        "length": 5.5,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "Triage/door",
+        "to": "c_triage",
+        "length": 5.5,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "Waiting room/door",
+        "to": "c_waiting",
+        "length": 5.5,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "CT/door",
+        "to": "c_ct",
+        "length": 5.5,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "reporting",
+        "to": "c_report",
+        "length": 4.5,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "Bay 1/door",
+        "to": "ring_1",
+        "length": 2.8,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "Bay 2/door",
+        "to": "ring_2",
+        "length": 2.8,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "Bay 3/door",
+        "to": "ring_3",
+        "length": 2.8,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "Bay 4/door",
+        "to": "ring_4",
+        "length": 2.8,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "Bay 5/door",
+        "to": "ring_5",
+        "length": 2.8,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "Bay 6/door",
+        "to": "ring_6",
+        "length": 2.8,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "Bay 7/door",
+        "to": "ring_7",
+        "length": 2.8,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "Bay 8/door",
+        "to": "ring_8",
+        "length": 2.8,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      }
+    ]
+  },
+  "submodels": {
+    "Triage station": {
+      "info": {
+        "description": "A triage place: a nurse walks to the door, assesses the patient and leaves. It does not classify; place the Services Triage block after it to stamp the acuity.",
+        "library": {"library": "healthcare", "asset": "triage_station", "version": "1.0.0"},
+        "parameters": [
+          {
+            "name": "station_name",
+            "type": "name",
+            "default": "Triage",
+            "unit": "",
+            "label": "Station name",
+            "help": "The name a routing step uses to send a patient here. It must be unique in the model.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "service_time",
+            "type": "time",
+            "default": 5.0,
+            "unit": "minutes",
+            "label": "Mean service time",
+            "help": "Mean time one patient is served here, in minutes. Illustrative, not measured: replace it with your own figure.",
+            "group": "Timing",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "time_distribution",
+            "type": "choice",
+            "default": "triangular",
+            "unit": "",
+            "label": "Time distribution",
+            "help": "Shape of the time around its mean: fixed = exactly the mean, exponential = memoryless, triangular = between 70% and 130% of it.",
+            "group": "Timing",
+            "min": null,
+            "max": null,
+            "choices": ["fixed", "exponential", "triangular"],
+            "refers_to": ""
+          },
+          {
+            "name": "spaces",
+            "type": "int",
+            "default": 1,
+            "unit": "",
+            "label": "Triage places",
+            "help": "How many patients this place serves at the same time.",
+            "group": "Resource",
+            "min": 1,
+            "max": 200,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "staff_fleet",
+            "type": "name",
+            "default": "Hc Nurses",
+            "unit": "",
+            "label": "Staff fleet",
+            "help": "The worker fleet whose unit walks to this place's door and stays for the whole service (the Nurses, Doctors, Porters or POCUS carts asset places one). Empty means nobody walks here: the place is only a bed, chair or desk.",
+            "group": "Resource",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": "fleet"
+          },
+          {
+            "name": "cost_rate",
+            "type": "number",
+            "default": 0.0,
+            "unit": "currency per minute",
+            "label": "Busy cost rate",
+            "help": "Cost per minute while a space is busy; 0 leaves it out of the costing.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "geometry": {"nodes": [{"name": "door", "dx": 0.0, "dy": 0.0, "attach": true}]},
+        "owns": {"resources": ["Hc Space"]}
+      },
+      "parameters": [
+        {
+          "name": "station_name",
+          "default": "Triage",
+          "type": "name",
+          "description": "The name a routing step uses to send a patient here. It must be unique in the model."
+        },
+        {
+          "name": "service_time",
+          "default": 5.0,
+          "type": "time",
+          "description": "Mean time one patient is served here, in minutes. Illustrative, not measured: replace it with your own figure."
+        },
+        {
+          "name": "time_distribution",
+          "default": "triangular",
+          "type": "choice",
+          "description": "Shape of the time around its mean: fixed = exactly the mean, exponential = memoryless, triangular = between 70% and 130% of it."
+        },
+        {
+          "name": "spaces",
+          "default": 1,
+          "type": "int",
+          "description": "How many patients this place serves at the same time."
+        },
+        {
+          "name": "staff_fleet",
+          "default": "Hc Nurses",
+          "type": "name",
+          "refers_to": "fleet",
+          "description": "The worker fleet whose unit walks to this place's door and stays for the whole service (the Nurses, Doctors, Porters or POCUS carts asset places one). Empty means nobody walks here: the place is only a bed, chair or desk."
+        },
+        {
+          "name": "cost_rate",
+          "default": 0.0,
+          "type": "number",
+          "description": "Cost per minute while a space is busy; 0 leaves it out of the costing."
+        }
+      ],
+      "scoped": {"resources": {"Hc Space": {"capacity": "spaces", "cost_busy": "cost_rate"}}},
+      "blocks": [
+        {
+          "name": "in",
+          "type": "SUB_ENTRY",
+          "description": "Patients arrive",
+          "position": [0.0, 0.0]
+        },
+        {
+          "name": "at_door",
+          "type": "STATION",
+          "description": "At the door",
+          "position": [200.0, 0.0],
+          "params": {"station": {"$arg": "station_name"}, "node": "$door"}
+        },
+        {
+          "name": "serve",
+          "type": "PROCESS",
+          "description": "Served here",
+          "position": [400.0, 0.0],
+          "params": {
+            "dist_params": {
+              "value": "service_time if time_distribution == 'fixed' else (EXPO(service_time) if time_distribution == 'exponential' else TRIA(0.7 * service_time, service_time, 1.3 * service_time))"
+            },
+            "time_unit": "minutes",
+            "resource_name": "$Hc Space",
+            "worker_fleet": {"$arg": "staff_fleet"},
+            "node": "$door"
+          }
+        },
+        {
+          "name": "out",
+          "type": "SUB_EXIT",
+          "description": "Patients leave",
+          "position": [600.0, 0.0]
+        }
+      ],
+      "links": [
+        {"source": "in", "target": "at_door"},
+        {"source": "at_door", "target": "serve"},
+        {"source": "serve", "target": "out"}
+      ],
+      "annotations": []
+    },
+    "Waiting room": {
+      "info": {
+        "description": "The waiting room: patients sit here until the next place starts them. The seats are only a limit; the room stays drawn with 24 chairs (a room of another size is an asset of its own, not a stretched picture). Waiting patients sit on the chairs in order, front row first.",
+        "library": {"library": "healthcare", "asset": "waiting_room", "version": "1.0.0"},
+        "parameters": [
+          {
+            "name": "station_name",
+            "type": "name",
+            "default": "Waiting room",
+            "unit": "",
+            "label": "Station name",
+            "help": "The name a routing step uses to send a patient here. It must be unique in the model.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "seats",
+            "type": "int",
+            "default": 20,
+            "unit": "",
+            "label": "Seats",
+            "help": "How many patients can wait here. 0 means nobody waits: the place before it holds its finished patient.",
+            "group": "Capacity",
+            "min": 0,
+            "max": 10000,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "geometry": {"nodes": [{"name": "door", "dx": 0.0, "dy": 0.0, "attach": true}]},
+        "owns": {}
+      },
+      "parameters": [
+        {
+          "name": "station_name",
+          "default": "Waiting room",
+          "type": "name",
+          "description": "The name a routing step uses to send a patient here. It must be unique in the model."
+        },
+        {
+          "name": "seats",
+          "default": 20,
+          "type": "int",
+          "description": "How many patients can wait here. 0 means nobody waits: the place before it holds its finished patient."
+        }
+      ],
+      "blocks": [
+        {
+          "name": "in",
+          "type": "SUB_ENTRY",
+          "description": "Patients arrive",
+          "position": [0.0, 0.0]
+        },
+        {
+          "name": "at_door",
+          "type": "STATION",
+          "description": "At the door",
+          "position": [200.0, 0.0],
+          "params": {"station": {"$arg": "station_name"}, "node": "$door"}
+        },
+        {
+          "name": "seats",
+          "type": "BUFFER",
+          "description": "Waiting",
+          "position": [400.0, 0.0],
+          "params": {"capacity": {"$arg": "seats"}}
+        },
+        {
+          "name": "out",
+          "type": "SUB_EXIT",
+          "description": "Patients leave",
+          "position": [600.0, 0.0]
+        }
+      ],
+      "links": [
+        {"source": "in", "target": "at_door"},
+        {"source": "at_door", "target": "seats"},
+        {"source": "seats", "target": "out"}
+      ],
+      "annotations": []
+    },
+    "CT room": {
+      "info": {
+        "description": "A CT suite with the scanner, couch and control room. By default the radiographer is not modelled as a walker; name a staff fleet to send one.",
+        "library": {"library": "healthcare", "asset": "ct_room", "version": "1.0.0"},
+        "parameters": [
+          {
+            "name": "station_name",
+            "type": "name",
+            "default": "CT",
+            "unit": "",
+            "label": "Station name",
+            "help": "The name a routing step uses to send a patient here. It must be unique in the model.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "service_time",
+            "type": "time",
+            "default": 15.0,
+            "unit": "minutes",
+            "label": "Mean service time",
+            "help": "Mean time one patient is served here, in minutes. Illustrative, not measured: replace it with your own figure.",
+            "group": "Timing",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "time_distribution",
+            "type": "choice",
+            "default": "triangular",
+            "unit": "",
+            "label": "Time distribution",
+            "help": "Shape of the time around its mean: fixed = exactly the mean, exponential = memoryless, triangular = between 70% and 130% of it.",
+            "group": "Timing",
+            "min": null,
+            "max": null,
+            "choices": ["fixed", "exponential", "triangular"],
+            "refers_to": ""
+          },
+          {
+            "name": "spaces",
+            "type": "int",
+            "default": 1,
+            "unit": "",
+            "label": "Scanners",
+            "help": "How many patients this place serves at the same time.",
+            "group": "Resource",
+            "min": 1,
+            "max": 200,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "staff_fleet",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Staff fleet",
+            "help": "The worker fleet whose unit walks to this place's door and stays for the whole service (the Nurses, Doctors, Porters or POCUS carts asset places one). Empty means nobody walks here: the place is only a bed, chair or desk.",
+            "group": "Resource",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": "fleet"
+          },
+          {
+            "name": "cost_rate",
+            "type": "number",
+            "default": 0.0,
+            "unit": "currency per minute",
+            "label": "Busy cost rate",
+            "help": "Cost per minute while a space is busy; 0 leaves it out of the costing.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "geometry": {"nodes": [{"name": "door", "dx": 0.0, "dy": 0.0, "attach": true}]},
+        "owns": {"resources": ["Hc Space"]}
+      },
+      "parameters": [
+        {
+          "name": "station_name",
+          "default": "CT",
+          "type": "name",
+          "description": "The name a routing step uses to send a patient here. It must be unique in the model."
+        },
+        {
+          "name": "service_time",
+          "default": 15.0,
+          "type": "time",
+          "description": "Mean time one patient is served here, in minutes. Illustrative, not measured: replace it with your own figure."
+        },
+        {
+          "name": "time_distribution",
+          "default": "triangular",
+          "type": "choice",
+          "description": "Shape of the time around its mean: fixed = exactly the mean, exponential = memoryless, triangular = between 70% and 130% of it."
+        },
+        {
+          "name": "spaces",
+          "default": 1,
+          "type": "int",
+          "description": "How many patients this place serves at the same time."
+        },
+        {
+          "name": "staff_fleet",
+          "default": "",
+          "type": "name",
+          "refers_to": "fleet",
+          "description": "The worker fleet whose unit walks to this place's door and stays for the whole service (the Nurses, Doctors, Porters or POCUS carts asset places one). Empty means nobody walks here: the place is only a bed, chair or desk."
+        },
+        {
+          "name": "cost_rate",
+          "default": 0.0,
+          "type": "number",
+          "description": "Cost per minute while a space is busy; 0 leaves it out of the costing."
+        }
+      ],
+      "scoped": {"resources": {"Hc Space": {"capacity": "spaces", "cost_busy": "cost_rate"}}},
+      "blocks": [
+        {
+          "name": "in",
+          "type": "SUB_ENTRY",
+          "description": "Patients arrive",
+          "position": [0.0, 0.0]
+        },
+        {
+          "name": "at_door",
+          "type": "STATION",
+          "description": "At the door",
+          "position": [200.0, 0.0],
+          "params": {"station": {"$arg": "station_name"}, "node": "$door"}
+        },
+        {
+          "name": "serve",
+          "type": "PROCESS",
+          "description": "Served here",
+          "position": [400.0, 0.0],
+          "params": {
+            "dist_params": {
+              "value": "service_time if time_distribution == 'fixed' else (EXPO(service_time) if time_distribution == 'exponential' else TRIA(0.7 * service_time, service_time, 1.3 * service_time))"
+            },
+            "time_unit": "minutes",
+            "resource_name": "$Hc Space",
+            "worker_fleet": {"$arg": "staff_fleet"},
+            "node": "$door"
+          }
+        },
+        {
+          "name": "out",
+          "type": "SUB_EXIT",
+          "description": "Patients leave",
+          "position": [600.0, 0.0]
+        }
+      ],
+      "links": [
+        {"source": "in", "target": "at_door"},
+        {"source": "at_door", "target": "serve"},
+        {"source": "serve", "target": "out"}
+      ],
+      "annotations": []
+    },
+    "Nurses": {
+      "info": {
+        "description": "Nurses who walk to the place that calls them, stay for the service and wait there for the next call. Place one, name it, and point the Staff fleet of triage, blood draw, ECG and observation at it.",
+        "library": {"library": "healthcare", "asset": "nurses", "version": "1.0.0"},
+        "parameters": [
+          {
+            "name": "count",
+            "type": "int",
+            "default": 6,
+            "unit": "",
+            "label": "Units",
+            "help": "How many units are in this pool.",
+            "group": "Staff",
+            "min": 1,
+            "max": 200,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "speed",
+            "type": "number",
+            "default": 1.2,
+            "unit": "m/s",
+            "label": "Walking speed",
+            "help": "Walking speed on the network, in metres per second.",
+            "group": "Staff",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "home_node",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Home node",
+            "help": "The network node the units start at and wait at. A place's own node is written <instance>/door; empty takes the first node in the model.",
+            "group": "Place",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "cost_per_hour",
+            "type": "number",
+            "default": 0.0,
+            "unit": "currency per hour",
+            "label": "Cost per unit hour",
+            "help": "Charged for every hour a unit is in the pool, working or waiting; 0 leaves it out of the costing.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "owns": {"fleets": ["Hc Nurses"]}
+      },
+      "parameters": [
+        {
+          "name": "count",
+          "default": 6,
+          "type": "int",
+          "description": "How many units are in this pool."
+        },
+        {
+          "name": "speed",
+          "default": 1.2,
+          "type": "number",
+          "description": "Walking speed on the network, in metres per second."
+        },
+        {
+          "name": "home_node",
+          "default": "",
+          "type": "name",
+          "description": "The network node the units start at and wait at. A place's own node is written <instance>/door; empty takes the first node in the model."
+        },
+        {
+          "name": "cost_per_hour",
+          "default": 0.0,
+          "type": "number",
+          "description": "Charged for every hour a unit is in the pool, working or waiting; 0 leaves it out of the costing."
+        }
+      ],
+      "scoped": {
+        "fleets": {
+          "Hc Nurses": {
+            "count": {"$arg": "count"},
+            "speed": "speed",
+            "home": {"$arg": "home_node"},
+            "cost_busy": "cost_per_hour",
+            "cost_idle": "cost_per_hour",
+            "park": "'home'"
+          }
+        }
+      },
+      "blocks": [],
+      "links": [],
+      "annotations": []
+    },
+    "Doctors": {
+      "info": {
+        "description": "Doctors who walk to the bay that calls them. Place one and point the Staff fleet of the exam, shock and ultrasound places at it.",
+        "library": {"library": "healthcare", "asset": "doctors", "version": "1.0.0"},
+        "parameters": [
+          {
+            "name": "count",
+            "type": "int",
+            "default": 3,
+            "unit": "",
+            "label": "Units",
+            "help": "How many units are in this pool.",
+            "group": "Staff",
+            "min": 1,
+            "max": 200,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "speed",
+            "type": "number",
+            "default": 1.2,
+            "unit": "m/s",
+            "label": "Walking speed",
+            "help": "Walking speed on the network, in metres per second.",
+            "group": "Staff",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "home_node",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Home node",
+            "help": "The network node the units start at and wait at. A place's own node is written <instance>/door; empty takes the first node in the model.",
+            "group": "Place",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "cost_per_hour",
+            "type": "number",
+            "default": 0.0,
+            "unit": "currency per hour",
+            "label": "Cost per unit hour",
+            "help": "Charged for every hour a unit is in the pool, working or waiting; 0 leaves it out of the costing.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "owns": {"fleets": ["Hc Doctors"]}
+      },
+      "parameters": [
+        {
+          "name": "count",
+          "default": 3,
+          "type": "int",
+          "description": "How many units are in this pool."
+        },
+        {
+          "name": "speed",
+          "default": 1.2,
+          "type": "number",
+          "description": "Walking speed on the network, in metres per second."
+        },
+        {
+          "name": "home_node",
+          "default": "",
+          "type": "name",
+          "description": "The network node the units start at and wait at. A place's own node is written <instance>/door; empty takes the first node in the model."
+        },
+        {
+          "name": "cost_per_hour",
+          "default": 0.0,
+          "type": "number",
+          "description": "Charged for every hour a unit is in the pool, working or waiting; 0 leaves it out of the costing."
+        }
+      ],
+      "scoped": {
+        "fleets": {
+          "Hc Doctors": {
+            "count": {"$arg": "count"},
+            "speed": "speed",
+            "home": {"$arg": "home_node"},
+            "cost_busy": "cost_per_hour",
+            "cost_idle": "cost_per_hour",
+            "park": "'home'"
+          }
+        }
+      },
+      "blocks": [],
+      "links": [],
+      "annotations": []
+    },
+    "Porters": {
+      "info": {
+        "description": "Porters who walk to a patient and take them to the next place: use a TRANSPORT block whose fleet is this one, and the patient rides with the porter.",
+        "library": {"library": "healthcare", "asset": "porters", "version": "1.0.0"},
+        "parameters": [
+          {
+            "name": "count",
+            "type": "int",
+            "default": 2,
+            "unit": "",
+            "label": "Units",
+            "help": "How many units are in this pool.",
+            "group": "Staff",
+            "min": 1,
+            "max": 200,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "speed",
+            "type": "number",
+            "default": 1.2,
+            "unit": "m/s",
+            "label": "Walking speed",
+            "help": "Walking speed on the network, in metres per second.",
+            "group": "Staff",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "home_node",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Home node",
+            "help": "The network node the units start at and wait at. A place's own node is written <instance>/door; empty takes the first node in the model.",
+            "group": "Place",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "cost_per_hour",
+            "type": "number",
+            "default": 0.0,
+            "unit": "currency per hour",
+            "label": "Cost per unit hour",
+            "help": "Charged for every hour a unit is in the pool, working or waiting; 0 leaves it out of the costing.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "owns": {"fleets": ["Hc Porters"]}
+      },
+      "parameters": [
+        {
+          "name": "count",
+          "default": 2,
+          "type": "int",
+          "description": "How many units are in this pool."
+        },
+        {
+          "name": "speed",
+          "default": 1.2,
+          "type": "number",
+          "description": "Walking speed on the network, in metres per second."
+        },
+        {
+          "name": "home_node",
+          "default": "",
+          "type": "name",
+          "description": "The network node the units start at and wait at. A place's own node is written <instance>/door; empty takes the first node in the model."
+        },
+        {
+          "name": "cost_per_hour",
+          "default": 0.0,
+          "type": "number",
+          "description": "Charged for every hour a unit is in the pool, working or waiting; 0 leaves it out of the costing."
+        }
+      ],
+      "scoped": {
+        "fleets": {
+          "Hc Porters": {
+            "count": {"$arg": "count"},
+            "speed": "speed",
+            "home": {"$arg": "home_node"},
+            "cost_busy": "cost_per_hour",
+            "cost_idle": "cost_per_hour",
+            "park": "'home'"
+          }
+        }
+      },
+      "blocks": [],
+      "links": [],
+      "annotations": []
+    },
+    "ED bay": {
+      "info": {
+        "description": "One bay of the department: the visit, a bedside scan when the pathway asks for it, the blood draw and the lab wait, and, after CT, the report; the patient lies on the bed throughout."
+      },
+      "parameters": [
+        {"name": "station_name", "type": "name", "default": "Bay", "label": "Station name"},
+        {
+          "name": "back_name",
+          "type": "name",
+          "default": "Bay return",
+          "label": "Return station name"
+        },
+        {"name": "doctors", "type": "name", "default": "", "label": "Doctors", "refers_to": "fleet"},
+        {"name": "nurses", "type": "name", "default": "", "label": "Nurses", "refers_to": "fleet"},
+        {
+          "name": "radiologist",
+          "type": "name",
+          "default": "",
+          "label": "Radiologist",
+          "refers_to": "fleet"
+        },
+        {"name": "porters", "type": "name", "default": "", "label": "Porters", "refers_to": "fleet"},
+        {"name": "desk", "type": "name", "default": "", "label": "Reporting desk node"},
+        {
+          "name": "cart",
+          "type": "name",
+          "default": "",
+          "label": "Ultrasound cart",
+          "refers_to": "resource"
+        }
+      ],
+      "blocks": [
+        {
+          "name": "in",
+          "type": "SUB_ENTRY",
+          "description": "From the waiting room",
+          "position": [0.0, 0.0]
+        },
+        {
+          "name": "at_door",
+          "type": "STATION",
+          "description": "Arrives at the bay",
+          "position": [200.0, 0.0],
+          "params": {"station": {"$arg": "station_name"}, "node": "$door"}
+        },
+        {
+          "name": "visit",
+          "type": "PROCESS",
+          "description": "A doctor walks in and sees the patient",
+          "position": [400.0, 0.0],
+          "params": {
+            "dist_params": {"value": "entity.visit_min"},
+            "worker_fleet": {"$arg": "doctors"},
+            "node": "$door"
+          }
+        },
+        {
+          "name": "scan?",
+          "type": "DECIDE",
+          "description": "Bedside scan first, for a pathway patient (link 0)",
+          "position": [600.0, 0.0],
+          "params": {
+            "mode": "Condition",
+            "conditions": ["scan_first == 1 and entity.background == 0"]
+          }
+        },
+        {
+          "name": "scan",
+          "type": "PROCESS",
+          "description": "The doctor brings the shared ultrasound cart and scans at the bed",
+          "position": [800.0, -150.0],
+          "params": {
+            "dist_params": {"value": "entity.scan_min"},
+            "resource_name": {"$arg": "cart"},
+            "worker_fleet": {"$arg": "doctors"},
+            "node": "$door"
+          }
+        },
+        {
+          "name": "scan positive?",
+          "type": "DECIDE",
+          "description": "A positive scan goes to CT at once (link 0)",
+          "position": [1000.0, -150.0],
+          "params": {"mode": "Condition", "conditions": ["entity.scan_positive == 1"]}
+        },
+        {
+          "name": "bloods",
+          "type": "PROCESS",
+          "description": "A nurse draws blood at the bed; the samples go to the lab",
+          "position": [1200.0, 0.0],
+          "params": {
+            "dist_params": {"value": "entity.draw_min"},
+            "worker_fleet": {"$arg": "nurses"},
+            "node": "$door"
+          }
+        },
+        {
+          "name": "score high?",
+          "type": "DECIDE",
+          "description": "A high risk score goes to CT at once (link 0)",
+          "position": [1400.0, 0.0],
+          "params": {"mode": "Condition", "conditions": ["entity.score_high == 1"]}
+        },
+        {
+          "name": "lab",
+          "type": "DELAY",
+          "description": "Waits on the bed for the lab result",
+          "position": [1600.0, 0.0],
+          "params": {"dist_params": {"value": "entity.lab_min"}}
+        },
+        {
+          "name": "marker positive?",
+          "type": "DECIDE",
+          "description": "A positive marker goes to CT (link 0); a negative one is ruled out",
+          "position": [1800.0, 0.0],
+          "params": {"mode": "Condition", "conditions": ["entity.marker_positive == 1"]}
+        },
+        {
+          "name": "to CT",
+          "type": "TRANSPORT",
+          "description": "A porter takes the patient on a stretcher to CT and waits there",
+          "position": [2000.0, -150.0],
+          "params": {"fleet": {"$arg": "porters"}, "destination": "CT", "keep_vehicle": true}
+        },
+        {
+          "name": "back",
+          "type": "SUB_ENTRY",
+          "description": "Back from CT",
+          "position": [0.0, 300.0],
+          "params": {"port": "back"}
+        },
+        {
+          "name": "at_back",
+          "type": "STATION",
+          "description": "Back in the bay",
+          "position": [200.0, 300.0],
+          "params": {"station": {"$arg": "back_name"}, "node": "$door"}
+        },
+        {
+          "name": "report",
+          "type": "PROCESS",
+          "description": "The radiologist reports the scan from the reporting desk",
+          "position": [400.0, 300.0],
+          "params": {
+            "dist_params": {"value": "entity.report_min"},
+            "worker_fleet": {"$arg": "radiologist"},
+            "node": {"$arg": "desk"}
+          }
+        },
+        {
+          "name": "out",
+          "type": "SUB_EXIT",
+          "description": "Decided: leaves the bay",
+          "position": [2000.0, 150.0]
+        }
+      ],
+      "links": [
+        {"source": "in", "target": "at_door"},
+        {"source": "at_door", "target": "visit"},
+        {"source": "visit", "target": "scan?"},
+        {"source": "scan?", "target": "scan"},
+        {"source": "scan?", "target": "bloods"},
+        {"source": "scan", "target": "scan positive?"},
+        {"source": "scan positive?", "target": "to CT"},
+        {"source": "scan positive?", "target": "bloods"},
+        {"source": "bloods", "target": "score high?"},
+        {"source": "score high?", "target": "to CT"},
+        {"source": "score high?", "target": "lab"},
+        {"source": "lab", "target": "marker positive?"},
+        {"source": "marker positive?", "target": "to CT"},
+        {"source": "marker positive?", "target": "out"},
+        {"source": "back", "target": "at_back"},
+        {"source": "at_back", "target": "report"},
+        {"source": "report", "target": "out"},
+        {"source": "to CT", "target": "out"}
+      ],
+      "annotations": []
+    }
+  },
+  "building": {
+    "extent": [-1, -1, 49, 29],
+    "ground": "#DCDCD6",
+    "palette": {
+      "floor": "#F6F4F0",
+      "corridor": "#ECE9E3",
+      "public": "#E8EDF2",
+      "box": "#EEF1EA",
+      "rad": "#ECEAF3"
+    },
+    "walls": {
+      "thickness": 0.2,
+      "height": 2.7,
+      "color": "#4A4F57",
+      "face_color": "#E9E7E2",
+      "opening_fill": "corridor",
+      "ground_3d": "#B9BDB6"
+    },
+    "floor_tile": 0.6,
+    "rooms": [
+      {
+        "name": "Corridor",
+        "rect": [0, 8, 48, 11],
+        "fill": "corridor",
+        "walls": false,
+        "label": false
+      },
+      {
+        "name": "Entrance",
+        "rect": [0, 0, 5, 8],
+        "fill": "public",
+        "label": {"at": [2.5, 7.3], "size": 0.6}
+      },
+      {
+        "name": "Triage",
+        "rect": [5, 0, 12, 8],
+        "fill": "public",
+        "label": {"at": [8.5, 7.3], "size": 0.6}
+      },
+      {
+        "name": "Waiting room",
+        "rect": [12, 0, 22, 8],
+        "fill": "public",
+        "label": {"at": [17, 7.3], "size": 0.6}
+      },
+      {"name": "Bays", "rect": [5, 11, 31, 28], "fill": "box", "label": false},
+      {
+        "name": "CT",
+        "rect": [34, 0, 43, 8],
+        "fill": "rad",
+        "label": {"at": [38.5, 7.3], "size": 0.6}
+      },
+      {
+        "name": "Reporting",
+        "rect": [43, 0, 48, 8],
+        "fill": "rad",
+        "label": {"at": [45.5, 7.3], "size": 0.5}
+      }
+    ],
+    "openings": [
+      {"a": [1, 8], "b": [3, 8]},
+      {"a": [8, 8], "b": [10, 8]},
+      {"a": [16, 8], "b": [18, 8]},
+      {"a": [6, 11], "b": [8, 11]},
+      {"a": [28, 11], "b": [30, 11]},
+      {"a": [37.5, 8], "b": [40.5, 8]},
+      {"a": [43.5, 8], "b": [45.5, 8]}
+    ],
+    "labels": [
+      {"text": "Corridor", "at": [24, 9.85], "size": 0.45, "weight": 500, "color": "#8A8F96"}
+    ]
+  },
+  "info": {
+    "title": "Emergency department: diagnostic pathway in 3D",
+    "category": "Services",
+    "description": "An emergency department drawn in 3D: patients are triaged, sit in the waiting room, lie on a bed in one of eight bays round a central station, and ride a stretcher pushed by a porter to CT and back; doctors, nurses and the radiologist walk to them. Background patients share the bays, staff and CT. The standard pathway (risk score, then a lab marker) runs against a bedside scan first, on the same patients. Every figure is illustrative: invented and round, from no hospital or study.",
+    "author": "Naga",
+    "notes": "Times in minutes, distances in metres, walking 1.2 m/s. Each patient's hidden truth (has the condition or not) and what each test would show are drawn once at arrival."
+  },
+  "simulation": {
+    "time_limit": 720,
+    "warmup": 120,
+    "replications": 5,
+    "calendar": {"start": "2026-01-05T08:00:00"}
+  },
+  "outputs": {},
+  "dashboard": {
+    "widgets": [
+      {
+        "name": "Patients in the ED",
+        "kind": "kpi",
+        "title": "Patients in the department",
+        "expr": "in_ed"
+      },
+      {
+        "name": "Mean time to decision",
+        "kind": "kpi",
+        "title": "Arrival to decision, mean (min)",
+        "expr": "round(ZIDZ(decision_sum, decisions))"
+      }
+    ]
+  },
+  "view": {"layers": {"tiles": false, "network": false}}
+}

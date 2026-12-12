@@ -53,6 +53,7 @@ Waiting entities show in the `store_summary` frame, with their average size and 
 | `targets` | dict | `{}` |  |  |  | The robot's named targets, as on MOTION; "slot" (the item's place on the pallet) and "slot_above" (approach higher) are given per slot and are not defined here. |
 | `segments` | list | `[]` |  |  |  | The robot's cycle, as on MOTION: ptp and lin moves to targets, with timed pick and place segments, every time in seconds. A move without its own payload_kg carries the pattern's item weight. |
 | `approach` | str | `''` |  | length |  | How far slot_above is over the slot, in the model's length unit. Empty = 0.3 m. |
+| `on` | dict | `{}` |  |  |  | A station on a belt: {"belt": a CONVEYOR, "at": where it starts (a distance from the belt's entry, in the belt's length unit), "length": how much belt it covers (default one spacing), "mode", "side"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode "stop_belt" (the default): the whole belt stands while it holds an item. "pass" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. "side": the item is taken off beside the belt (on `side`, "left" or "right") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt. |
 
 ## Statistics
 
@@ -75,6 +76,7 @@ A check of the model reports these about this block:
 | `E_PALLET_UNKNOWN` | A carrier BATCH names a pallet pattern the model does not declare, or a robot palletizes by a pattern chosen per pallet, which cannot be planned before the run. |
 | `E_ROBOT_TARGET` | A robot move names no target of its block, a target is not a joint vector, a frame or a point on a block, or a pattern BATCH or SEPARATE defines the per-slot target slot or slot_above itself. |
 | `E_ROBOT_UNKNOWN` | A MOTION block, or a BATCH or SEPARATE that works by a pallet pattern, names a robot the model does not declare, or has robot moves and names none. |
+| `E_STATION_BLOCK` | A block with `on` is not a PROCESS, DELAY or BATCH with a carrier_type, or its mode is not stop_belt, side or (a carrier BATCH only) pass. |
 
 ## Example
 
@@ -98,7 +100,7 @@ print(int(results.kpi("system/Total Entities Completed")), "completed: 30 parts 
 
 Bundled models: [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md), [Make-to-order line (library assets)](../../gallery/manufacturing.md), [Palletizing line](../../gallery/manufacturing.md), [HOLD on a store's contents](../../gallery/teaching.md).
 
-Guides: [Digital twin](../../digital-twin.md), [How do I pack parts on a pallet and unpack them later?](../../how-to/recipes/unpack-pallet.md), [Batching and matching](../../modelling-guide/batching-matching.md), [Appearance](../../appearance.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md) and 10 more.
+Guides: [Digital twin](../../digital-twin.md), [How do I pack parts on a pallet and unpack them later?](../../how-to/recipes/unpack-pallet.md), [Batching and matching](../../modelling-guide/batching-matching.md), [Pick-and-place lines](../../modelling-guide/pick-and-place.md), [Appearance](../../appearance.md), [Coming from AnyLogic](../../coming-from/anylogic.md) and 11 more.
 
 ## See also
 

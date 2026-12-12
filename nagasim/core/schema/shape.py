@@ -21,9 +21,10 @@ from nagasim.core.network import unplaced_on_plan
 from nagasim.core.problems import Problem, problem
 from nagasim.core.suggest import did_you_mean
 
-__all__ = ["shape_problems", "meta_problems", "asset_3d_problems", "type_problems_unsaid",
+__all__ = ["shape_problems", "meta_problems", "asset_3d_problems", "fill_problems", "type_problems_unsaid",
            "fields_at", "QUEUE_DISPLAYS", "DRAW_GUARD", "DRAW_GUARD_MAX", "VIEW_SETTINGS", "view_settings",
-           "view_setting_faults", "view_setting_problems", "checked_draw_guard",
+           "view_setting_faults", "view_setting_problems", "checked_draw_guard", "CHART_SOURCES",
+           "CHART_CORNERS", "CARD_MIN", "CARD_DEFAULT", "checked_chart_cards",
            "applied_draw_guard", "LAYER_KINDS", "checked_layers"]
 
 _DEPTH = 2      # the top level is 0: records (1) and the objects inside them (2)
@@ -33,7 +34,7 @@ _JSON_TYPES = {"string": str, "array": list, "object": dict, "boolean": bool}
 # error, because an editor-only key must never block a run (re-review N2). The paths are the
 # ones `view_setting_faults` names, plus a block's `layer` (D1513) and its queue_row `count_at`
 # and `cell` (D1507, D1517). A delimiter after the name, so "/view/layers_x" is not one (K2).
-_VIEW_SETTINGS = re.compile(r"/view/(queue_display|draw_guard|layers)(/.*)?"
+_VIEW_SETTINGS = re.compile(r"/view/(queue_display|draw_guard|layers|charts)(/.*)?"
                             r"|(/submodels/[^/]+)?/blocks/\d+/(layer|queue_row/(count_at|cell)(/.*)?)"
                             r"|/simulation/queue_limit(/.*)?"   # D1529: W_QUEUE_LIMIT_SETTING
                             # A graphic's editor-only values: W_GRAPHIC (core/graphics.py)
@@ -47,11 +48,17 @@ _VIEW_SETTINGS = re.compile(r"/view/(queue_display|draw_guard|layers)(/.*)?"
 QUEUE_DISPLAYS = ("compact", "tall")
 # D1526: limit_2d bounds the 2D canvas's sliding tokens; a 2D token is lighter than a 3D item.
 DRAW_GUARD = {"on": True, "limit": 20000, "limit_2d": 30000}
-VIEW_SETTINGS = ("queue_display", "draw_guard", "layers")
+VIEW_SETTINGS = ("queue_display", "draw_guard", "layers", "charts")
 # D1512: the kinds of drawn object the 3D view shows or hides; a block's `layer` names a user
 # layer (D1513). `view.layers` maps either to a bool, a missing name being shown (D1516).
 LAYER_KINDS = ("equipment", "tiles", "names", "pads", "items", "floor", "building", "network",
                "graphics")
+# D1882: the chart cards a model keeps on its canvas (editor-only, like the settings above).
+CHART_SOURCES = ("timeseries", "sd", "agents", "dashboard", "schedule", "material_flow")
+CHART_CORNERS = ("top_left", "top_right", "bottom_left", "bottom_right")
+CARD_MIN = (200, 120)
+CARD_DEFAULT = (320, 180)
+_CARD_KEYS = ("source", "series", "corner", "offset", "size")
 DRAW_GUARD_MAX = 2_000_000_000     # the dialog's spin box holds a 32-bit int (checkpoint M6)
 _LIMITS = ("limit", "limit_2d")
 
@@ -149,6 +156,11 @@ def _read_view(view) -> tuple[dict, list[tuple[str, str, str]]]:
             layers[name] = value
         else:
             faults.append((f"/view/layers/{name}", f"layers {name}", "true"))
+    if "charts" in view:
+        try:
+            checked_chart_cards(view["charts"])
+        except ValueError:
+            faults.append(("/view/charts", "charts", "[]"))
     return {"queue_display": shown, "draw_guard": guard, "layers": layers}, faults
 
 
@@ -160,6 +172,61 @@ def checked_layers(layers) -> dict:
     if bad:
         raise ValueError(f"layers {bad[0]} must be true or false")
     return dict(layers)
+
+
+def _whole(value, low: tuple[int, int]) -> bool:
+    """A pair of whole numbers, each at least the matching *low* (bool is an int: refused)."""
+    return (isinstance(value, (list, tuple)) and len(value) == 2
+            and all(isinstance(v, int) and not isinstance(v, bool) and v >= m
+                    for v, m in zip(value, low)))
+
+
+def _checked_chart_card(card) -> dict:
+    # A listed card (`chartcards.pinnable`) carries a display "title": accepted and dropped, so a
+    # card copied from the list can be pinned as it is.
+    if not isinstance(card, dict) or set(card) - set(_CARD_KEYS) - {"title"}:
+        raise ValueError(f"a card takes only {', '.join(_CARD_KEYS)}")
+    source = card.get("source")
+    if source not in CHART_SOURCES:
+        raise ValueError(f"source must be one of {', '.join(CHART_SOURCES)}")
+    series = card.get("series", [])
+    if not isinstance(series, list) or not all(isinstance(n, str) and n for n in series):
+        raise ValueError("series must be a list of names")
+    if source in ("schedule", "material_flow"):
+        if series:
+            raise ValueError(f"a {source} card takes no series")
+    elif source == "dashboard":
+        if len(series) != 1:
+            raise ValueError("a dashboard card takes exactly one widget id")
+    elif not series:
+        raise ValueError("series needs at least one name")
+    elif source == "sd" and not all(n.startswith(("level/", "aux/")) for n in series):
+        raise ValueError("an sd series starts with level/ or aux/")
+    corner = card.get("corner", "top_right")
+    if corner not in CHART_CORNERS:
+        raise ValueError(f"corner must be one of {', '.join(CHART_CORNERS)}")
+    offset = card.get("offset", [16, 16])
+    if not _whole(offset, (0, 0)):
+        raise ValueError("offset must be two whole numbers, 0 or more")
+    size = card.get("size", list(CARD_DEFAULT))
+    if not _whole(size, CARD_MIN):
+        raise ValueError(f"size must be two whole numbers, at least {CARD_MIN[0]} by {CARD_MIN[1]}")
+    return {"source": source, "series": list(series), "corner": corner,
+            "offset": list(offset), "size": list(size)}
+
+
+def checked_chart_cards(cards) -> list[dict]:
+    """*cards* with the defaults filled (corner top_right, offset 16 by 16, size `CARD_DEFAULT`),
+    or ValueError naming the first bad card by its place (1 is the first)."""
+    if not isinstance(cards, list):
+        raise ValueError("charts must be a list of cards")
+    out = []
+    for i, card in enumerate(cards, 1):
+        try:
+            out.append(_checked_chart_card(card))
+        except ValueError as e:
+            raise ValueError(f"chart card {i}: {e}") from None
+    return out
 
 
 def applied_draw_guard(view, allowed: dict | None = None) -> tuple[dict, bool]:
@@ -326,6 +393,112 @@ def asset_3d_problems(layout: dict) -> list[Problem]:
                     f"{at}/{i}/asset_3d", block=block.get("name"),
                     hint='write it like "automation/irb6700", or remove it for the default shape',
                     fields={"case": "form", "value": value[:80]}))
+    return out
+
+
+_FILL_WORDS = ("stock", "empty")
+_FILL_KEYS = ("amount", "item", "from")
+_FILL_HINTS = {
+    "bad_amount": 'use "stock", "empty" or a number from 0 to 1, such as 0.7',
+    "bad_shape": 'write a number, "stock", "empty" or {"amount": 0.7, "item": "ENTITY", "from": "block"}',
+    "unknown_item": "name an entity type from the Entities section (not an implicit one such as "
+                    "DEFAULT), or remove item",
+    "unknown_from": "name a block of this model, or remove from",
+    "from_self": "name another block, or remove from to follow the block's own stock",
+    "no_stock": "follow a block with a fill level (from), or use a number or empty"}
+_FILL_REASONS = {
+    "bad_amount": "amount must be stock, empty or a number from 0 to 1",
+    "bad_shape": "must be a number, stock, empty or an object of amount, item and from",
+    "unknown_item": "item is not an entity type",
+    "unknown_from": "from is not a block of this model",
+    "from_self": "from names the block itself",
+    "no_stock": "has no fill level to follow"}
+
+
+def _fill_scopes(layout: dict):
+    """(path of the block list, blocks, the model's submodel definitions) of every scope."""
+    if not isinstance(layout, dict):
+        return
+    subs = layout.get("submodels") if isinstance(layout.get("submodels"), dict) else {}
+    yield "/blocks", layout.get("blocks"), subs
+    for name, d in subs.items():
+        if isinstance(d, dict):
+            yield f"/submodels/{name}/blocks", d.get("blocks"), subs
+
+
+def _fill_level_in(blocks, subs: dict, name) -> str | None:
+    """The fill level of block *name* among *blocks*: its definition's `graphics.fill_source`
+    (the library asset's own level) as "<instance>/<fill_source>", else None."""
+    block = next((b for b in blocks if isinstance(b, dict) and b.get("name") == name), None)
+    params = block.get("params") if isinstance(block, dict) else None
+    named = params.get("definition") if isinstance(params, dict) else None
+    definition = subs.get(named) if isinstance(named, str) else None
+    info = definition.get("info") if isinstance(definition, dict) else None
+    graphics = info.get("graphics") if isinstance(info, dict) else None
+    source = graphics.get("fill_source") if isinstance(graphics, dict) else None
+    return f"{name}/{source}" if isinstance(source, str) and source else None
+
+
+def _fill_case(fill, blocks: list, subs: dict, name, entities: set) -> str | None:
+    """The first E_FILL case *fill* of block *name* falls into, or None when it is fine."""
+    def amount_ok(a) -> bool:
+        return a in _FILL_WORDS if isinstance(a, str) else (
+            isinstance(a, (int, float)) and not isinstance(a, bool) and 0 <= a <= 1)
+
+    if isinstance(fill, dict):
+        item, source = fill.get("item"), fill.get("from")
+        if (set(fill) - set(_FILL_KEYS) or any(v is not None and not isinstance(v, str)
+                                                for v in (item, source))):
+            return "bad_shape"
+        # No amount: the product's default applies (stock where there is a level), always valid.
+        amount = fill.get("amount", "empty")
+    elif isinstance(fill, (str, int, float)):      # a bool is an int: bad_amount below
+        item, source, amount = None, None, fill
+    else:
+        return "bad_shape"
+    if not amount_ok(amount):
+        return "bad_amount"
+    if item is not None and item not in entities:
+        return "unknown_item"
+    if source:
+        if source == name:
+            return "from_self"
+        if not any(isinstance(b, dict) and b.get("name") == source for b in blocks):
+            return "unknown_from"
+        if not _fill_level_in(blocks, subs, source):
+            return "no_stock"
+    elif amount == "stock" and not _fill_level_in(blocks, subs, name):
+        return "no_stock"
+    return None
+
+
+def _entity_names(layout: dict) -> set:
+    found = layout.get("entities")
+    return {e["name"] for e in (found if isinstance(found, list) else ())
+            if isinstance(e, dict) and isinstance(e.get("name"), str)}
+
+
+def fill_problems(layout: dict) -> list[Problem]:
+    """E_FILL for a block's `fill` (D1652) that is the wrong shape, has an amount outside "stock",
+    "empty" and 0 to 1, names an item that is no entity type, follows itself or a block that is
+    missing or has no fill level, or asks for "stock" where its own block has none: one per bad
+    block. Display only, the run never reads it, so a refusal here costs no result."""
+    out: list[Problem] = []
+    entities = None         # read only when a block has a fill, and only if it is a list
+    for at, blocks, subs in _fill_scopes(layout):
+        blocks = blocks if isinstance(blocks, list) else []
+        for i, block in enumerate(blocks):
+            fill = block.get("fill") if isinstance(block, dict) else None
+            if fill is None:
+                continue
+            name = block.get("name")
+            if entities is None:
+                entities = _entity_names(layout)
+            case = _fill_case(fill, blocks, subs, name, entities)
+            if case:
+                out.append(problem(
+                    "E_FILL", f"{name}: fill {_FILL_REASONS[case]}"[:300], f"{at}/{i}/fill",
+                    block=name, hint=_FILL_HINTS[case], fields={"case": case}))
     return out
 
 

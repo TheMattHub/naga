@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 
 __all__ = ["write_sheet", "concat_runs", "calendar_of", "with_datetimes", "without_counter_rows",
            "export_workbook", "export_csv_folder", "plugin_outputs", "ARTIFACTS_KEY",
-           "PROBLEMS_KEY", "LIVE_KEY"]
+           "PROBLEMS_KEY", "LIVE_KEY", "CONTROLLER_STATE_KEY"]
 
 # The per-replication entry carrying a plugin's artifacts (E8): `(run id, {name: object})`, not
 # a frame, so `concat_runs` leaves it out and `api.run_model` gathers it into `Results.artifacts`.
@@ -34,6 +34,9 @@ PROBLEMS_KEY = "run_problems"
 # created in the window and still inside, not batched, gathered into `Results.live_at_end`: the
 # one number of the live rows `laws` reads.
 LIVE_KEY = "live_at_end"
+# #2253: likewise `(run id, {policy: dict})`, what the run's controllers' `collect()` returned,
+# gathered into `ExperimentResult.controller_state` and `Results.controller_state`.
+CONTROLLER_STATE_KEY = "controller_state"
 
 
 def plugin_outputs(ctx, run_id) -> dict:
@@ -357,6 +360,10 @@ def export_workbook(results: dict[str, pd.DataFrame], out_path, layout: dict | N
                            ("transfer_summary", "Transfers"),
                            ("route_holds", "Route holds"),
                            ("link_flow", "Link flow"),
+                           # D1795: pick-and-place, present only with the feature
+                           ("pickcell_summary", "Pick cells"),
+                           ("flowbelt_summary", "Flow belts"),
+                           ("flowbelt_zones", "Flow belt zones"),
                            ("buffer_summary", "Buffers"),
                            ("energy_summary", "Energy"),
                            ("material_flow_summary", "Material Flow"),

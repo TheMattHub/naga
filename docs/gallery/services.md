@@ -3,7 +3,7 @@
 
 # Services
 
-6 of the bundled models. The numbers are from a run made when this page was generated: see [how](index.md#how-the-numbers-are-made).
+7 of the bundled models. The numbers are from a run made when this page was generated: see [how](index.md#how-the-numbers-are-made).
 
 ## Call centre on real dates
 
@@ -116,6 +116,24 @@ naga run ed_bedside_scan --replications 3
 | `system/Avg Queue Length` | 1.09 | 2.2 |
 | `system/Avg Resource Usage %` | 59.8 | 39 |
 | `user/arrival_to_decision` | 126 | 43 |
+
+## Emergency department: diagnostic pathway in 3D
+
+An emergency department drawn in 3D: patients are triaged, sit in the waiting room, lie on a bed in one of eight bays round a central station, and ride a stretcher pushed by a porter to CT and back; doctors, nurses and the radiologist walk to them. Background patients share the bays, staff and CT. The standard pathway (risk score, then a lab marker) runs against a bedside scan first, on the same patients. Every figure is illustrative: invented and round, from no hospital or study.
+
+```console
+naga run ed_pathway --replications 3
+```
+
+3 replications, seed 0:
+
+| KPI | Mean | 95% half-width |
+|---|---|---|
+| `system/Total Entities Completed` | 36.7 | 7.2 |
+| `system/Avg Throughput Time` | 158 | 51 |
+| `system/Avg Queue Length` | 2.41 | 2.2 |
+| `system/Avg Resource Usage %` | 74.6 | 6.8 |
+| `user/arrival_to_decision` | 157 | 51 |
 
 ## Emergency department with patient agents
 

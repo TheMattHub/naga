@@ -322,4 +322,5 @@ SPEC = BlockSpec(
     factory=lambda env, block: Separate(env, block),
     family="group",
     holding=True,
+    changes_count=True,
 )

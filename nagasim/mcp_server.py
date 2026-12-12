@@ -306,7 +306,7 @@ def _annotations(spec: agent_tools.ToolSpec):
     except ImportError:
         return None
     return ToolAnnotations(
-        title=spec.name.replace("_", " ").title(),
+        # No title: it only restated the tool name, 3 KB of every tools/list (#2206).
         # A hint at its protocol default (false for these two) is left out: bytes every session pays.
         readOnlyHint=spec.read_only or None,
         destructiveHint=False,          # every edit is one undo step away

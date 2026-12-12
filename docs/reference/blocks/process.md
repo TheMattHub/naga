@@ -60,6 +60,7 @@ A finite `queue_capacity` or a full downstream space makes a finished part keep 
 | `worker_when_blocked` | str | `'leaves'` |  |  |  | What the worker does while this station holds a finished part that nothing downstream has room for. "leaves" (the default): the worker is free when the work ends. "stays": the worker waits with the part and is free when it is accepted downstream. The same either way where nothing downstream is finite. |
 | `on_preempt` | str | `'resume'` |  |  |  | What THIS block's job does when something interrupts it and it gets the resource back: "resume" (finish the remaining time) or "restart" (the whole service again, same sample). Set on the block being interrupted, not on the one doing the interrupting. |
 | `resample` | bool | `False` |  |  |  | With on_preempt "restart" only: draw a FRESH service time from this block's own random stream on each restart, instead of repeating the same sample. Off (the default) repeats it. |
+| `on` | dict | `{}` |  |  |  | A station on a belt: {"belt": a CONVEYOR, "at": where it starts (a distance from the belt's entry, in the belt's length unit), "length": how much belt it covers (default one spacing), "mode", "side"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode "stop_belt" (the default): the whole belt stands while it holds an item. "pass" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. "side": the item is taken off beside the belt (on `side`, "left" or "right") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt. |
 
 ## Statistics
 
@@ -79,6 +80,7 @@ A check of the model reports these about this block:
 | `E_BUFFER_CAPACITY` | A BUFFER's capacity, or a SEIZE/PROCESS queue_capacity, is negative. |
 | `E_HOLD_SPACE_TARGET` | hold_until_space is set but the block it reserves in (space_of, or the first link's target) is not a BUFFER with capacity > 0 or a SEIZE/PROCESS with queue_capacity > 0. |
 | `E_RESOURCE_UNKNOWN` | A SEIZE/PROCESS/RELEASE block's resource_name names no declared resource or resource set. |
+| `E_STATION_BLOCK` | A block with `on` is not a PROCESS, DELAY or BATCH with a carrier_type, or its mode is not stop_belt, side or (a carrier BATCH only) pass. |
 | `E_WORKER_FLEET` | A SEIZE/PROCESS worker_fleet names no fleet of kind "worker". |
 | `E_WORKER_NO_NODE` | A SEIZE/PROCESS with worker_fleet sits on no network node. |
 | `W_QUEUE_LEAVE_LINK_UNUSED` | A SEIZE/PROCESS has a second outgoing link but neither balk_if nor renege_after, so nothing ever takes it. |
@@ -108,7 +110,7 @@ print(round(results.kpi("resource/Lathe/Time in Queue Avg"), 2), "time units mea
 
 ## Used in
 
-Bundled models: [Emergency department: staffing game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md) and 27 more.
+Bundled models: [Emergency department: staffing game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md) and 28 more.
 
 Guides: [Resources, sets and queue disciplines](../../modelling-guide/resources-queues.md), [Coming from SimPy](../../coming-from/simpy.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md), [Costing](../../modelling-guide/costing.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Python API](../../python-api.md) and 48 more.
 

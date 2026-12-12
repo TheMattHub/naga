@@ -388,7 +388,7 @@ class Timeline:
         return {"entities": dict(self._entities), "counts": dict(self._counts),
                 "in_service": dict(self._in_service_counts), "in_transit": in_transit,
                 "resources": self._resources_state(), "queues": self._queues(),
-                "movers": self._movers_state(t),
+                "movers": self._movers_state(t), "lanes": dict(self._lanes),
                 "soc": dict(self._soc), "chargers": {c: len(u) for c, u in self._charging.items()},
                 "charging": {unit for units in self._charging.values() for unit in units},
                 "phases": {block: (kind, index, _progress(t, t0, span))
@@ -499,6 +499,8 @@ class Timeline:
         self._departed: dict[str, int] = {}         # block -> moves out of it, all branches
         self._disposed: dict[str, int] = {}         # block -> entities that ended in it (a sink's counter)
         self._handling: dict[tuple, tuple] = {}     # (fleet, unit) -> (started, duration, unloading)
+        self._spans: dict[tuple, tuple] = {}        # (fleet, unit) -> (from, to) of a spaced leg (D1731)
+        self._lanes: dict[tuple, tuple] = {}        # (fleet, unit) -> (offset, taper) on a lane (D1742)
         self._carriers: dict[tuple, int] = {}       # #1470: (fleet, unit) -> the entity holding it
         # Per-block occupants in arrival order (dict: insertion-ordered, O(1)
         # removal) -- queues() filters out the in-service ones on read.
@@ -544,6 +546,15 @@ class Timeline:
             key = (e.target, e.entity_id)
             previous = self._movers.get(key)
             self._handling.pop(key, None)
+            # D1731: a spaced leg covers part of its path, `x0` to `x1` of its length.
+            if (e.x0 or e.x1) and len(e.path) > 1:
+                self._spans[key] = (e.x0, e.x1)
+            else:
+                self._spans.pop(key, None)
+            if e.y0 and len(e.path) > 1:
+                self._lanes[key] = (e.y0, e.y1)
+            else:
+                self._lanes.pop(key, None)
             if e.state == "handling":
                 # Standing still to load or unload: it stays at the end of the
                 # path it came by, and the leg before says which of the two.
@@ -827,7 +838,11 @@ class Timeline:
                 started, span, _unloading = self._handling.get(key, (t0, 0.0, False))
                 if t >= started + span:
                     state = "idle"
-            out[key] = (path, _progress(t, t0, travel), state)
+            progress = _progress(t, t0, travel)
+            span = self._spans.get(key)
+            if span is not None:
+                progress = span[0] + (span[1] - span[0]) * progress
+            out[key] = (path, progress, state)
         return out
 
     def _agents_state(self, t: float) -> dict:
@@ -1137,8 +1152,9 @@ def _hex_color(color) -> str | None:
     if not color:
         return None
     text = str(color)
-    if text.upper() in cp.COLORS:
-        return cp.COLORS[text.upper()].lower()
+    named = cp.lookup(text)
+    if named is not None:
+        return named.lower()
     return text.lower() if re.fullmatch(r"#[0-9A-Fa-f]{6}", text) else None
 
 

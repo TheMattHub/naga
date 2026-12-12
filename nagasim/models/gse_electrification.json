@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "pushback",
@@ -1878,7 +1878,7 @@
   "submodels": {
     "GSE fleet": {
       "info": {
-        "description": "One type of ground support equipment, owned by this instance: placed as \"belts\", the fleet is \"belts/AP GSE fleet\", and the Turnaround's matching equipment parameter (belt loader, baggage tug, fuel truck, catering truck, GPU, pushback) is pointed at that name. Place one per equipment type. The vehicles start at the home node, the GSE depot; a Turnaround task calls one, it drives empty to the stand over the apron network and is busy there until the task ends, then waits at that stand for its next call. A diesel type counts its fuel burn as power while busy (fuel_kw, 1 l/h = 10 kW of fuel), so the energy summary shows what the fleet burns; nothing is counted while parked. An electric type (Fuel burn 0) carries a battery that its drive kW drains; after a task is released and below a quarter it drives to a charger and works again at 90 %. Place Charger assets (Logistics library) at the GSE depot, sized from the row's charger kW; their grid energy is the fleet's.",
+        "description": "One type of ground support equipment, owned by this instance: placed as \"belts\", the fleet is \"belts/AP GSE fleet\", and the Turnaround's matching equipment parameter (belt loader, baggage tug, fuel truck, catering truck, GPU, pushback) is pointed at that name. Place one per equipment type. The vehicles start at the home node, the GSE depot; a Turnaround task calls one, it drives empty to the stand over the apron network and is busy there until the task ends, then waits at that stand for its next call, or, with Idle vehicles \"home\", drives back to its home node. A diesel type counts its fuel burn as power while busy (fuel_kw, 1 l/h = 10 kW of fuel), so the energy summary shows what the fleet burns; nothing is counted while parked. An electric type (Fuel burn 0) carries a battery that its drive kW drains; after a task is released and below a quarter it drives to a charger and works again at 90 %. Place Charger assets (Logistics library) at the GSE depot, sized from the row's charger kW; their grid energy is the fleet's.",
         "library": {"library": "airport", "asset": "gse_fleet", "version": "0.1.0"},
         "parameters": [
           {
@@ -2009,6 +2009,19 @@
             "min": null,
             "max": null,
             "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "park",
+            "type": "choice",
+            "default": "stay",
+            "unit": "",
+            "label": "Idle vehicles",
+            "help": "Where a vehicle waits once its task is released: stay at that stand for its next call, or home, driving back to the home node (its depot or yard) over the apron's service roads, so the apron's traffic shows.",
+            "group": "Place",
+            "min": null,
+            "max": null,
+            "choices": ["stay", "home"],
             "refers_to": ""
           }
         ],
@@ -2218,6 +2231,12 @@
           "default": "",
           "type": "name",
           "description": "The network node the vehicles start at. An asset's own node is written <instance>/<node>; empty takes the first node in the model."
+        },
+        {
+          "name": "park",
+          "default": "stay",
+          "type": "choice",
+          "description": "Where a vehicle waits once its task is released: stay at that stand for its next call, or home, driving back to the home node (its depot or yard) over the apron's service roads, so the apron's traffic shows."
         }
       ],
       "scoped": {
@@ -2232,7 +2251,8 @@
             "battery.capacity_kwh": "battery_kwh if fuel_kw == 0 else 0",
             "battery.strategy": {"$arg": "charging"},
             "battery.opportunity_below": "opportunity_below",
-            "battery.schedule": {"$arg": "charge_schedule"}
+            "battery.schedule": {"$arg": "charge_schedule"},
+            "park": {"$arg": "park"}
           }
         }
       },
@@ -2443,7 +2463,7 @@
     },
     "Turnaround": {
       "info": {
-        "description": "The ground handling of one flight at its stand, between the stand's \"turn_out\" and \"turn_in\". Five task branches run in parallel: cabin (deboard, clean, board; ramp crew), hold (a belt loader for the whole branch, a baggage tug and crew to unload, then load), fuel (fuel truck), catering (catering truck) and ground power (a GPU for the whole turn but the pushback). The flight is pushed back once all five of its OWN branches are done: they rejoin on entity.flight_id, so neighbours never swap tasks. A task waits for its vehicle, which drives empty to the stand node, and for its crew. Durations in minutes come from the table, one row per aircraft type (entity.aircraft) and one column per task; the shipped rows put the GPU branch on the critical path so a turn without waiting equals the aircraft's benchmark. Ceiling: the task graph is fixed; a different precedence means editing the asset (upgrade path: a precedence table read by a generic block). Each task branch leaves a task entity (AP_CABIN, AP_HOLD, AP_FUEL, AP_CATERING) that is disposed at the join.",
+        "description": "The ground handling of one flight at its stand, between the stand's \"turn_out\" and \"turn_in\". Five task branches run in parallel: cabin (deboard, clean, board; ramp crew; passenger stairs held throughout when stairs_fleet is given), hold (a belt loader for the whole branch, a baggage tug and crew to unload, then load), fuel (fuel truck), catering (catering truck) and ground power (a GPU for the whole turn but the pushback). The flight is pushed back once all five of its OWN branches are done: they rejoin on entity.flight_id, so neighbours never swap tasks. A task waits for its vehicle, which drives empty to the stand node, and for its crew. Durations in minutes come from the table, one row per aircraft type (entity.aircraft) and one column per task; the shipped rows put the GPU branch on the critical path so a turn without waiting equals the aircraft's benchmark. Ceiling: the task graph is fixed; a different precedence means editing the asset (upgrade path: a precedence table read by a generic block). Each task branch leaves a task entity (AP_CABIN, AP_HOLD, AP_FUEL, AP_CATERING) that is disposed at the join.",
         "library": {"library": "airport", "asset": "turnaround", "version": "0.1.0"},
         "parameters": [
           {
@@ -2556,7 +2576,20 @@
             "default": "AP Pushback",
             "unit": "",
             "label": "Pushback tractor",
-            "help": "The worker fleet that sends the pushback tractor; it drives empty to the stand.",
+            "help": "The worker fleet that sends the pushback tractor; it drives empty to the stand. Empty: the pushback task is the \"pushback\" minutes with no vehicle (the stand or the flow calls the tug).",
+            "group": "Equipment",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": "fleet"
+          },
+          {
+            "name": "stairs_fleet",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Passenger stairs",
+            "help": "A worker fleet of passenger stairs (a remote stand has no boarding bridge): the cabin branch calls one to the stand before deboarding and frees it after boarding. Empty: the cabin needs no stairs (a contact stand's bridge).",
             "group": "Equipment",
             "min": null,
             "max": null,
@@ -2631,8 +2664,21 @@
           "default": "AP Pushback",
           "type": "name",
           "refers_to": "fleet",
-          "description": "The worker fleet that sends the pushback tractor; it drives empty to the stand."
+          "description": "The worker fleet that sends the pushback tractor; it drives empty to the stand. Empty: the pushback task is the \"pushback\" minutes with no vehicle (the stand or the flow calls the tug)."
+        },
+        {
+          "name": "stairs_fleet",
+          "default": "",
+          "type": "name",
+          "refers_to": "fleet",
+          "description": "A worker fleet of passenger stairs (a remote stand has no boarding bridge): the cabin branch calls one to the stand before deboarding and frees it after boarding. Empty: the cabin needs no stairs (a contact stand's bridge)."
         }
+      ],
+      "repeat": [
+        {"count": "1 if stairs_fleet != \"\" else 0", "blocks": ["get_stairs", "free_stairs"]},
+        {"count": "0 if stairs_fleet != \"\" else 1", "blocks": ["no_stairs", "no_stairs_off"]},
+        {"count": "1 if pushback_fleet != \"\" else 0", "blocks": ["pushback"]},
+        {"count": "0 if pushback_fleet != \"\" else 1", "blocks": ["pushback_ready"]}
       ],
       "blocks": [
         {
@@ -2854,6 +2900,49 @@
           "type": "DISPOSE",
           "description": "Task records",
           "position": [1650.0, 300.0]
+        },
+        {
+          "name": "get_stairs",
+          "type": "SEIZE",
+          "description": "Stairs to the door",
+          "position": [675.0, -100.0],
+          "params": {
+            "time_unit": "minutes",
+            "resource_name": "",
+            "worker_fleet": {"$arg": "stairs_fleet"},
+            "node": {"$arg": "stand_node"}
+          }
+        },
+        {
+          "name": "free_stairs",
+          "type": "RELEASE",
+          "description": "Stairs away",
+          "position": [1200.0, -100.0],
+          "params": {"time_unit": "minutes", "resource_name": {"$arg": "stairs_fleet"}}
+        },
+        {
+          "name": "no_stairs",
+          "type": "ASSIGN",
+          "description": "Bridge, no stairs",
+          "position": [675.0, -200.0],
+          "params": {"assignments": [{"target": "entity.stairs", "expr": "0"}]}
+        },
+        {
+          "name": "no_stairs_off",
+          "type": "ASSIGN",
+          "description": "No stairs to free",
+          "position": [1200.0, -200.0],
+          "params": {"assignments": [{"target": "entity.stairs", "expr": "0"}]}
+        },
+        {
+          "name": "pushback_ready",
+          "type": "DELAY",
+          "description": "Ready for pushback",
+          "position": [1650.0, 300.0],
+          "params": {
+            "dist_params": {"value": "TABLE(table, entity.aircraft, \"pushback\")"},
+            "time_unit": "minutes"
+          }
         }
       ],
       "links": [
@@ -2865,10 +2954,12 @@
         {"source": "branch", "target": "as_fuel"},
         {"source": "branch", "target": "as_catering"},
         {"source": "branch", "target": "gpu"},
-        {"source": "as_cabin", "target": "deboard"},
+        {"source": "as_cabin", "target": "get_stairs"},
+        {"source": "as_cabin", "target": "no_stairs"},
         {"source": "deboard", "target": "clean"},
         {"source": "clean", "target": "board"},
-        {"source": "board", "target": "join"},
+        {"source": "board", "target": "free_stairs"},
+        {"source": "board", "target": "no_stairs_off"},
         {"source": "as_hold", "target": "get_belt"},
         {"source": "get_belt", "target": "unload"},
         {"source": "unload", "target": "load"},
@@ -2882,7 +2973,13 @@
         {"source": "join", "target": "flight"},
         {"source": "flight", "target": "pushback"},
         {"source": "flight", "target": "done"},
-        {"source": "pushback", "target": "out"}
+        {"source": "pushback", "target": "out"},
+        {"source": "get_stairs", "target": "deboard"},
+        {"source": "free_stairs", "target": "join"},
+        {"source": "no_stairs", "target": "deboard"},
+        {"source": "no_stairs_off", "target": "join"},
+        {"source": "flight", "target": "pushback_ready"},
+        {"source": "pushback_ready", "target": "out"}
       ],
       "annotations": []
     },

@@ -7,7 +7,7 @@ This page works through two decisions a container terminal faces: whether to ele
 
 ## The model
 
-One berth with 3 quay cranes, 9 straddle carriers between the quay and two yard blocks with a crane each, and a truck gate, over a week of vessel calls. In that week the cranes make 8,200 moves for 6 calls, at 34.9 gross moves per crane-hour alongside (the moves over the cranes times the hours each call is worked), inside the 25 to 45 the industry publishes for a quay crane. The calls are read from a CSV file, so the same model runs next season's.
+One berth with 3 quay cranes, 9 straddle carriers between the quay and two yard blocks with a crane each, and a truck gate, over a week of vessel calls. In that week the cranes make 8,200 moves for 6 calls, at 34.5 gross moves per crane-hour alongside (the moves over the cranes times the hours each call is worked), inside the 25 to 45 the industry publishes for a quay crane. The calls are read from a CSV file, so the same model runs next season's.
 
 Every number below is from one run of each scenario at seed 0, as the models ask, made when this page was generated. One week is one sample: the numbers illustrate the method, they are not a forecast.
 
@@ -17,11 +17,11 @@ Today's diesel straddle carriers are compared with battery straddle carriers tha
 
 | Scenario | Moves per crane-hour | CO2 per week, t | Energy cost per week, EUR | Grid peak, kW | Extra capital, M EUR | Payback, years | 10-year NPV, M EUR |
 |---|---|---|---|---|---|---|---|
-| Diesel straddle carriers, today | 34.9 | 49.4 | 29,500 | 0 | 0 | baseline | baseline |
-| Battery straddle carriers | 33.3 | 13.2 | 10,700 | 978 | 4.38 | 7.5 | -0.45 |
-| AGV with swap | 34.9 | 11.1 | 9,380 | 1,300 | 11 | 3.6 | 9.3 |
+| Diesel straddle carriers, today | 34.5 | 52.7 | 31,500 | 0 | 0 | baseline | baseline |
+| Battery straddle carriers | 31.8 | 14.9 | 11,700 | 978 | 4.38 | 6.9 | -0.12 |
+| AGV with swap | 34.3 | 13.1 | 10,900 | 1,300 | 11 | 3.6 | 9.4 |
 
-All three move the same 8,200 containers. The battery carriers work the ships at 33.3 moves per crane-hour against 34.9, so the ships stay alongside a little longer while carriers charge; the AGVs, swapping packs, keep up at 34.9. CO2 falls by 73 % with battery carriers and 78 % with AGVs. The battery case is marginal at the model's fuel price; the AGV case pays, for the reason in the next section. Energy cost includes the grid's demand charge; capital is the extra over the diesel fleet the terminal owns, and the NPV is discounted at 8 %.
+All three move the same 8,200 containers. The battery carriers work the ships at 31.8 moves per crane-hour against 34.5, so the ships stay alongside a little longer while carriers charge; the AGVs, swapping packs, keep up at 34.3. CO2 falls by 72 % with battery carriers and 75 % with AGVs. The battery case is marginal at the model's fuel price; the AGV case pays, for the reason in the next section. Energy cost includes the grid's demand charge; capital is the extra over the diesel fleet the terminal owns, and the NPV is discounted at 8 %.
 
 ![Grid draw over the week, battery straddle carriers against AGVs with swap](img/terminal-grid-draw.svg)
 

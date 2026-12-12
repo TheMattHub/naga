@@ -59,7 +59,7 @@ m.add_zone(name='Cell', node='A', radius_m=2.0)
 
 Bundled models: [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md).
 
-Guides: [Motion cycles](../../modelling-guide/motion.md).
+Guides: [Motion cycles](../../modelling-guide/motion.md), [Pick-and-place lines](../../modelling-guide/pick-and-place.md).
 
 ## See also
 

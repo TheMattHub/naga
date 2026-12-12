@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "title": "Model file, schema version 32",
-  "description": "A discrete-event model: blocks, the links between them, the resources they seize, and the run settings. Generated from the live registries (nagasim.modelschema). RECORD kinds: count, tally, time_between, time_persistent, cost. CREATE arrival modes: Interarrival, Schedule, Orders.",
+  "$id": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "title": "Model file, schema version 33",
+  "description": "A discrete-event model: blocks, the links between them, the resources they seize, and the run settings. Generated from the live registries (nagasim.modelschema). RECORD kinds: count, tally, time_between, time_persistent, cost. CREATE arrival modes: Interarrival, Schedule, Orders, Lanes.",
   "type": "object",
   "properties": {
     "$schema": {
@@ -12,8 +12,8 @@
     },
     "schema_version": {
       "type": "integer",
-      "maximum": 32,
-      "default": 32,
+      "maximum": 33,
+      "default": 33,
       "description": "Older files migrate on load; a newer one is refused."
     },
     "blocks": {
@@ -434,6 +434,74 @@
             "type": "boolean"
           },
           "description": "Which 3D layers show: a kind (equipment, tiles, names, pads, items, floor, building, network) or a block's user layer, to true or false; missing is shown."
+        },
+        "charts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "enum": [
+                  "timeseries",
+                  "sd",
+                  "agents",
+                  "dashboard",
+                  "schedule",
+                  "material_flow"
+                ]
+              },
+              "series": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "corner": {
+                "enum": [
+                  "top_left",
+                  "top_right",
+                  "bottom_left",
+                  "bottom_right"
+                ]
+              },
+              "offset": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ]
+              },
+              "size": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "integer",
+                    "minimum": 200
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 120
+                  }
+                ]
+              }
+            },
+            "required": [
+              "source"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The chart cards on the canvas, each a source (timeseries, sd, agents, dashboard, schedule, material_flow), its series, a corner, an offset and a size. An empty list means no cards; a missing key means the editor's default."
         },
         "canvases": {
           "type": "object",
@@ -2703,6 +2771,14 @@
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
             },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
             "locals": {
               "type": "object",
               "description": "Submodel parameter bindings, written by flattening; not authored by hand."
@@ -2867,6 +2943,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -3169,6 +3253,20 @@
                   "default": "",
                   "description": "How far slot_above is over the slot, in the model's length unit. Empty = 0.3 m.",
                   "x-quantity": "length"
+                },
+                "on": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "A station on a belt: {\"belt\": a CONVEYOR, \"at\": where it starts (a distance from the belt's entry, in the belt's length unit), \"length\": how much belt it covers (default one spacing), \"mode\", \"side\"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode \"stop_belt\" (the default): the whole belt stands while it holds an item. \"pass\" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. \"side\": the item is taken off beside the belt (on `side`, \"left\" or \"right\") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "A station on a belt: {\"belt\": a CONVEYOR, \"at\": where it starts (a distance from the belt's entry, in the belt's length unit), \"length\": how much belt it covers (default one spacing), \"mode\", \"side\"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode \"stop_belt\" (the default): the whole belt stands while it holds an item. \"pass\" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. \"side\": the item is taken off beside the belt (on `side`, \"left\" or \"right\") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt."
                 }
               },
               "required": [],
@@ -3304,6 +3402,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -3488,6 +3594,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -3829,6 +3943,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -4802,6 +4924,14 @@
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
             },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
             "locals": {
               "type": "object",
               "description": "Submodel parameter bindings, written by flattening; not authored by hand."
@@ -5367,6 +5497,14 @@
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
             },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
             "locals": {
               "type": "object",
               "description": "Submodel parameter bindings, written by flattening; not authored by hand."
@@ -5402,14 +5540,14 @@
                     {
                       "type": "string",
                       "default": "Interarrival",
-                      "description": "\"Interarrival\": sample the gap from `distribution`. \"Schedule\": a non-homogeneous Poisson process driven by `schedule_name`. \"Orders\": release the model's declared orders, each at its own release time with its due date, quantity and routing."
+                      "description": "\"Interarrival\": sample the gap from `distribution`. \"Schedule\": a non-homogeneous Poisson process driven by `schedule_name`. \"Orders\": release the model's declared orders, each at its own release time with its due date, quantity and routing. \"Lanes\": products across a FLOWBELT in lanes, each with its own intervals (`lanes`)."
                     },
                     {
                       "$ref": "#/$defs/structural_argument"
                     }
                   ],
                   "default": "Interarrival",
-                  "description": "\"Interarrival\": sample the gap from `distribution`. \"Schedule\": a non-homogeneous Poisson process driven by `schedule_name`. \"Orders\": release the model's declared orders, each at its own release time with its due date, quantity and routing."
+                  "description": "\"Interarrival\": sample the gap from `distribution`. \"Schedule\": a non-homogeneous Poisson process driven by `schedule_name`. \"Orders\": release the model's declared orders, each at its own release time with its due date, quantity and routing. \"Lanes\": products across a FLOWBELT in lanes, each with its own intervals (`lanes`)."
                 },
                 "schedule_name": {
                   "anyOf": [
@@ -5624,6 +5762,20 @@
                   ],
                   "default": "",
                   "description": "Name of a declared population. When set, every entity created here also gets a new agent there (its statechart starts), and entity.agent points to it. Empty = off. A full population raises the same error a spawn action would."
+                },
+                "lanes": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "default": [],
+                      "description": "Arrival mode \"Lanes\": products across a FLOWBELT, one row per lane: {\"lateral\": offset left of the belt's centre line, \"intervals\": [times between arrivals, used in turn and repeated], \"start\"?: first arrival after start_time, \"end\"?: none from start_time + end on, \"missing\"?: probability a product is missing, \"yaw\"?: degrees, \"jitter\"?: {\"along\", \"lateral\", \"yaw\"}: uniform half-widths, \"types\"?: entity types in turn, \"score\"?: {\"mean\", \"sd\"}: a normal score clamped to [0, 1], \"reject_below\"?: a score below it makes the product \"reject_type\" (default REJECT)}. Times in the model's time unit, lengths in its length unit. Each product carries lane, along, lateral, yaw and score."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": [],
+                  "description": "Arrival mode \"Lanes\": products across a FLOWBELT, one row per lane: {\"lateral\": offset left of the belt's centre line, \"intervals\": [times between arrivals, used in turn and repeated], \"start\"?: first arrival after start_time, \"end\"?: none from start_time + end on, \"missing\"?: probability a product is missing, \"yaw\"?: degrees, \"jitter\"?: {\"along\", \"lateral\", \"yaw\"}: uniform half-widths, \"types\"?: entity types in turn, \"score\"?: {\"mean\", \"sd\"}: a normal score clamped to [0, 1], \"reject_below\"?: a score below it makes the product \"reject_type\" (default REJECT)}. Times in the model's time unit, lengths in its length unit. Each product carries lane, along, lateral, yaw and score."
                 }
               },
               "required": [],
@@ -5759,6 +5911,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -6025,6 +6185,14 @@
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
             },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
             "locals": {
               "type": "object",
               "description": "Submodel parameter bindings, written by flattening; not authored by hand."
@@ -6134,6 +6302,20 @@
                   ],
                   "default": "base",
                   "description": "Unit the sampled duration is expressed in: \"base\" (the model's own unit, no conversion) or one of seconds/minutes/hours/days."
+                },
+                "on": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "A station on a belt: {\"belt\": a CONVEYOR, \"at\": where it starts (a distance from the belt's entry, in the belt's length unit), \"length\": how much belt it covers (default one spacing), \"mode\", \"side\"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode \"stop_belt\" (the default): the whole belt stands while it holds an item. \"pass\" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. \"side\": the item is taken off beside the belt (on `side`, \"left\" or \"right\") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "A station on a belt: {\"belt\": a CONVEYOR, \"at\": where it starts (a distance from the belt's entry, in the belt's length unit), \"length\": how much belt it covers (default one spacing), \"mode\", \"side\"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode \"stop_belt\" (the default): the whole belt stands while it holds an item. \"pass\" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. \"side\": the item is taken off beside the belt (on `side`, \"left\" or \"right\") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt."
                 }
               },
               "required": [],
@@ -6269,6 +6451,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -6529,6 +6719,14 @@
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
             },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
             "locals": {
               "type": "object",
               "description": "Submodel parameter bindings, written by flattening; not authored by hand."
@@ -6561,6 +6759,352 @@
                   "default": 2,
                   "description": "Total number of entities leaving this block, original included (>= 2).",
                   "x-quantity": "count"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
+            }
+          },
+          "required": [
+            "name",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "title": "FLOWBELT",
+          "description": "Wide belt where products keep their place: each part rides at its own lateral offset and angle, parts never queue, and a part nobody takes falls off the end. Use it for an infeed or collector belt of a pick-and-place line, where robots need to know where each product is; use CONVEYOR for a belt where parts accumulate.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Unique block name; the model's identifier for it."
+            },
+            "description": {
+              "type": "string",
+              "description": "Label shown on the canvas."
+            },
+            "type": {
+              "const": "FLOWBELT"
+            },
+            "position": {
+              "$ref": "#/$defs/point",
+              "description": "Block CENTRE in scene units."
+            },
+            "layout_position": {
+              "$ref": "#/$defs/point",
+              "description": "Where the block sits on the FLOOR PLAN, in layout units. Absent for a block that has never been placed in layout mode, and unnecessary for one attached to a network node."
+            },
+            "layout_rotation": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360,
+              "description": "How the block is turned on the FLOOR PLAN, in degrees CLOCKWISE as seen on screen (+x east, +y south); 0 or absent means unturned. Layout view only -- the schematic is never rotated. An asset's own network nodes are stored already turned."
+            },
+            "asset_3d": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]+/[a-z0-9_]+$",
+              "description": "The library mesh the 3D view draws for this block, written \"library/asset\" (for example \"automation/irb6700\"). Display only: a run never reads it. Absent means the view draws its own default shape."
+            },
+            "label_offset": {
+              "$ref": "#/$defs/point",
+              "description": "Where the block's NAME label was dragged to , in scene units from its default anchor, measured in the UNROTATED frame. Absent means the default position. Editor-only."
+            },
+            "counter_offsets": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/point"
+              },
+              "description": "Where the block's counters were dragged to, keyed `out`, `exit:<branch>` or `entry:<port>`, in scene units from each counter's default place. Absent means every counter is home. Editor-only."
+            },
+            "queue_row": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": false,
+              "properties": {
+                "anchor": {
+                  "$ref": "#/$defs/point",
+                  "description": "Where the row starts, [x, y] normalised over the asset's picture (-1..2)."
+                },
+                "direction": {
+                  "type": "number",
+                  "minimum": 0,
+                  "exclusiveMaximum": 360,
+                  "description": "Which way the row runs, in degrees clockwise from +x in the asset's own unturned frame (0 right, 90 down, 180 left, 270 up)."
+                },
+                "slots": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "How many places the row has, e.g. a roller table's; the 2D player draws them numbered with a 'label n/N' counter and an entity past the last one as an overflow."
+                },
+                "frees": {
+                  "enum": [
+                    "leave",
+                    "move_end"
+                  ],
+                  "description": "When a slot frees: when its entity leaves (default) or when its timed move out ends (a lift that holds its spot)."
+                },
+                "label": {
+                  "type": "string",
+                  "description": "The counter's name, e.g. 'Exit'."
+                },
+                "count_at": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "minimum": -1000,
+                      "maximum": 1000
+                    },
+                    {
+                      "type": "number",
+                      "minimum": -1000,
+                      "maximum": 1000
+                    },
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "The 3D count label's offset, [dx, dz, h] in metres from its place on the floor: along the block's edge, outward, and a height (above 0 raises it)."
+                },
+                "cell": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "The 3D pad cell, [w, d, h] in metres, over the block's own."
+                }
+              },
+              "description": "A placed asset's own queue row: where its waiting entities line up past its seats, over the picture's queue_anchor and queue_direction, so a row can be turned away from a neighbour. Absent means the asset's own row. It never changes a run; with slots the run counts the arrivals that find them full (the slot_summary frame)."
+            },
+            "layer": {
+              "type": "string",
+              "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
+            "locals": {
+              "type": "object",
+              "description": "Submodel parameter bindings, written by flattening; not authored by hand."
+            },
+            "instance_place": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "Written when a model is flattened, never by hand: [x, y, rotation] of the placed asset instance the block came from, on the floor plan; one written by hand is ignored."
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "length": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "x-quantity": "length",
+                      "x-unit-key": "length_unit",
+                      "default": 1.0,
+                      "description": "Belt length. A `path` sets it instead."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": 1.0,
+                  "description": "Belt length. A `path` sets it instead.",
+                  "x-quantity": "length",
+                  "x-unit-key": "length_unit"
+                },
+                "length_unit": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "base",
+                        "millimeters",
+                        "centimeters",
+                        "meters",
+                        "kilometers"
+                      ],
+                      "default": "base",
+                      "description": "Unit of `length`, the `path` and the `pitch`: \"base\" (the model's) or one of its quantity's units."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": "base",
+                  "description": "Unit of `length`, the `path` and the `pitch`: \"base\" (the model's) or one of its quantity's units."
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "default": [],
+                      "description": "Pieces laid end to end from the block's floor pose, as a CONVEYOR's: {\"straight\": length} or {\"arc\": {\"radius\", \"angle\", \"turn\": \"left\" or \"right\"}}, in the unit of `length`. Empty: one straight run of `length`."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": [],
+                  "description": "Pieces laid end to end from the block's floor pose, as a CONVEYOR's: {\"straight\": length} or {\"arc\": {\"radius\", \"angle\", \"turn\": \"left\" or \"right\"}}, in the unit of `length`. Empty: one straight run of `length`."
+                },
+                "speed": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "x-quantity": "speed",
+                      "x-unit-key": "speed_unit",
+                      "default": 1.0,
+                      "description": "Belt speed at the start of the run; a later block may change it."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": 1.0,
+                  "description": "Belt speed at the start of the run; a later block may change it.",
+                  "x-quantity": "speed",
+                  "x-unit-key": "speed_unit"
+                },
+                "speed_unit": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(base|(mm|cm|m|km)/(ms|s|min|h|day|week|month|year))$",
+                      "default": "base",
+                      "description": "Unit of `speed`: \"base\" (the model's) or one of its quantity's units."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": "base",
+                  "description": "Unit of `speed`: \"base\" (the model's) or one of its quantity's units."
+                },
+                "pitch": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "x-quantity": "length",
+                      "x-unit-key": "length_unit",
+                      "default": 0.0,
+                      "description": "Chain pitch: a `pitch_type` entity enters at the belt's entry every pitch of belt travel, the first at the start, so a slower belt keeps the spacing. 0 = none."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": 0.0,
+                  "description": "Chain pitch: a `pitch_type` entity enters at the belt's entry every pitch of belt travel, the first at the start, so a slower belt keeps the spacing. 0 = none.",
+                  "x-quantity": "length",
+                  "x-unit-key": "length_unit"
+                },
+                "pitch_type": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "default": "CARRIER",
+                      "description": "Entity type of what the chain pitch brings (a carrier)."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": "CARRIER",
+                  "description": "Entity type of what the chain pitch brings (a carrier)."
+                },
+                "control": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "Line control: {\"linked\": [FLOWBELT names sharing this belt's speed], \"rules\": [{\"rule\": \"fill\", \"at\", \"length\", \"below\"} | {\"rule\": \"crowd\", \"at\", \"length\", \"above\"} | {\"rule\": \"stop\", \"at\", \"length\"} | {\"rule\": \"missed\", \"interval\", \"above\"}, each but stop with \"speed\" (a fraction of this belt's speed) or \"stop\": true, and \"belt\"? (a linked one)], \"reject\"?}. The line runs stopped while a stop is asked, else at the lowest speed asked. Lengths in the unit of `length`, the interval in the model's. Empty: none."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "Line control: {\"linked\": [FLOWBELT names sharing this belt's speed], \"rules\": [{\"rule\": \"fill\", \"at\", \"length\", \"below\"} | {\"rule\": \"crowd\", \"at\", \"length\", \"above\"} | {\"rule\": \"stop\", \"at\", \"length\"} | {\"rule\": \"missed\", \"interval\", \"above\"}, each but stop with \"speed\" (a fraction of this belt's speed) or \"stop\": true, and \"belt\"? (a linked one)], \"reject\"?}. The line runs stopped while a stop is asked, else at the lowest speed asked. Lengths in the unit of `length`, the interval in the model's. Empty: none."
+                },
+                "zones": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Zones of equal length, zone 1 at the exit."
+                        },
+                        "release_delay": {
+                          "type": "number",
+                          "minimum": 0,
+                          "default": 0,
+                          "description": "A zone's restart delay per zone from the exit, in `time_unit`."
+                        },
+                        "time_unit": {
+                          "type": "string",
+                          "enum": [
+                            "base",
+                            "milliseconds",
+                            "seconds",
+                            "minutes",
+                            "hours",
+                            "days",
+                            "weeks",
+                            "months",
+                            "years"
+                          ],
+                          "default": "base",
+                          "description": "Unit of `release_delay`: \"base\" (the model's) or one of seconds/minutes/hours/days."
+                        }
+                      },
+                      "dependentRequired": {
+                        "release_delay": [
+                          "count"
+                        ],
+                        "time_unit": [
+                          "count"
+                        ]
+                      },
+                      "additionalProperties": false,
+                      "default": {},
+                      "description": "{\"width\", \"count\"}: the belt's width (unit of `length`) cut into lanes across, for missed products by zone, zone 1 on the right looking downstream. Empty: no zone table."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "{\"width\", \"count\"}: the belt's width (unit of `length`) cut into lanes across, for missed products by zone, zone 1 on the right looking downstream. Empty: no zone table."
                 }
               },
               "required": [],
@@ -6696,6 +7240,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -6934,6 +7486,14 @@
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
             },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
             "locals": {
               "type": "object",
               "description": "Submodel parameter bindings, written by flattening; not authored by hand."
@@ -7112,6 +7672,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -7336,6 +7904,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -7865,6 +8441,403 @@
           "additionalProperties": false
         },
         {
+          "title": "PICKCELL",
+          "description": "Robot that picks products off flow belts into carriers. One robot with a multi-cup tool, its pick and place areas, a strategy, and gated moves timed by a timing table or the robot's speed. Use it for a delta or other picker over FLOWBELT belts; it takes no links. For a robot that loads a carrier waiting at a station, use BATCH with a robot.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Unique block name; the model's identifier for it."
+            },
+            "description": {
+              "type": "string",
+              "description": "Label shown on the canvas."
+            },
+            "type": {
+              "const": "PICKCELL"
+            },
+            "position": {
+              "$ref": "#/$defs/point",
+              "description": "Block CENTRE in scene units."
+            },
+            "layout_position": {
+              "$ref": "#/$defs/point",
+              "description": "Where the block sits on the FLOOR PLAN, in layout units. Absent for a block that has never been placed in layout mode, and unnecessary for one attached to a network node."
+            },
+            "layout_rotation": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360,
+              "description": "How the block is turned on the FLOOR PLAN, in degrees CLOCKWISE as seen on screen (+x east, +y south); 0 or absent means unturned. Layout view only -- the schematic is never rotated. An asset's own network nodes are stored already turned."
+            },
+            "asset_3d": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]+/[a-z0-9_]+$",
+              "description": "The library mesh the 3D view draws for this block, written \"library/asset\" (for example \"automation/irb6700\"). Display only: a run never reads it. Absent means the view draws its own default shape."
+            },
+            "label_offset": {
+              "$ref": "#/$defs/point",
+              "description": "Where the block's NAME label was dragged to , in scene units from its default anchor, measured in the UNROTATED frame. Absent means the default position. Editor-only."
+            },
+            "counter_offsets": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/point"
+              },
+              "description": "Where the block's counters were dragged to, keyed `out`, `exit:<branch>` or `entry:<port>`, in scene units from each counter's default place. Absent means every counter is home. Editor-only."
+            },
+            "queue_row": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": false,
+              "properties": {
+                "anchor": {
+                  "$ref": "#/$defs/point",
+                  "description": "Where the row starts, [x, y] normalised over the asset's picture (-1..2)."
+                },
+                "direction": {
+                  "type": "number",
+                  "minimum": 0,
+                  "exclusiveMaximum": 360,
+                  "description": "Which way the row runs, in degrees clockwise from +x in the asset's own unturned frame (0 right, 90 down, 180 left, 270 up)."
+                },
+                "slots": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "How many places the row has, e.g. a roller table's; the 2D player draws them numbered with a 'label n/N' counter and an entity past the last one as an overflow."
+                },
+                "frees": {
+                  "enum": [
+                    "leave",
+                    "move_end"
+                  ],
+                  "description": "When a slot frees: when its entity leaves (default) or when its timed move out ends (a lift that holds its spot)."
+                },
+                "label": {
+                  "type": "string",
+                  "description": "The counter's name, e.g. 'Exit'."
+                },
+                "count_at": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "minimum": -1000,
+                      "maximum": 1000
+                    },
+                    {
+                      "type": "number",
+                      "minimum": -1000,
+                      "maximum": 1000
+                    },
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "The 3D count label's offset, [dx, dz, h] in metres from its place on the floor: along the block's edge, outward, and a height (above 0 raises it)."
+                },
+                "cell": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "The 3D pad cell, [w, d, h] in metres, over the block's own."
+                }
+              },
+              "description": "A placed asset's own queue row: where its waiting entities line up past its seats, over the picture's queue_anchor and queue_direction, so a row can be turned away from a neighbour. Absent means the asset's own row. It never changes a run; with slots the run counts the arrivals that find them full (the slot_summary frame)."
+            },
+            "layer": {
+              "type": "string",
+              "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
+            "locals": {
+              "type": "object",
+              "description": "Submodel parameter bindings, written by flattening; not authored by hand."
+            },
+            "instance_place": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "Written when a model is flattened, never by hand: [x, y, rotation] of the placed asset instance the block came from, on the floor plan; one written by hand is ignored."
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "robot": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "default": "",
+                      "description": "Name of a record in \"robots\": its tcp_speed and tcp_accel time the moves when there is no timing table, and a reach check uses its joints. Empty: a timing table is needed."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": "",
+                  "description": "Name of a record in \"robots\": its tcp_speed and tcp_accel time the moves when there is no timing table, and a reach check uses its joints. Empty: a timing table is needed."
+                },
+                "tool": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "The tool: {\"cups\": a layout in metres, \"angle\", \"tcp\": [x, y], \"cup\": {radius, height (extended), held_height (retracted while holding)}, \"plate\"}. Empty: one cup."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "The tool: {\"cups\": a layout in metres, \"angle\", \"tcp\": [x, y], \"cup\": {radius, height (extended), held_height (retracted while holding)}, \"plate\"}. Empty: one cup."
+                },
+                "cup_order": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "default": [],
+                      "description": "Cups to use for one-at-a-time moves: \"lookahead\" (the cup that leaves another free cup nearest the next target) or a fixed list naming every cup once. Empty: lookahead."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": [],
+                  "description": "Cups to use for one-at-a-time moves: \"lookahead\" (the cup that leaves another free cup nearest the next target) or a fixed list naming every cup once. Empty: lookahead."
+                },
+                "pick_areas": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "default": [],
+                      "description": "Where the robot picks: [{\"belt\": a FLOWBELT, \"from\", \"length\", \"width\", \"lateral\"?, \"height\"?, \"search\"?: {\"start\", \"length\"}, \"speed_adjust\"? (place areas)}], metres along the belt from its entry and across it; the area is the robot's software limit, the search stretch (from `from`, may start upstream or run past the exit) holds its candidates."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": [],
+                  "description": "Where the robot picks: [{\"belt\": a FLOWBELT, \"from\", \"length\", \"width\", \"lateral\"?, \"height\"?, \"search\"?: {\"start\", \"length\"}, \"speed_adjust\"? (place areas)}], metres along the belt from its entry and across it; the area is the robot's software limit, the search stretch (from `from`, may start upstream or run past the exit) holds its candidates."
+                },
+                "place_areas": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "default": [],
+                      "description": "Where the robot places, as pick_areas: the carriers on those belts whose entity type has a `carrier` description. speed_adjust a: a drop in the area's upstream, middle or downstream third asks the belt's line for (1 + a), 1 or (1 - a) of its speed until the carrier is full or leaves."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": [],
+                  "description": "Where the robot places, as pick_areas: the carriers on those belts whose entity type has a `carrier` description. speed_adjust a: a drop in the area's upstream, middle or downstream third asks the belt's line for (1 + a), 1 or (1 - a) of its speed until the carrier is full or leaves."
+                },
+                "strategy": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "default": "pick_first",
+                      "description": "\"pick_first\": fill the tool, then empty it. \"plan_first\": wait for a free pocket of the plan's type, then pick the plan's count."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": "pick_first",
+                  "description": "\"pick_first\": fill the tool, then empty it. \"plan_first\": wait for a free pocket of the plan's type, then pick the plan's count."
+                },
+                "plan": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "With plan_first: {\"count\": products per cycle (0: one per cup), \"type\": the product type (absent: any good product)}."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "With plan_first: {\"count\": products per cycle (0: one per cup), \"type\": the product type (absent: any good product)}."
+                },
+                "pick_mode": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "default": "sequential",
+                      "description": "\"sequential\": one product per move. \"concurrent\": one move fills every cup it needs, the tool turned and placed so each cup meets a product within tolerance_pick."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": "sequential",
+                  "description": "\"sequential\": one product per move. \"concurrent\": one move fills every cup it needs, the tool turned and placed so each cup meets a product within tolerance_pick."
+                },
+                "place_mode": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "default": "sequential",
+                      "description": "\"sequential\": one pocket per move. \"concurrent\": one move empties the tool."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": "sequential",
+                  "description": "\"sequential\": one pocket per move. \"concurrent\": one move empties the tool."
+                },
+                "same_carrier": {
+                  "anyOf": [
+                    {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "With a concurrent place: every product of the move goes into one carrier."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": false,
+                  "description": "With a concurrent place: every product of the move goes into one carrier."
+                },
+                "pick_policy": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "How pick candidates are ranked: {\"preset\"?, \"filter\"?, \"key\"?, \"then\"?} (presets: exit, x_low_first, x_high_first, y_low_first, y_high_first, band, band_else_exit). Empty: exit."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "How pick candidates are ranked: {\"preset\"?, \"filter\"?, \"key\"?, \"then\"?} (presets: exit, x_low_first, x_high_first, y_low_first, y_high_first, band, band_else_exit). Empty: exit."
+                },
+                "place_policy": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "How pockets are ranked, as pick_policy (presets: exit, x_low_first, x_high_first, y_low_first, y_high_first, emptiest_carrier, only_empty, fill_limit). Empty: exit."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "How pockets are ranked, as pick_policy (presets: exit, x_low_first, x_high_first, y_low_first, y_high_first, emptiest_carrier, only_empty, fill_limit). Empty: exit."
+                },
+                "moves": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "{\"lift\", \"multi_pick_lift\" (between picks of one sequential pick), \"tracking_pick\", \"tracking_place\" (seconds the tool follows the belt), \"tolerance_pick\", \"tolerance_place\", \"pick_angles\", \"place_angles\" (degrees from the belt's heading), \"on_limit\": \"drop\" or \"stop\"}, metres and seconds."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "{\"lift\", \"multi_pick_lift\" (between picks of one sequential pick), \"tracking_pick\", \"tracking_place\" (seconds the tool follows the belt), \"tolerance_pick\", \"tolerance_place\", \"pick_angles\", \"place_angles\" (degrees from the belt's heading), \"on_limit\": \"drop\" or \"stop\"}, metres and seconds."
+                },
+                "timing": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "{\"table\"?: {\"name\", \"rows\": [[\"ptp\" or \"lift\", \"empty\" or \"loaded\", mm, s], ...], \"at_override\"}, \"override_pick\", \"override_place\", \"rule\": \"linear\" or \"fixed\", \"yaw_speed\": degrees a second (default: the robot's yaw axis speed, else 1200)}. No table: the robot's tcp_speed and tcp_accel."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "{\"table\"?: {\"name\", \"rows\": [[\"ptp\" or \"lift\", \"empty\" or \"loaded\", mm, s], ...], \"at_override\"}, \"override_pick\", \"override_place\", \"rule\": \"linear\" or \"fixed\", \"yaw_speed\": degrees a second (default: the robot's yaw axis speed, else 1200)}. No table: the robot's tcp_speed and tcp_accel."
+                },
+                "reach": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "{\"at\": [x, y]}: the robot's base on the floor plan, metres; a meeting its joints cannot reach is refused (needs `robot`). Empty: no check."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "{\"at\": [x, y]}: the robot's base on the floor plan, metres; a meeting its joints cannot reach is refused (needs `robot`). Empty: no check."
+                },
+                "home": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "default": [],
+                      "description": "Where the tool starts, [x, y, z] in metres (floor plan x and y). Empty: over the first pick area's middle, a lift above it."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": [],
+                  "description": "Where the tool starts, [x, y, z] in metres (floor plan x and y). Empty: over the first pick area's middle, a lift above it."
+                },
+                "types": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "{\"reject\": the product type never picked (REJECT), \"wildcard\": the type that matches any other (ANY)}; names compare without case."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "{\"reject\": the product type never picked (REJECT), \"wildcard\": the type that matches any other (ANY)}; names compare without case."
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "meta": {
+              "$ref": "#/$defs/meta",
+              "description": "Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it."
+            }
+          },
+          "required": [
+            "name",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
           "title": "PROCESS",
           "description": "Machine, workstation or service step: a part, order or customer waits for a resource (machine, operator, server), is processed for a time, then frees it. Seize, delay and release fused in one block; `action` selects which of the three steps run (\"Seize Delay Release\", \"Seize Delay\", \"Delay Release\", \"Delay\"), so the same block type covers a self-contained service, the start or end of a hold split across two blocks, or a plain timed delay. The most-used block for a simple resource-backed service step.",
           "type": "object",
@@ -7983,6 +8956,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -8476,6 +9457,20 @@
                   ],
                   "default": false,
                   "description": "With on_preempt \"restart\" only: draw a FRESH service time from this block's own random stream on each restart, instead of repeating the same sample. Off (the default) repeats it."
+                },
+                "on": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "default": {},
+                      "description": "A station on a belt: {\"belt\": a CONVEYOR, \"at\": where it starts (a distance from the belt's entry, in the belt's length unit), \"length\": how much belt it covers (default one spacing), \"mode\", \"side\"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode \"stop_belt\" (the default): the whole belt stands while it holds an item. \"pass\" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. \"side\": the item is taken off beside the belt (on `side`, \"left\" or \"right\") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt."
+                    },
+                    {
+                      "$ref": "#/$defs/structural_argument"
+                    }
+                  ],
+                  "default": {},
+                  "description": "A station on a belt: {\"belt\": a CONVEYOR, \"at\": where it starts (a distance from the belt's entry, in the belt's length unit), \"length\": how much belt it covers (default one spacing), \"mode\", \"side\"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode \"stop_belt\" (the default): the whole belt stands while it holds an item. \"pass\" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. \"side\": the item is taken off beside the belt (on `side`, \"left\" or \"right\") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt."
                 }
               },
               "required": [],
@@ -8611,6 +9606,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -8820,6 +9823,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -9095,6 +10106,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -9394,6 +10413,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -9839,6 +10866,14 @@
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
             },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
             "locals": {
               "type": "object",
               "description": "Submodel parameter bindings, written by flattening; not authored by hand."
@@ -10032,6 +11067,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -10406,6 +11449,14 @@
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
             },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
             "locals": {
               "type": "object",
               "description": "Submodel parameter bindings, written by flattening; not authored by hand."
@@ -10665,6 +11716,14 @@
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
             },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
             "locals": {
               "type": "object",
               "description": "Submodel parameter bindings, written by flattening; not authored by hand."
@@ -10857,6 +11916,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -11051,6 +12118,14 @@
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
             },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
             "locals": {
               "type": "object",
               "description": "Submodel parameter bindings, written by flattening; not authored by hand."
@@ -11216,6 +12291,14 @@
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
             },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
+            },
             "locals": {
               "type": "object",
               "description": "Submodel parameter bindings, written by flattening; not authored by hand."
@@ -11380,6 +12463,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -11596,6 +12687,14 @@
             "layer": {
               "type": "string",
               "description": "The block's user layer, which the 3D view shows or hides as one (view.layers). Display only."
+            },
+            "fill": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ],
+              "description": "How full the block's racking is drawn in the 3D view: \"stock\", \"empty\", a number 0 to 1, or {\"amount\", \"item\" (an entity type), \"from\" (a block whose stock it follows)}. Display only."
             },
             "locals": {
               "type": "object",
@@ -11905,7 +13004,7 @@
         },
         "shape": {
           "type": "string",
-          "description": "The shape the editor draws for these entities, such as \"circle\"."
+          "description": "The shape the editor draws for these entities, such as \"circle\". A solid (\"cube\", \"sphere\", \"hemisphere\", \"cylinder\", \"cone\", \"capsule\" or \"torus\") is also drawn as that solid in 3D, filling the type's size."
         },
         "color": {
           "type": "string",
@@ -11937,6 +13036,377 @@
               "type": "number",
               "x-quantity": "length",
               "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "carrier": {
+          "type": "object",
+          "description": "Draw this type as a carrier (D1736): a tray, tote or crate at the row's size, with pockets at `slots` (none: an open carrier). Empty or absent: the type keeps its usual look. Optional: an `outline` given or sized from the slots, `wall` and `margin`, a `pocket` shape, and each slot's `capacity`, `type` and fill `priority` (D1750-D1752).",
+          "properties": {
+            "shape": {
+              "type": "string",
+              "enum": [
+                "tray",
+                "tote",
+                "crate"
+              ]
+            },
+            "slots": {
+              "type": "object",
+              "description": "Places in metres from the middle (x along, y across): a centred row, a centred grid listed row by row, explicit offsets [x, y] or [x, y, angle], a ring, or layers of these filled bottom first.",
+              "properties": {
+                "row": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pitch": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "count"
+                  ],
+                  "additionalProperties": false
+                },
+                "grid": {
+                  "type": "object",
+                  "properties": {
+                    "rows": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "cols": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pitch": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  },
+                  "required": [
+                    "rows",
+                    "cols",
+                    "pitch"
+                  ],
+                  "additionalProperties": false
+                },
+                "offsets": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 3
+                  }
+                },
+                "ring": {
+                  "type": "object",
+                  "description": "count places on a circle, sized by one of radius, pitch (centre to centre) or gap (edge to edge); centre adds a place in the middle.",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "radius": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "pitch": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "gap": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "centre": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "count"
+                  ],
+                  "additionalProperties": false,
+                  "oneOf": [
+                    {
+                      "required": [
+                        "radius"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "pitch"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "gap"
+                      ]
+                    }
+                  ]
+                },
+                "layers": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "row": {
+                        "type": "object",
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "pitch": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "grid": {
+                        "type": "object",
+                        "properties": {
+                          "rows": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "cols": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "pitch": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                          }
+                        },
+                        "required": [
+                          "rows",
+                          "cols",
+                          "pitch"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "offsets": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 2,
+                          "maxItems": 3
+                        }
+                      },
+                      "ring": {
+                        "type": "object",
+                        "description": "count places on a circle, sized by one of radius, pitch (centre to centre) or gap (edge to edge); centre adds a place in the middle.",
+                        "properties": {
+                          "count": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "radius": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "pitch": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "gap": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "centre": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "count"
+                        ],
+                        "additionalProperties": false,
+                        "oneOf": [
+                          {
+                            "required": [
+                              "radius"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "pitch"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "gap"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "minProperties": 1,
+                    "maxProperties": 1,
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "outline": {
+              "description": "\"rect\" or \"round\": sized from the slots; or a given {rect: [length, width]} or {round: radius}.",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "rect",
+                    "round"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "description": "A rectangle {rect: [length, width]} or a circle {round: radius}, in metres.",
+                  "properties": {
+                    "rect": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    "round": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "minProperties": 1,
+                  "maxProperties": 1,
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "wall": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Wall thickness, metres (0)."
+            },
+            "margin": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Clearance between the slots and the wall, metres (0)."
+            },
+            "pocket": {
+              "type": "object",
+              "description": "A rectangle {rect: [length, width]} or a circle {round: radius}, in metres.",
+              "properties": {
+                "rect": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "round": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "minProperties": 1,
+              "maxProperties": 1,
+              "additionalProperties": false
+            },
+            "capacity": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Parts a slot holds, stacked (1)."
+            },
+            "type": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The part type a slot takes; null takes any (null)."
+            },
+            "per_slot": {
+              "type": "array",
+              "description": "Per slot, by its index in load order: its own capacity, type, priority (lowest fills first; default its layer), angle and pocket.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "capacity": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "type": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "priority": {
+                    "type": "integer"
+                  },
+                  "angle": {
+                    "type": "number"
+                  },
+                  "pocket": {
+                    "type": "object",
+                    "description": "A rectangle {rect: [length, width]} or a circle {round: radius}, in metres.",
+                    "properties": {
+                      "rect": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "minItems": 2,
+                        "maxItems": 2
+                      },
+                      "round": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "minProperties": 1,
+                    "maxProperties": 1,
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "index"
+                ],
+                "additionalProperties": false
+              }
             }
           },
           "additionalProperties": false
@@ -15250,6 +16720,29 @@
           "exclusiveMinimum": 0,
           "default": 1.0
         },
+        "traffic": {
+          "type": "object",
+          "description": "Vehicle spacing (D1731), off when absent: every network vehicle holds room on the floor, keeps its fleet's length plus `gap_m` behind the one ahead, and a two-way segment is two lanes (one with `single_track`), each `lane_width_m` wide (a segment's own, else this one's; absent, the widest vehicle plus `gap_m`). A run that locks up stops with a deadlock error.",
+          "properties": {
+            "spacing": {
+              "type": "boolean",
+              "default": false,
+              "description": "Turns vehicle spacing on."
+            },
+            "gap_m": {
+              "type": "number",
+              "minimum": 0,
+              "default": 1.0,
+              "description": "Metres kept clear between two vehicles."
+            },
+            "lane_width_m": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Metres from one lane's centre line to the other's on a two-lane segment (each lane's width); a segment's own `lane_width_m` overrides it. Absent, a lane is the widest vehicle plus `gap_m` wide. Narrower, vehicles still pass and W_NETWORK_LANE_NARROW names the size they need."
+            }
+          },
+          "additionalProperties": false
+        },
         "nodes": {
           "type": "array",
           "items": {
@@ -15271,7 +16764,11 @@
                   "null"
                 ],
                 "minimum": 1,
-                "description": "Recorded, not enforced in this build."
+                "description": "Vehicles that may stand on it at once under vehicle spacing (`traffic`); recorded only otherwise."
+              },
+              "height": {
+                "type": "number",
+                "description": "Height above the floor in metres, display only: a mover on a segment is drawn at the height interpolated between its two nodes (an aircraft on its approach or climb). Travel times ignore it."
               }
             },
             "required": [
@@ -15318,6 +16815,17 @@
               "two_way": {
                 "type": "boolean",
                 "default": true
+              },
+              "single_track": {
+                "type": "boolean",
+                "default": false,
+                "description": "Under vehicle spacing (`traffic`), a two-way segment is two lanes, one each way; true makes it one lane, taken by one vehicle at a time."
+              },
+              "lane_width_m": {
+                "type": "number",
+                "description": "Under vehicle spacing, the width of each of this segment's two lanes in metres, over the network's `traffic.lane_width_m`.",
+                "x-quantity": "length",
+                "exclusiveMinimum": 0
               },
               "speed": {
                 "type": [
@@ -16155,7 +17663,13 @@
           "description": "Inline SVG vehicle picture (24 x 24 artboard, facing east) drawn for each unit on the floor plan; the editor's generic vehicle when absent."
         },
         "length_m": {
-          "description": "Vehicle length in metres for the floor-plan marker (default 2.4).",
+          "description": "Vehicle length in metres for the floor-plan marker (default 2.4), and the room it takes under vehicle spacing.",
+          "x-quantity": "length",
+          "type": "number",
+          "minimum": 0
+        },
+        "width_m": {
+          "description": "Vehicle width in metres under vehicle spacing (default 0.45 of its length).",
           "x-quantity": "length",
           "type": "number",
           "minimum": 0
@@ -17130,6 +18644,10 @@
         "unit": {
           "type": "string",
           "description": "The words after a counter's value."
+        },
+        "empty": {
+          "type": "string",
+          "description": "The words a counter shows after its label while it has no value, such as free (default: -- and its unit)."
         },
         "decimals": {
           "type": "integer",

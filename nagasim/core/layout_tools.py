@@ -1,14 +1,20 @@
 """Pure layout math for the canvas (ROADMAP 2.3 part A #2-#3): align, distribute,
 snap-to-grid, and a deterministic layered auto-layout. No Qt (UI_DESIGN.md rule 2):
 a caller applies the returned `{name: (x, y)}` through `ModelDocument.move_blocks`,
-which is one undo step regardless of how many blocks moved.
+which is one undo step regardless of how many blocks moved. `arrange` is the
+group-aware layout the canvas callers use (frames are groups, D1902), applied by
+`apply_arrangement` as one undo step.
 """
 from __future__ import annotations
 
+import math
+from dataclasses import dataclass, field
+
+from nagasim.core import layout_checks
 from nagasim.core.document import ModelDocument
 
-__all__ = ["align", "distribute", "snap_positions", "auto_layout",
-           "ALIGN_EDGES", "DISTRIBUTE_AXES"]
+__all__ = ["align", "distribute", "snap_positions", "auto_layout", "arrange",
+           "apply_arrangement", "Arrangement", "ALIGN_EDGES", "DISTRIBUTE_AXES"]
 
 # Matches ui/style.py's GRID/BLOCK_W/BLOCK_H; duplicated here (not imported)
 # because core/ must never import ui/ (UI_DESIGN.md rule 1).
@@ -20,6 +26,7 @@ DEFAULT_SIZE = (120.0, 60.0)
 LAYER_GAP_X = 80.0  # between a layer's widest block and the next layer (D760)
 LAYER_SPACING_Y = 100.0
 COMPONENT_GAP_Y = 160.0
+GAP = layout_checks.GAP     # the layout check's distance between any two things (D1903)
 
 ALIGN_EDGES = ("left", "right", "top", "bottom", "center_h", "center_v")
 DISTRIBUTE_AXES = ("horizontal", "vertical")
@@ -29,6 +36,10 @@ Positions = dict  # {name: (x, y)}
 
 def _snap(value: float, grid: int = GRID) -> float:
     return round(value / grid) * grid
+
+
+def _snap_up(value: float, grid: int = GRID) -> float:
+    return math.ceil(round(value / grid, 6)) * grid
 
 
 def snap_positions(positions: Positions, grid: int = GRID) -> Positions:
@@ -298,6 +309,10 @@ def auto_layout(doc: ModelDocument, block_names: list[str] | None = None,
         layer = _layer_component(members, forward)
         order_index = _order_within_layers(members, layer, forward)
         max_slot = max(order_index.values(), default=0)
+        # #2220: a block with more than four output ports is taller than 60; the row pitch
+        # keeps GAP above and below the tallest (100 for 60-high blocks, as before).
+        tallest = max((sizes or {}).get(n, DEFAULT_SIZE)[1] for n in members)
+        pitch = max(LAYER_SPACING_Y, _snap_up(tallest + 2 * GAP))
         widest: dict[int, float] = {}
         for n in members:
             w = (sizes or {}).get(n, DEFAULT_SIZE)[0]
@@ -309,9 +324,9 @@ def auto_layout(doc: ModelDocument, block_names: list[str] | None = None,
             edge += widest.get(li, DEFAULT_SIZE[0]) + LAYER_GAP_X
         for n in members:
             x = layer_x[layer[n]]
-            y = y_offset + order_index[n] * LAYER_SPACING_Y
+            y = y_offset + order_index[n] * pitch
             raw[n] = (x, y)
-        y_offset += (max_slot + 1) * LAYER_SPACING_Y + COMPONENT_GAP_Y
+        y_offset += (max_slot + 1) * pitch + COMPONENT_GAP_Y
 
     # Anchor the new layout's top-left to the original selection's top-left.
     orig_xs = [doc.blocks[n].position[0] for n in names_order]
@@ -322,3 +337,165 @@ def auto_layout(doc: ModelDocument, block_names: list[str] | None = None,
     dy = min(orig_ys) - min(raw_ys)
     translated = {n: (x + dx, y + dy) for n, (x, y) in raw.items()}
     return snap_positions(translated)
+
+
+# -- group-aware auto-layout (D1902) --------------------------------------------------------------
+# Frames are groups: each frame's blocks get the layered layout inside it, below its title, and
+# the frame grows to hold them; frames keep their reading order and are pushed apart; blocks in
+# no frame go below the frames. Sizes are the engine's estimates (`layout_checks.block_size`),
+# never smaller than the editor's, so an arranged model passes the layout check.
+HEADING_BAND = 60.0     # a note or counter this close under a frame's top heads the frame
+
+
+@dataclass
+class Arrangement:
+    blocks: dict = field(default_factory=dict)        # name -> new centre (x, y)
+    annotations: dict = field(default_factory=dict)   # id -> changed fields (rect, position, points)
+
+
+def _bbox(positions: Positions, sizes: dict) -> tuple[float, float, float, float]:
+    boxes = [(x - sizes[n][0] / 2, y - sizes[n][1] / 2, x + sizes[n][0] / 2, y + sizes[n][1] / 2)
+             for n, (x, y) in positions.items()]
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes),
+            max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def _shifted(positions: Positions, dx: float, dy: float) -> Positions:
+    return {n: (x + dx, y + dy) for n, (x, y) in positions.items()}
+
+
+def _moved_fields(entry: dict, dx: float, dy: float) -> dict:
+    """The fields of annotation *entry* moved by (dx, dy)."""
+    if isinstance(entry.get("rect"), list) and len(entry["rect"]) >= 4:
+        x, y, w, h = entry["rect"][:4]
+        return {"rect": [x + dx, y + dy, w, h, *entry["rect"][4:]]}
+    if isinstance(entry.get("points"), list):
+        return {"points": [[p[0] + dx, p[1] + dy, *p[2:]] for p in entry["points"]]}
+    if isinstance(entry.get("position"), list) and len(entry["position"]) >= 2:
+        x, y = entry["position"][:2]
+        return {"position": [x + dx, y + dy, *entry["position"][2:]]}
+    return {}
+
+
+def _content_top(frame, things) -> float:
+    """Where a frame's blocks may start: below its title band, else below a heading note or
+    counter in its top HEADING_BAND units, else its top."""
+    top = frame.box[1]
+    if any(t.kind == "title" and t.key == frame.key for t in things):
+        return top + layout_checks.TITLE_H
+    heads = [t.box[3] for t in layout_checks.members(frame, things)
+             if t.kind in ("text", "counter") and t.box[1] < top + HEADING_BAND]
+    return max(heads) if heads else top
+
+
+def arrange(level, block_names: list[str] | None = None) -> Arrangement:
+    """The group-aware layout of *block_names* (default: every block) on *level*, not yet
+    applied (`apply_arrangement`). Without frames it is `auto_layout` at the estimated sizes.
+    A selection is laid out per frame, anchored at its own top-left; its frames grow to fit
+    but do not move."""
+    things = layout_checks.things_from_level(level)
+    sizes = {t.key: (t.box[2] - t.box[0], t.box[3] - t.box[1])
+             for t in things if t.kind == "block"}
+    names = [n for n in (block_names if block_names is not None else level.blocks)
+             if n in level.blocks]
+    frames = sorted((t for t in things if t.kind == "frame"), key=lambda t: (t.box[1], t.box[0]))
+    # A frame inside another is not a group of its own: it moves with the outer one (and the
+    # layout check reports the nesting).
+    frames = [f for f in frames if not any(o is not f and layout_checks.inside(f.box, o.box)
+                                           and o.box != f.box for o in frames)]
+    if not names:
+        return Arrangement()
+    if not frames:
+        return Arrangement(auto_layout(level, names, sizes))
+
+    def frame_of(name: str):
+        x, y = level.blocks[name].position
+        for f in frames:
+            if f.box[0] <= x <= f.box[2] and f.box[1] <= y <= f.box[3]:
+                return f
+        return None
+
+    groups: dict[str, list[str]] = {f.key: [] for f in frames}
+    loose: list[str] = []
+    for n in names:
+        f = frame_of(n)
+        (groups[f.key] if f is not None else loose).append(n)
+
+    result = Arrangement()
+    rects = {f.key: list(f.box) for f in frames}      # left, top, right, bottom as laid out
+    for f in frames:
+        group = groups[f.key]
+        if not group:
+            continue
+        laid = auto_layout(level, group, sizes)
+        if block_names is None:
+            box = _bbox(laid, sizes)
+            dx = _snap_up(f.box[0] + GAP - box[0])
+            dy = _snap_up(_content_top(f, things) + GAP - box[1])
+            laid = _shifted(laid, dx, dy)
+        box = _bbox(laid, sizes)
+        rect = rects[f.key]
+        rect[2] = max(rect[2], rect[0] + _snap_up(box[2] + GAP - rect[0]))
+        rect[3] = max(rect[3], rect[1] + _snap_up(box[3] + GAP - rect[1]))
+        result.blocks.update(laid)
+
+    shifts = {f.key: (0.0, 0.0) for f in frames}
+    if block_names is None:
+        placed: list[list[float]] = []
+        for f in frames:
+            rect = rects[f.key]
+            moved = True
+            while moved:
+                moved = False
+                for other in placed:
+                    if layout_checks.gap(tuple(rect), tuple(other)) < GAP:
+                        right = other[2] + GAP - rect[0]
+                        down = other[3] + GAP - rect[1]
+                        dx, dy = (right, 0.0) if right < down else (0.0, down)
+                        rect[0] += dx
+                        rect[2] += dx
+                        rect[1] += dy
+                        rect[3] += dy
+                        sx, sy = shifts[f.key]
+                        shifts[f.key] = (sx + dx, sy + dy)
+                        moved = True
+            placed.append(rect)
+        for f in frames:
+            dx, dy = shifts[f.key]
+            if dx or dy:
+                result.blocks.update(_shifted({n: result.blocks[n] for n in groups[f.key]}, dx, dy))
+        if loose:
+            laid = auto_layout(level, loose, sizes)
+            box = _bbox(laid, sizes)
+            left = min(r[0] for r in rects.values())
+            bottom = max(r[3] for r in rects.values())
+            laid = _shifted(laid, _snap(left - box[0]), _snap_up(bottom + COMPONENT_GAP_Y - box[1]))
+            result.blocks.update(laid)
+    elif loose:
+        result.blocks.update(auto_layout(level, loose, sizes))
+
+    entries = {e.get("id"): e for e in level.annotations if isinstance(e, dict)}
+    for f in frames:
+        rect, dx, dy = rects[f.key], *shifts[f.key]
+        if tuple(rect) != f.box:
+            x, y, *rest = entries[f.key]["rect"]
+            w, h = rect[2] - rect[0], rect[3] - rect[1]
+            result.annotations[f.key] = {"rect": [rect[0], rect[1], w, h, *rest[2:]]}
+        if dx or dy:
+            for t in layout_checks.members(f, things):
+                if t.kind != "block" and t.key in entries and t.key not in result.annotations:
+                    changed = _moved_fields(entries[t.key], dx, dy)
+                    if changed:
+                        result.annotations[t.key] = changed
+    return result
+
+
+def apply_arrangement(level, arrangement: Arrangement, label: str = "Auto-arrange") -> int:
+    """Write *arrangement* to *level* as one undo step; the number of blocks that moved."""
+    moved = sum(1 for n, p in arrangement.blocks.items()
+                if n in level.blocks and tuple(level.blocks[n].position) != tuple(p))
+    with level.transaction(label):
+        level.move_blocks(arrangement.blocks, label=label)
+        for ann_id, fields in arrangement.annotations.items():
+            level.update_annotation(ann_id, **fields)
+    return moved

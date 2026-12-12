@@ -678,10 +678,12 @@ def test_the_warehouse_example_shows_the_geometry_driving_the_KPIs():
     assert _fleet(more, "Avg Request Wait") < _fleet(base, "Avg Request Wait")
 
     # A dispatching rule changes the deadheading and nothing else: the same
-    # loads travel the same loaded metres either way.
+    # loads travel the same loaded metres either way. With vehicles keeping room
+    # (D1745) the waits differ, so one more load can finish inside the window
+    # (367 trips against 366 in one replication): equal within 1 per cent.
     fifo = run(by_name["FIFO dispatch"])
     assert _fleet(fifo, "Distance Empty") > _fleet(base, "Distance Empty")
-    assert _fleet(fifo, "Distance Loaded") == pytest.approx(_fleet(base, "Distance Loaded"))
+    assert _fleet(fifo, "Distance Loaded") == pytest.approx(_fleet(base, "Distance Loaded"), rel=1e-2)
 
 
 def _fleet(results, column):

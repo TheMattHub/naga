@@ -91,6 +91,7 @@
   "player.nothing": "Nothing was recorded.",
   "player.truncated": " The recording stopped at its limit of {n} events: the run went on after t = {t}.",
   "player.cut": "Recording cut at t = {t}",
+  "player.window": "Recording from t = {a} to {b}",
 
   "result.tip_yours": "yours {value}",
   "result.tip_range": " ({range})",

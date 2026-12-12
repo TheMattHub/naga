@@ -648,15 +648,17 @@ def test_a_load_a_plant_sees_waiting_for_a_vehicle_waits_at_the_station_it_came_
                                                 for p in problems)
 
 
-@pytest.mark.parametrize("log, why", [
-    ([_said("agv/0/node", "A", 2.0)], "not every vehicle reports a node"),          # 1 of 2
-    ([_said("agv/0/node", "A", 2.0), _said("agv/1/node", "B", 2.0), _said("agv/1/load", "9", 3.0)],
-     "an item no signal places"),
+@pytest.mark.parametrize("units, log, why", [
+    # 1 of 2 mapped: a vehicle mapped and silent stands at its start node (D1675), one the
+    # mapping does not observe is unknown
+    ((0,), [_said("agv/0/node", "A", 2.0)], "not every vehicle reports a node"),
+    ((0, 1), [_said("agv/0/node", "A", 2.0), _said("agv/1/node", "B", 2.0),
+              _said("agv/1/load", "9", 3.0)], "an item no signal places"),
 ], ids=["unit not observed", "unseen load"])
-def test_what_a_plant_does_not_say_of_a_fleet_is_named_and_the_twin_refuses(log, why, tmp_path):
+def test_what_a_plant_does_not_say_of_a_fleet_is_named_and_the_twin_refuses(units, log, why, tmp_path):
     model = _yard(2)
     model["simulation"]["time_unit"] = "seconds"
-    mapping = _yard_mapping((0, 1))
+    mapping = _yard_mapping(units)
     _events, mapper = plant.replay(mapping, model, log)
     doc, problems = state.from_plant(model, mapper.snapshot())
     assert "fleets" not in doc["state"] and any(why in p.message for p in problems)
@@ -670,7 +672,7 @@ def test_what_a_plant_does_not_say_of_a_fleet_is_named_and_the_twin_refuses(log,
     assert any("the plant mapping does not observe" in p["message"] for p in result["problems"])
 
 
-@pytest.mark.parametrize("mapped", [False, True], ids=["G not mapped", "one of G's two silent"])
+@pytest.mark.parametrize("mapped", [False, True], ids=["G not mapped", "one of G's two not mapped"])
 def test_a_twin_with_one_fleet_observed_and_one_not_refuses(mapped, tmp_path):
     """Review finding 4: fleet F is observed whole, fleet G not (or half): G would start as
     declared under a plant that says otherwise (D270), so every fleet not written is said
@@ -682,7 +684,7 @@ def test_a_twin_with_one_fleet_observed_and_one_not_refuses(mapped, tmp_path):
     mapping, log = _yard_mapping(), [_said("agv/0/node", "A", 2.0)]
     if mapped:
         mapping["signals"] += [{"key": f"g/{unit}/node", "as": "vehicle", "fleet": "G", "unit": unit,
-                                "nodes": {"A": "a", "C": "c"}} for unit in (0, 1)]
+                                "nodes": {"A": "a", "C": "c"}} for unit in (0,)]     # D1675
         log.append(_said("g/0/node", "C", 2.0))
     _events, mapper = plant.replay(mapping, model, log)
     doc, problems = state.from_plant(model, mapper.snapshot())

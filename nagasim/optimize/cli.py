@@ -174,7 +174,7 @@ def main(argv=None, command: str = "doe") -> int:
         print(problem)
         return 2
     try:
-        args.controllers = load_controllers(args.controllers)
+        args.controllers = load_controllers(args.controllers, args.model)
     except ValueError as exc:
         print(f"--controllers: {exc}")
         return 2

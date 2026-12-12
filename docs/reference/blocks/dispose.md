@@ -76,9 +76,9 @@ print(round(results.kpi("system/Avg Throughput Time"), 2), "time units in the mo
 
 ## Used in
 
-Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md) and 35 more.
+Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md) and 39 more.
 
-Guides: [Costing](../../modelling-guide/costing.md), [Quick start](../../quickstart.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Coming from SimPy](../../coming-from/simpy.md), [Emulating PLC logic with Open Industry Project](../../emulating-plc-logic.md) and 47 more.
+Guides: [Costing](../../modelling-guide/costing.md), [Pick-and-place lines](../../modelling-guide/pick-and-place.md), [Quick start](../../quickstart.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Coming from SimPy](../../coming-from/simpy.md) and 48 more.
 
 ## See also
 

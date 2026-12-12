@@ -34,6 +34,7 @@ from nagasim.core.export import calendar_of
 from nagasim.core.calendar import date_ticks, run_horizon
 from nagasim.core.stats import ci95
 from nagasim import pagefmt, svgcharts
+from nagasim.experiments import gap_scale
 from nagasim.player import token_css
 
 __all__ = ["build_report", "has_costs", "esc", "fmt", "table", "csp", "source_hash"]     # esc, fmt, table: for `extra_sections`
@@ -417,7 +418,31 @@ def _curated(kpi: str) -> bool:
             or (kpi.startswith("resource/") and kpi.endswith("/Usage % (snapshot)")))
 
 
-def _experiment_html(layout: dict, experiment) -> str:
+def _gap_charts(comparison: pd.DataFrame, baseline: str, kpis=None) -> list[tuple[str, str]]:
+    """(kpi, svg) per KPI: each other scenario's Gap % to *baseline*, its paired interval scaled to
+    percent as the error bar (D1913). The KPIs: *kpis* when given, else the model's own statistics
+    (`user/`), else the system KPIs. A KPI whose baseline mean is 0 has no gap, and no chart."""
+    if comparison.empty or "Gap %" not in comparison:
+        return []
+    present = list(dict.fromkeys(comparison["KPI"]))
+    keys = ([k for k in kpis if k in present] if kpis else
+            [k for k in present if k.startswith("user/")] or [k for k in present if k.startswith("system/")])
+    charts = []
+    for kpi in keys:
+        rows = comparison[comparison["KPI"] == kpi]
+        base = rows[rows["Scenario"] == baseline]["Mean"]
+        others = rows[rows["Scenario"] != baseline]
+        scale = gap_scale(base.iloc[0]) if not base.empty else math.nan
+        if others.empty or not math.isfinite(scale):
+            continue
+        err = [(float(lb) * scale, float(ub) * scale) for lb, ub in zip(others["Diff LB"], others["Diff UB"])]
+        charts.append((kpi, svgcharts.bar_chart(f"Gap to {baseline}: {_kpi_label(kpi)}",
+                                                [str(s) for s in others["Scenario"]],
+                                                [float(v) for v in others["Gap %"]], "Gap %", err=err)))
+    return charts
+
+
+def _experiment_html(layout: dict, experiment, kpis=None) -> str:
     parts = ["<section><h2>Scenarios</h2>"]
 
     scenarios = layout.get("scenarios", [])
@@ -444,12 +469,12 @@ def _experiment_html(layout: dict, experiment) -> str:
         marker = " *" if row["Significant"] else ""
         comp_rows.append([_kpi_cell(row["KPI"]), esc(row["Scenario"]) + marker, fmt(row["Mean"]),
                           fmt(row["LB"]), fmt(row["UB"]), fmt(row["Diff vs baseline"]),
-                          fmt(row["Diff LB"]), fmt(row["Diff UB"])])
+                          fmt(row["Diff LB"]), fmt(row["Diff UB"]), fmt(row.get("Gap %"))])
     parts.append("<h3>Comparison</h3>"
                 "<p class=\"note\">* marks a difference whose confidence interval excludes zero "
                 f"({'paired, common random numbers' if experiment.crn else 'independent samples'}).</p>" +
-                table(["KPI", "Scenario", "Mean", "LB", "UB", "Diff vs baseline", "Diff LB", "Diff UB"],
-                       comp_rows))
+                table(["KPI", "Scenario", "Mean", "LB", "UB", "Diff vs baseline",
+                       "Diff LB", "Diff UB", "Gap %"], comp_rows))
 
     charts = []
     if not curated.empty:
@@ -463,6 +488,12 @@ def _experiment_html(layout: dict, experiment) -> str:
     if charts:
         parts.append("<h3>System KPIs by scenario</h3><div class=\"chart-grid\">" +
                     "".join(f'<div class="chart" title="{esc(kpi)}">{c}</div>' for kpi, c in charts) +
+                    "</div>")
+    bench = getattr(experiment, "baseline", "Baseline")       # a hand-built result may have none
+    gaps = _gap_charts(comparison, bench, kpis)
+    if gaps:
+        parts.append(f"<h3>Gap to {esc(bench)}</h3><div class=\"chart-grid\">" +
+                    "".join(f'<div class="chart" title="{esc(kpi)}">{c}</div>' for kpi, c in gaps) +
                     "</div>")
 
     parts.append("</section>")
@@ -911,7 +942,7 @@ def csp(css: str) -> str:
 
 def build_report(layout: dict, results: dict, *, experiment=None, design=None, optimization=None,
                  calibration=None, forecast=None, surrogate=None, extra_sections=(), plan_risk=None,
-                 title: str | None = None, path=None) -> str:
+                 title: str | None = None, path=None, kpis=None) -> str:
     """Return one self-contained HTML report; write it to *path* when given.
 
     *experiment* is an `experiments.ExperimentResult`, *design* an
@@ -929,7 +960,8 @@ def build_report(layout: dict, results: dict, *, experiment=None, design=None, o
     with `esc`, `fmt` and `table`). *plan_risk* is an "order_risk" DataFrame
     (`planning.plan_risk`, PHASE6 W4 P3/P5, ARCHITECTURE D121/D123): the plan
     CLI's `--risk N` result, shown beside the Schedule section that
-    `results["schedule_log"]` already draws (D120).
+    `results["schedule_log"]` already draws (D120). *kpis* (`naga scenarios --kpi`) are the
+    KPIs of the scenario section's gap chart (D1913).
     """
     title = title or "Naga simulation report"
     # D1239 (S4-11): the report leads with the question it answers: the dashboard's, else the
@@ -983,7 +1015,7 @@ def build_report(layout: dict, results: dict, *, experiment=None, design=None, o
     body = [
         _header_html(layout, heading),
         _results_html(layout, results, experiment),
-        _experiment_html(layout, experiment) if experiment is not None else "",
+        _experiment_html(layout, experiment, kpis) if experiment is not None else "",
         _data_inputs_html(results),
         _validation_html(layout),
         section("System KPIs", ["Metric", "Mean", "95% interval", "Min", "Max"], sys_rows),

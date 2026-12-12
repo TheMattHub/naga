@@ -3,7 +3,7 @@
 
 # Agent tools
 
-The 106 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under the same names. "Reads" marks a tool that changes nothing. Each tool's full description and argument schema is what the server sends an agent; see [Use with an agent](../mcp.md).
+The 108 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under the same names. "Reads" marks a tool that changes nothing. Each tool's full description and argument schema is what the server sends an agent; see [Use with an agent](../mcp.md).
 
 ## core
 
@@ -15,7 +15,7 @@ The 106 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 | `import_event_log` |  | Draft a model from an event log (a CSV or .xlsx of timestamps per case): what happened to each case, activity by activity. |
 | `save_model` |  | Write a model in the workspace to disk as JSON. |
 | `set_model_info` |  | Write the model's info text, one undo step. |
-| `set_view` |  | Set the model's 2D and 3D display, one undo step; an omitted argument keeps its value. |
+| `set_view` |  | Set the model's 2D/3D display and chart cards; an omitted argument keeps its value. |
 | `list_models` | yes | List the models currently open in the workspace, and the model files available under the workspace root. |
 | `get_model_summary` | yes | A compact picture of a model: its blocks with their key parameters, its links in branch order, its resources, and how many problems it has. |
 | `get_model_json` | yes | The complete model layout as the JSON that would be saved to disk. |
@@ -27,7 +27,7 @@ The 106 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 | Tool | Reads | What it does |
 |---|---|---|
 | `add_block` |  | Add one block to a model and optionally set its parameters in the same step (one undo entry). |
-| `update_block` |  | Change a block as one undo entry: merge params, rename, move, relabel, or set its look, queue row or layer. |
+| `update_block` |  | Change a block as one undo entry: merge params, rename, move, relabel, or set its look, queue row, layer or fill. |
 | `remove_blocks` |  | Delete blocks and every link touching them, as one undo entry. |
 | `connect` |  | Link two blocks so entities flow from *source* to *target*, optionally with a transfer delay. |
 | `disconnect` |  | Remove one link. |
@@ -37,14 +37,14 @@ The 106 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 | `set_entity_types` |  | REPLACE the model's entity-type table. |
 | `set_simulation_settings` |  | Set the model's default run settings; only the arguments you pass change. |
 | `set_sd_settings` |  | Turn on the system-dynamics step grid, change it, or remove it (dt null). |
-| `auto_layout` |  | Lay the model's blocks out left to right in a deterministic layered arrangement, one undo entry. |
+| `auto_layout` |  | Lay the model's blocks out left to right in a deterministic layered arrangement, one undo entry; each frame's blocks stay inside it, frames stay apart. |
 | `set_item_code` |  | Write the Python class a submodel definition runs (its item code), one undo step. |
 | `place_piece` |  | Add one belt piece on the floor plan: a CONVEYOR whose `path` is *segments*, starting at (x, y) and travelling at *rotation*. |
 | `place_feeder` |  | Add a belt piece whose end merges into belt *trunk*'s side at *at*: a CONVEYOR placed so that its path ends on the trunk's centreline there, plus the trunk's merge entry and the link from the feeder, in one undo entry. |
 | `set_layout` |  | Place a block on the floor plan: its position and rotation, one undo entry. |
 | `place_transfer` |  | Add a CONVEYOR_TRANSFER (moves each load onto one of its exits) on the floor plan, in one undo entry. |
 | `get_ports` | yes | The ports of a belt piece or transfer module: each one's name, role (in/out), floor pose (x, y metres, heading as in set_layout) and `linked_to`, the "Block.port" ends it is linked to. |
-| `check_layout` | yes | Check the floor layout of belt pieces and transfer modules: open ports (W_CONVEYOR_OPEN_PORT), overlaps (W_CONVEYOR_OVERLAP), linked ports that do not meet (W_CONVEYOR_SNAP) and items under three roller pitches long (W_CONVEYOR_ROLLER_PITCH, never an error). |
+| `check_layout` | yes | Check the layout: canvas things under 20 units apart (W_LAYOUT_OVERLAP, a warning only this tool reports; auto_layout once, then move what is named), and belts and transfers on the floor: open ports (W_CONVEYOR_OPEN_PORT), overlaps (W_CONVEYOR_OVERLAP), ports that do not meet (W_CONVEYOR_SNAP), items under three roller pitches (W_CONVEYOR_ROLLER_PITCH), as `validate_model` lists them. |
 
 ## records
 
@@ -79,9 +79,9 @@ The 106 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 |---|---|---|
 | `check_model_opens` | yes | The open-and-run gate: does the model open in the editor with NO errors, using the plugins this person enabled, and run one replication? Call it before you say a model you built or edited is done; a model that fails it is not done. |
 | `propose_plugin_folder` |  | Propose a plugin folder for the person to trust. |
-| `run_model` |  | Run (simulate) a model over its replications and return a COMPACT KPI digest -- never the raw frames. |
+| `run_model` |  | Run (simulate) a model over its replications and return a COMPACT KPI digest, never the raw frames. |
 | `get_kpi_table` | yes | Page through one results frame of the last `run_model` for this model. |
-| `run_scenarios` |  | Run the model's scenarios (the options) and compare them against the baseline with confidence intervals and a significance verdict: which option is better, and whether the difference is significant. |
+| `run_scenarios` |  | Run the model's scenarios and compare them against the baseline with confidence intervals: which option is better, and whether the difference is significant. |
 | `what_if` |  | Ask "what if I change this?" without editing the model: run the baseline and the changed model on paired seeds, doubling replications (start, 2x, . |
 | `explain_kpi` |  | What makes up a KPI, in one call: its contributors, ranked, each a measured number with its 95% interval, plus one suggested what_if test of the top one (never run). |
 | `investment_case` |  | Run the model's scenarios and price each against the baseline (is an option worth the money?): extra capex, saving per year, payback, NPV and ROI over the `investment` section's horizon, with confidence intervals from several replications. |
@@ -94,7 +94,7 @@ The 106 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 | `forecast` |  | Forecast a short horizon from the model's CURRENT state, with uncertainty bands and event probabilities. |
 | `export` |  | Write the last run's results to a file: an Excel workbook, CSV folder, a self-contained HTML report, or JSON. |
 | `evaluate_policy` |  | Evaluate a built-in controller against a Policy-mode DECIDE. |
-| `fit_surrogate` |  | Run a design of experiments and fit a response-surface surrogate over it -- a fast stand-in for the simulation, for optimisation or what-if exploration without spending more replications. |
+| `fit_surrogate` |  | Run a design of experiments and fit a response-surface surrogate over it: a fast stand-in for the simulation, for optimisation or what-if exploration without more replications. |
 
 ## data
 
@@ -107,7 +107,7 @@ The 106 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 | `get_plant_timeline` | yes | Check a plant mapping against a model and, given a recorded plant log, say what the plant looked like at the log's last instant. |
 | `get_twin_monitor` | yes | What the plant looks like now, as the running twin last wrote it. |
 | `get_twin_forecast` | yes | The running twin's latest forecast, and how its earlier ones compare with what the plant then did. |
-| `get_twin_recommendations` | yes | What the running twin recommends now (what we should do), and what became of its earlier advice. |
+| `get_twin_recommendations` | yes | What the running twin recommends now, and what became of its earlier advice. |
 
 ## reference
 
@@ -143,7 +143,7 @@ The 106 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 | `study_status` | yes | Where a study stands, on one screen: sufficiency, goals, the ten-step checklist, the last version's KPIs with how confident they are (precision of the confidence intervals) and the next step. |
 | `study_update` |  | Record what the study has learned or the person decided (a goal such as at most 5% of people waiting more than 20 minutes; fewer or more replications: set precision): set any of question, decision, mode, size, plan_approved, precision, goals, target, assumptions, sources, validation, experiments, skipped, inside `changes` or (all but decision) as parameters of the same name (a key sent both ways is refused; decision is changes={"decision": ...} only). |
 | `study_add_input` |  | Keep a source of the study in its inputs/ folder: copy a workspace file, or store text (a call transcript, notes). |
-| `study_step` |  | Test one model step: write the whole model, run it, check it, and store it as a new version (or as a draft when it fails). |
+| `study_step` |  | Test one model step: write the whole model, run it, check it, store it as a new version (a failed one is a draft: read "problems", fix). |
 | `study_validate` |  | Check the last model version against a textbook answer and record the validation. |
 | `study_accept` |  | Record that the person accepts the study as it stands. |
 | `study_revert` |  | Go back to an earlier version: it is recorded again as a new version, so no history is lost. |
@@ -183,6 +183,13 @@ The 106 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 | Tool | Reads | What it does |
 |---|---|---|
 | `view_model` | yes | See a model as a picture: its blocks, each where it sits in the editor's process view, and the links between them. |
+
+## cards
+
+| Tool | Reads | What it does |
+|---|---|---|
+| `list_chart_cards` | yes | List the model's chart cards and what it could pin. |
+| `view_chart` | yes | Read a chart card at time t of the last run: text (value, range, trend per series) or svg. |
 
 ## discover
 

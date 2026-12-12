@@ -15,6 +15,7 @@ from nagasim.core import blocking, movers
 from nagasim.core import calendar as cal
 from nagasim.core import motion as timing
 from nagasim.core.battery import battery_of
+from nagasim.core.expressions import ExpressionError, compile_expression
 from nagasim.core.blocks.conveyor import exposed_variables
 from nagasim.core.initial_state import HOLDING_TYPES, KEYS, SECTION, SERVICE_TYPES, has_initial_state
 from nagasim.core.network import block_nodes, build_network
@@ -483,6 +484,8 @@ def _check_entry(c, index, entry) -> None:
             f"{at}/block", block=name,
             hint="an entity waiting at a TRANSFER for its level carries transfer.amount, "
                  "which a plant does not say" if btype == "TRANSFER"
+            else "a STATION passes an entity on in the instant it gets there: give the entry "
+                 "arrives, or name the block after the station" if btype == "STATION"
             else f"inject into one of: {', '.join(HOLDING_TYPES)}",
             fields={"case": "type"}))
         return
@@ -490,6 +493,7 @@ def _check_entry(c, index, entry) -> None:
     _check_attributes(c, entry, name, btype, riding, at)
     count = _check_count_and_age(c, entry, name, at)
     in_service = _check_in_service(c, entry, name, block, btype, count, at)
+    _check_reads(c, entry, name, block, btype, count, in_service, at)
     _check_transfer(c, entry, name, block, btype, count, in_service, at)
     _check_cycle_and_member(c, entry, name, block, btype, in_service, at)
     _check_holds_and_members(c, entry, name, block, count, at)
@@ -534,6 +538,120 @@ def _check_count_and_age(c, entry, name, at) -> int:
             hint="age is how long the entity has already been in the system, in base time units",
             fields={"case": "age"}))
     return count
+
+# D1678: what an entry's own block evaluates on it, before it leaves the block, with the
+# attributes it has at the start (#2117, #2119, #2120). Each entity of an entry is "given" (in
+# service, its end given), "drawn" (in service, its time drawn as the run starts) or "waiting"
+# (queued there, or `arrives` there). A row is checked only where the run is certain to
+# evaluate it; the rest is left to the run, which raises there naming the attribute.
+#
+#   block             expression             checked                         not checked: why
+#   DELAY, SIGNAL     time (dist_params)     drawn, waiting                  given: nothing is drawn
+#   PROCESS, SEIZE    time (dist_params)     drawn; waiting that stays       waiting that may balk or renege
+#                                                                            first (#2120); given
+#   PROCESS (Seize..) setup_key              waiting that stays              in service: no changeover
+#   PROCESS           setup, setup_cost      -                               only on a changeover, which
+#                                                                            the key before decides
+#   PROCESS, SEIZE    balk_if                waiting, no since               since: a wait under way never balks
+#   PROCESS, SEIZE    renege_after           waiting, no deadline, no balk   deadline: kept, not evaluated
+#   PROCESS, SEIZE    the resource's         given, drawn, waiting           a resource set (its rule), Plan,
+#                     ranking_expr           (no balk first)                 a fleet; the holder of held_by
+#   HOLD (Condition)  conditions[0]          waiting                         the rest: all() stops at a false one
+#   MOTION            cycle, setup, queue    -                               not analysed (its own cycle, D444)
+#   BATCH, SEPARATE   member/carrier times   -                               read on a carrier, group or child
+#   MATCH             match_on               -                               a name, not an expression
+#   TRANSPORT, CONVEYOR, TRANSFER, LOGIC, other blocks an entry arrives at  -  not analysed
+# ("stays": the block lets no waiting entity leave unserved: no balk_if it is asked, no
+# renege_after.) One table, read by `_check_reads`; a row is one expression of one block.
+# The check is independent of the run's horizon (D1679, #2121): a read certain to fail when the
+# entity's turn comes is a broken state, refused even if a short run would end before it.
+def _queue(params: dict, btype: str, entry: dict) -> dict:
+    """What a PROCESS or SEIZE does with a waiting entity of *entry* before it serves it."""
+    queues = btype == "SEIZE" or str(params.get("action") or "Seize").startswith("Seize")
+    seizes = queues and bool(params.get("resource_name"))
+    arriving = entry.get("arrives") is not None         # `since` and `deadline` are not applied
+    balks = queues and bool(params.get("balk_if")) and (entry.get("since") is None or arriving)
+    renege = seizes and bool(params.get("renege_after"))
+    return {"queues": queues, "seizes": seizes, "balks": balks, "leaves": balks or renege,
+            "patience": renege and not balks and (entry.get("deadline") is None or arriving)}
+
+
+def _ranking(layout: dict, params: dict) -> list:
+    """The ranking expression of the plain resource a block seizes, when its queue ranks by one."""
+    name = params.get("resource_name")
+    if any(isinstance(s, dict) and s.get("name") == name for s in layout.get("resource_sets") or []):
+        return []
+    found = [r for r in layout.get("resources") or [] if isinstance(r, dict) and r.get("name") == name]
+    ranked = len(found) == 1 and found[0].get("discipline") in ("LowestValueFirst", "HighestValueFirst")
+    return [found[0].get("ranking_expr")] if ranked else []
+
+
+def _first(conditions) -> list:
+    return conditions[:1] if isinstance(conditions, list) else []
+
+
+_STILL = {"queues": False, "seizes": False, "balks": False, "leaves": False, "patience": False}
+
+# (block types, what the refusal names, its texts from (layout, params), where it is certain)
+_READS = (
+    (("DELAY", "SIGNAL", "PROCESS", "SEIZE"), "its time",
+     lambda layout, p: list(p["dist_params"].values()) if isinstance(p.get("dist_params"), dict) else [],
+     lambda q: {"drawn"} | (set() if q["leaves"] else {"waiting"})),
+    (("PROCESS",), "its setup key",
+     lambda layout, p: [p.get("setup_key")] if p.get("setup") or p.get("setup_cost") else [],
+     lambda q: {"waiting"} if q["queues"] and not q["leaves"] else set()),
+    (("PROCESS", "SEIZE"), "its balk condition", lambda layout, p: [p.get("balk_if")],
+     lambda q: {"waiting"} if q["balks"] else set()),
+    (("PROCESS", "SEIZE"), "its patience", lambda layout, p: [p.get("renege_after")],
+     lambda q: {"waiting"} if q["patience"] else set()),
+    (("PROCESS", "SEIZE"), "its queue rank", _ranking,
+     lambda q: ({"given", "drawn"} | (set() if q["balks"] else {"waiting"})) if q["seizes"] else set()),
+    (("HOLD",), "its release condition",
+     lambda layout, p: _first(p.get("conditions")) if p.get("mode") == "Condition" else [],
+     lambda q: {"waiting"}),
+)
+_READ_TYPES = frozenset(t for row in _READS for t in row[0])
+
+
+def _check_reads(c, entry, name, block, btype, count, in_service, at) -> None:
+    """#2117, #2119 (D1676, D1678): an entry carries every attribute its own block is certain to
+    read on it (the table above); else the run raises at its start. Only the block's own
+    expressions: a block further on may be preceded by an ASSIGN."""
+    if count < 1 or btype not in _READ_TYPES:
+        return
+    params = block.get("params") or {}
+    serving = min(in_service, count) if isinstance(in_service, int) and btype in SERVICE_TYPES \
+        and entry.get("arrives") is None else 0
+    told = max(len(entry[k]) if isinstance(entry.get(k), list) else 0 for k in ("ends", "remaining"))
+    given = min(serving, told)
+    present = {k for k, n in (("given", given), ("drawn", serving - given),
+                              ("waiting", count - serving)) if n > 0}
+    queue = _queue(params, btype, entry) if btype in ("PROCESS", "SEIZE") else _STILL
+    attributes = entry.get("attributes") if isinstance(entry.get("attributes"), dict) else {}
+    for types, what, texts, certain in _READS:
+        if btype not in types or not present & certain(queue):
+            continue
+        reads: set = set()
+        for text in texts(c.layout, params):
+            if isinstance(text, str) and text.strip():
+                try:
+                    reads |= compile_expression(text).entity_reads
+                except ExpressionError:     # the block's own problem, said by its validation
+                    continue
+        missing = sorted(reads - set(attributes) - OWN - {"cost"})     # what every entity has
+        if not missing:
+            continue
+        e_type = str(entry.get("e_type") or "DEFAULT")
+        c.problems.append(problem(
+            "E_INITIAL_BLOCK", f"initial_state: block '{name}': {what} reads entity."
+            f"{missing[0]}, which the {e_type} entry does not carry", f"{at}/attributes",
+            block=name,
+            hint=f"give the entry attributes.{missing[0]} (from a plant: map it in the \"at\" "
+                 f"signal's attributes)" + (", or the remaining time of a job in service"
+                                            if what == "its time" else ""),
+            fields={"case": "reads", "e_type": e_type, "attribute": missing[0], "what": what}))
+        return                          # one refusal per entry: its first certain failure
+
 
 def _check_in_service(c, entry, name, block, btype, count, at) -> int:
     """in_service of an entry: how many are already being served, and what that holds."""

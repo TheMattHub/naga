@@ -24,8 +24,9 @@ from nagasim.core.utils import timeout_at
 __all__ = ["Motion", "SPEC"]
 
 # PROCESS params MOTION does not take: the service is the cycle, and MOTION's
-# own `time_unit` (default seconds) replaces PROCESS's (default base).
-_NOT_MOTION = frozenset({"distribution", "dist_params", "time_unit"})
+# own `time_unit` (default seconds) replaces PROCESS's (default base); a station on a belt
+# (`on`) is a PROCESS, DELAY or BATCH, not a MOTION.
+_NOT_MOTION = frozenset({"distribution", "dist_params", "time_unit", "on"})
 
 
 class Motion(Process):

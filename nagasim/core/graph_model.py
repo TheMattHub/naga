@@ -2,6 +2,7 @@ from nagasim.core import blocking, bottleneck, queuerow, sd, timeseries
 from nagasim.core.arealink import AreaLink, is_area_link
 from nagasim.core.base_process import Block
 from nagasim.core.beltpick import belt_meets
+from nagasim.core.stations import FLAT_KEY as STATIONS_KEY, SECTION_KEY, wire as wire_stations
 from nagasim.core.conveyor_path import belt_exit_links, reverse_chains
 from nagasim.core.blocks import Batch, Hold, Match
 from nagasim.core.block_registry import BLOCK_REGISTRY
@@ -322,9 +323,13 @@ class GraphModel:
             if isinstance(blk.get("item"), str):     # a hook LOGIC block of an item with code (D1344)
                 process.item = blk["item"]
 
-            if btype == "CONVEYOR":      # a curved belt's pose comes from the floor plan
+            if BLOCK_REGISTRY[btype].runs_to_limit:   # D1798 (#2180): the KPI window is the run length
+                env.ctx.run_to_limit = True
+            if BLOCK_REGISTRY[btype].floor_posed:     # a curved belt's pose comes from the floor plan
                 process.layout_position = blk.get("layout_position")
                 process.layout_rotation = normalise_rotation(blk.get("layout_rotation"))
+            if isinstance(blk.get(SECTION_KEY), dict):     # a station's belt section (D1861)
+                process.trace_as = blk[SECTION_KEY]
 
             if "params" in blk and hasattr(process, "set_params_from_dict"):
                 # Apply loaded params to the blocks, for sim recreation later
@@ -365,6 +370,10 @@ class GraphModel:
             if getattr(process, "merges", None) and hasattr(process, "wire_merges"):
                 process.wire_merges(block_map)
 
+        # Stations on conveyors (D1864, D1865): window eyes and whole-belt stands, once linked.
+        if layout.get(STATIONS_KEY):
+            wire_stations(layout, block_map)
+
         # D1392: reversible belts linked end to start reverse as one chain, found once here.
         for name, after in reverse_chains(layout).items():
             if name in block_map and after in block_map:
@@ -380,6 +389,14 @@ class GraphModel:
         if env.ctx.queue_limit is not None:
             from nagasim.core import queuelimit
             queuelimit.register(env.ctx, block_map.values())
+
+        # Blocks that find others by name once every block is built (D1777, D1790; declared
+        # as `wire_stage`, D1935): flow belts build their lines first, then the pick cells,
+        # whose areas join them, find their belts, carriers and robots and start.
+        staged = [p for p in block_map.values()
+                  if getattr(BLOCK_REGISTRY.get(p.block.block_type), "wire_stage", 0)]
+        for process in sorted(staged, key=lambda p: BLOCK_REGISTRY[p.block.block_type].wire_stage):
+            process.wire(block_map, layout)
 
         # Item code (D1344): refused whole here, before any of it loads, unless every
         # fingerprint is trusted on this computer; one dict lookup for every other model.

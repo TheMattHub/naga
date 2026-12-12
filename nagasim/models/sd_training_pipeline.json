@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [],
   "levels": [
     {"name": "Applicants", "initial": 60.0, "min": 0.0},
@@ -108,6 +108,31 @@
         "min": 40,
         "max": 200,
         "step": 5
+      }
+    ]
+  },
+  "view": {
+    "charts": [
+      {
+        "source": "sd",
+        "series": ["level/Applicants"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      },
+      {
+        "source": "sd",
+        "series": ["level/Training"],
+        "corner": "top_right",
+        "offset": [16, 204],
+        "size": [320, 180]
+      },
+      {
+        "source": "sd",
+        "series": ["level/Staff"],
+        "corner": "top_right",
+        "offset": [16, 392],
+        "size": [320, 180]
       }
     ]
   }

@@ -11,9 +11,9 @@ import math
 from collections import Counter
 from typing import Literal
 
-from nagasim.core import conveyor_checks, conveyor_look, conveyor_path, floor, layout_tools, queuerow
+from nagasim.core import conveyor_checks, conveyor_look, conveyor_path, floor, layout_checks, layout_tools, queuerow
 from nagasim.core.conveyor_types import TYPES
-from nagasim.core.schema.shape import LAYER_KINDS
+from nagasim.core.schema.shape import LAYER_KINDS, fill_problems
 from nagasim.core.timeunits import LENGTH_UNITS, UNITS, units_of
 
 from .core import (EDIT, ToolError, _document_args, _duration, _edit_result, _open, _problem_dicts,
@@ -71,6 +71,7 @@ _document_args("update_block",
                queue_row="Keys merged into its queue_row, null drops one; count_at [dx, dz, h] m "
                          "moves the 3D count label, cell [w, d, h] m sizes the pad.",
                layer='3D user layer; "" clears.',
+               fill='Rack fill: stock, empty, 0 to 1 or {amount, item, from}; "" clears.',
                scope=_SCOPE_DOC,
                reset="Look fields of this piece to put back in line: each takes the nearest "
                      "value upstream not set by hand, else downstream, else the default.")
@@ -99,9 +100,9 @@ def update_block(model: str, name: str, params: dict | None = None,
                  new_name: str | None = None, look: dict | None = None,
                  scope: Literal["chain", "piece"] = "chain",
                  reset: list[str] | None = None, queue_row: dict | None = None,
-                 layer: str | None = None) -> dict:
+                 layer: str | None = None, fill: str | float | dict | None = None) -> dict:
     """Change a block as one undo entry: merge params, rename, move, relabel,
-    or set its look, queue row or layer.
+    or set its look, queue row, layer or fill.
 
     `params` MERGES, so set one value without restating the rest. A conveyor's
     look goes in `look`, never `params`; `get_ports` reads it. Batch a large
@@ -146,6 +147,13 @@ def update_block(model: str, name: str, params: dict | None = None,
         # default; "" clears it.
         if layer is not None:
             doc.set_layers({final: layer})
+        # D1652, as layer (D1516): None keeps the fill, "" clears it; a fill E_FILL refuses is
+        # never stored (the transaction rolls the call back).
+        if fill is not None:
+            doc.set_fill(final, None if fill == "" else fill)
+            bad = [p for p in fill_problems(doc.to_layout()) if p.block == final]
+            if bad:
+                raise ToolError("E_FILL", bad[0].message, bad[0].hint)
         extra = _look(doc, final, look, scope, reset)     # after the rename: the answer names it
     return _edit_result(doc, before, {"block": final, **extra})
 
@@ -412,16 +420,14 @@ def set_sd_settings(model: str, dt: float | None, method: str = "euler",
 @tool(returns={**EDIT, "moved": int})
 def auto_layout(model: str) -> dict:
     """Lay the model's blocks out left to right in a deterministic layered
-    arrangement, one undo entry.
-
-    Purely cosmetic -- it changes no behaviour and no KPI. Call it once after
-    building a model so a human opening it in the editor sees a readable
-    diagram instead of a pile of blocks.
+    arrangement, one undo entry; each frame's blocks stay inside it, frames
+    stay apart. No behaviour or KPI changes. Call it once
+    after building, then check_layout.
     """
     doc, before = _open(model)
-    positions = layout_tools.auto_layout(doc)
-    doc.move_blocks(positions)
-    return _edit_result(doc, before, {"moved": len(positions)})
+    arrangement = layout_tools.arrange(doc)
+    layout_tools.apply_arrangement(doc, arrangement)
+    return _edit_result(doc, before, {"moved": len(arrangement.blocks)})
 
 
 _document_args("set_item_code", model="Workspace model name.",
@@ -883,18 +889,19 @@ def get_ports(model: str, block: str) -> dict:
 @tool(read_only=True, returns={"model": str, "ok": bool, "warnings": int, "problems": list,
                                "lines": list})
 def check_layout(model: str) -> dict:
-    """Check the floor layout of belt pieces and transfer modules: open ports
-    (W_CONVEYOR_OPEN_PORT), overlaps (W_CONVEYOR_OVERLAP), linked ports that do not meet
-    (W_CONVEYOR_SNAP) and items under three roller pitches long (W_CONVEYOR_ROLLER_PITCH,
-    never an error).
+    """Check the layout: canvas things under 20 units apart (W_LAYOUT_OVERLAP, a warning
+    only this tool reports; auto_layout once, then move what is named), and belts and transfers
+    on the floor: open ports (W_CONVEYOR_OPEN_PORT), overlaps (W_CONVEYOR_OVERLAP), ports
+    that do not meet (W_CONVEYOR_SNAP), items under three roller pitches
+    (W_CONVEYOR_ROLLER_PITCH), as `validate_model` lists them.
 
-    The same problems `validate_model` lists for them (errors under `strict_checks`), with a
-    plain sentence each in `lines`. `ok` is true when there are none.
+    `lines` has a plain sentence each; `ok` is true when there are none.
     """
     from nagasim.core import plainlines
     doc = workspace().document(model)
     _model_units(doc)
-    found = conveyor_checks.static_checks(doc.to_layout())
+    layout = doc.to_layout()
+    found = conveyor_checks.static_checks(layout) + layout_checks.overlap_problems(layout)
     return {"model": model, "ok": not found,
             "warnings": sum(1 for p in found if p.severity == "warning"),
             "problems": _problem_dicts(found), "lines": [plainlines.plain(p) for p in found]}

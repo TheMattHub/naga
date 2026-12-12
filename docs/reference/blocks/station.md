@@ -83,11 +83,11 @@ print(int(results.kpi("system/Total Entities Completed")), "entities reached the
 
 ## Used in
 
-Bundled models: [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md) and 6 more.
+Bundled models: [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md) and 7 more.
 
 Guides: [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Mobile cobots: machine tending](../../modelling-guide/tending.md), [Coming from Arena](../../coming-from/arena.md), [Event log to model](../../event-log-to-model.md), [Model file format](../../model-file-format.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md) and 2 more.
 
 ## See also
 
 - [All blocks](index.md), [KPI reference](../kpis.md), [Model file keys](../schema.md), [Model file format](../../model-file-format.md)
-- Same family (move): [BUFFER](buffer.md), [CONVEYOR](conveyor.md), [CONVEYOR_TRANSFER](conveyor-transfer.md), [TRANSFER](transfer.md), [TRANSPORT](transport.md)
+- Same family (move): [BUFFER](buffer.md), [CONVEYOR](conveyor.md), [CONVEYOR_TRANSFER](conveyor-transfer.md), [FLOWBELT](flowbelt.md), [PICKCELL](pickcell.md), [TRANSFER](transfer.md), [TRANSPORT](transport.md)

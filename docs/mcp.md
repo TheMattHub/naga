@@ -65,8 +65,8 @@ and `find_tool` is in every profile, so an assistant can always search for the r
 | Profile | Tools | For |
 |---|---|---|
 | `compact` | 10 | Write a whole model file, run it, save it. |
-| `build` | 50 | Make and change a model: blocks and links, records, reference, validation, a picture. |
-| `run` | 22 | Run a finished model: scenarios, what-if, precision, reality checks, the run debugger. |
+| `build` | 52 | Make and change a model: blocks and links, records, reference, validation, a picture. |
+| `run` | 24 | Run a finished model: scenarios, what-if, precision, reality checks, the run debugger. |
 | `study` | 33 | A decision study (`study_*`) and the searches behind it: `optimize`, `calibrate`, `evaluate_policy`. |
 | `twin` | 14 | A live twin: data bindings, initial state, forecast, plant timeline, recommendations. |
 
@@ -111,6 +111,14 @@ Every flag of `naga mcp` is set by the person who starts the server; no tool arg
 - **Tool names are permanent.** So are problem codes. A tool merged into another keeps answering
   under its old name, unlisted: `import_xmile` and `import_mdl` are now `import_sd_model` (it
   reads the file's extension), and `list_sequences` and `list_orders` are `list_records`.
+
+## A model people can read
+
+A model an agent builds is opened by people, so its canvas follows three rules ([the page](modelling-guide/readable-layout.md)):
+
+- Group blocks into frames by department, area or work centre.
+- A block is 120 x 60 and grows to 200 wide with its name; keep 20 units between things.
+- Run auto_layout once, then move what check_layout still names (notes and counters by hand) until no W_LAYOUT_OVERLAP is left.
 
 ## A session, without a model
 

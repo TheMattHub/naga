@@ -301,7 +301,8 @@ FULL_PATH_ONLY = {"action": "self.seizes", "quantity": "block.quantity", "setup"
 PLAIN_PATH_SAFE = {"distribution", "dist_params", "time_unit", "priority", "resource_name",
                    "setup_unit", "setup_key", "initial_key", "setup_cost_category",
                    "renege_time_unit", "space_of", "worker_skill", "node", "worker_when_blocked",
-                   "on_preempt", "resample"}
+                   "on_preempt", "resample",
+                   "on"}     # a station's place on a belt: read and stripped before the run (D1861)
 
 
 def test_every_process_param_has_decided_its_path():

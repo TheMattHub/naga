@@ -252,7 +252,7 @@
     "read_only": false
   },
   {
-    "description": "Draft a model from an event log (a CSV or .xlsx of timestamps per case): what happened\nto each case, activity by activity.\n\nThe log needs a case id, an activity and a timestamp (or start and end) per row, or XES\ntraces; lifecycle and resource columns make the draft better. An .xlsx gives cell values,\nnever formulas; another format is refused. The draft has one CREATE fitted to the case arrivals, one block per activity with its fitted\ntime, routing from the observed transitions and resources from the resource column,\nand opens in the workspace under *name* like `open_model`. Nothing is written to disk.\n\nIt is a first draft: read `assumptions` (what the log could not tell) and `dropped`\nbefore trusting its numbers.\nThe file must be under the workspace root; a log over a size ceiling or with a DOCTYPE\nis refused outright, and no argument changes either.\n\nWith *idle_waits*, \"idle_waits\" lists the activities that got a modelled wait. The two lists\nare cut to fit one reply; the totals count them all.",
+    "description": "Draft a model from an event log (a CSV or .xlsx of timestamps per case): what happened to\neach case, activity by activity.\n\nThe log needs a case id, an activity and a timestamp (or start and end) per row, or XES\ntraces; lifecycle and resource columns improve the draft. An .xlsx gives cell values, never\nformulas. The draft has one CREATE fitted to the case arrivals, one block per activity with\nits fitted time, routing from the observed transitions and resources from the resource\ncolumn. It opens in the workspace under *name* like `open_model`; nothing is written to disk.\n\nIt is a first draft: read `assumptions` (what the log could not tell) and `dropped` before\ntrusting its numbers. The file must be under the workspace root; a log over a size ceiling\nor with a DOCTYPE is refused, and no argument changes either. With *idle_waits*, \"idle_waits\"\nlists the activities that got a modelled wait. Both lists are cut to fit one reply; the\ntotals count all.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -628,7 +628,7 @@
     "read_only": false
   },
   {
-    "description": "Change a block as one undo entry: merge params, rename, move, relabel,\nor set its look, queue row or layer.\n\n`params` MERGES, so set one value without restating the rest. A conveyor's\nlook goes in `look`, never `params`; `get_ports` reads it. Batch a large\nbuild through `apply_edits`.",
+    "description": "Change a block as one undo entry: merge params, rename, move, relabel,\nor set its look, queue row, layer or fill.\n\n`params` MERGES, so set one value without restating the rest. A conveyor's\nlook goes in `look`, never `params`; `get_ports` reads it. Batch a large\nbuild through `apply_edits`.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -638,6 +638,9 @@
             "string",
             "null"
           ]
+        },
+        "fill": {
+          "description": "Rack fill: stock, empty, 0 to 1 or {amount, item, from}; \"\" clears."
         },
         "layer": {
           "description": "3D user layer; \"\" clears.",
@@ -1080,7 +1083,7 @@
     "read_only": true
   },
   {
-    "description": "List every record of one section of the model, as stored.\n\nRecord sections: resources, resource_sets, schedules, failures, tables,\nsequences, variables, entities, timeseries_inputs, levels, flows,\nconversions, fixed_costs, fleets, motion_profiles, robots, pallet_patterns, zones,\nchargers, auxiliaries, delays, subscripts, agent_types, populations, reality_checks, orders and annotations\n(keyed by \"id\"; every other section by \"name\"). Record shape: schema\n$defs/<item>, see get_record_schema.\n\nSequences are the routings: the operation order a product follows through the\nstations (a ROUTE block sends an entity whose `sequence` attribute names one to\neach step's STATION); the answer adds \"stations\", the model's STATION blocks.\nOrders are released jobs with a due date (\"make `quantity` of `entity_type` on\nrouting `sequence`, released at `release`, due at `due`\", base time unit); the\nanswer adds \"releases\", the CREATE blocks in Orders mode. Read them before\nnaming a sequence or an order elsewhere.",
+    "description": "List every record of one section of the model, as stored.\n\nRecord sections: resources, resource_sets, schedules, failures, tables, sequences,\nvariables, entities, timeseries_inputs, levels, flows, conversions, fixed_costs, fleets,\nmotion_profiles, robots, pallet_patterns, zones, chargers, auxiliaries, delays, subscripts,\nagent_types, populations, reality_checks, orders and annotations (keyed by \"id\"; every\nother section by \"name\"). Record shape: schema $defs/<item>, see get_record_schema.\n\nSequences are the routings: the operation order a product follows through the stations (a\nROUTE block sends an entity whose `sequence` attribute names one to each step's STATION);\nthe answer adds \"stations\", the model's STATION blocks. Orders are released jobs with a due\ndate (\"make `quantity` of `entity_type` on routing `sequence`, released at `release`, due at\n`due`\", base time unit); the answer adds \"releases\", the CREATE blocks in Orders mode.\nRead them before naming either elsewhere.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -2175,7 +2178,7 @@
     "read_only": false
   },
   {
-    "description": "Lay the model's blocks out left to right in a deterministic layered\narrangement, one undo entry.\n\nPurely cosmetic -- it changes no behaviour and no KPI. Call it once after\nbuilding a model so a human opening it in the editor sees a readable\ndiagram instead of a pile of blocks.",
+    "description": "Lay the model's blocks out left to right in a deterministic layered\narrangement, one undo entry; each frame's blocks stay inside it, frames\nstay apart. No behaviour or KPI changes. Call it once\nafter building, then check_layout.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -2258,7 +2261,7 @@
     "read_only": true
   },
   {
-    "description": "Run (simulate) a model over its replications and return a COMPACT KPI digest -- never\nthe raw frames.\n\nValidate first: a model with errors will not run. Every KPI comes back as a\nmean with the half-width of its 95% confidence interval over replications;\na half-width near the mean means you need more replications; `run_to_precision`\nfinds how many. One replication gives no interval (null).\n\n`bind_data=true` resolves the model's `series:` (time-series input) and\n`orders` data bindings at RUN TIME, as the UI/CLI's `--bind` does,\nwithin this workspace's own network permission and file confinement --\nthere is no permission argument here, only whether to use it; a binding it\ncould not resolve is counted in \"bindings\" ({\"problems\", \"first\"}). Use\n`resolve_data_bindings` first to preview what a binding would read.\n\nPage the full frames, kept in the workspace, with `get_kpi_table`; kpi `log_level` is\nfaster.\n\n\"laws\" are the operational-law checks and guardrails (utilisation, offered load, Little, flow\nconservation, censoring, initial bias) -- warnings, never failures; a partial one names why\nits numbers cannot be read at face value. Only when the model has them: \"entities\" (per\nentity type, when there are several: Avg Time, Total Completed), \"levels\" (Average, Final,\nTime Empty %, Time Full %), \"queues\" (per block: Balked, Reneged) and \"agents\" (per\npopulation/state: Avg Count), in the same {mean, ci_half_width} form. \"problems\" (only when\nthe run raised some: a part handed to nothing, an exit its rule would not choose, a hold open\nat the end): code, message, hint, block. \"log\" lists what the run logged, repeats counted.",
+    "description": "Run (simulate) a model over its replications and return a COMPACT KPI digest, never the\nraw frames.\n\nValidate first: a model with errors will not run. Every KPI is a mean with the half-width\nof its 95% confidence interval over replications (null with one replication); a half-width\nnear the mean needs more replications (`run_to_precision` finds how many). Page the full\nframes with `get_kpi_table`; a lower `log_level` is faster.\n\n`bind_data=true` resolves `series:` and `orders` data bindings at RUN TIME within this\nworkspace's permissions (no permission argument); unresolved ones are counted in\n\"bindings\". Preview with `resolve_data_bindings`.\n\n\"laws\" are the operational-law checks (utilisation, load, Little, flow, censoring, initial\nbias): warnings, never failures. \"entities\", \"levels\", \"queues\" and \"agents\" appear when the\nmodel has them, as {mean, ci_half_width}; \"problems\" (code, message, hint, block) only when\nthe run raised some; \"log\" lists what the run logged, repeats counted.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -2566,17 +2569,24 @@
     "read_only": false
   },
   {
-    "description": "Run the model's scenarios (the options) and compare them against the baseline with\nconfidence intervals and a significance verdict: which option is better, and whether the\ndifference is significant.\n\nThis is the consultancy answer: for each KPI and scenario you get the\nscenario's own mean with its CI, the DIFFERENCE against the baseline with\nits own CI, and whether that difference interval excludes zero\n(\"significant\"). A non-significant difference means \"not distinguishable at\nthis replication count\", not \"no difference\".\n\n\"laws\" are each scenario's law checks, {scenario: {\"passed\", \"partial\"}}, as run_model gives\nthem for one run: a partial law makes it not valid, no result to compare; censoring or\ninitial bias alone may bias it low, so a difference is not verified. \"problems\" (per\nscenario) and \"log\" as in run_model.",
+    "description": "Run the model's scenarios and compare them against the baseline with confidence\nintervals: which option is better, and whether the difference is significant.\n\nPer KPI and scenario: its mean with its CI, the DIFFERENCE against the baseline with\nits own CI, and whether that interval excludes zero. Not significant means \"not\ndistinguishable at this replication count\", not \"no difference\". \"gap_pct\": the\ndifference in % of the baseline's mean.\n\n\"laws\": each scenario's law checks {scenario: {\"passed\", \"partial\"}}, as run_model's; a\npartial law means no valid result to compare. \"problems\" and \"log\" as in run_model.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
+        "baseline": {
+          "description": "Scenario to compare against.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "crn": {
           "default": true,
-          "description": "Common random numbers (default true): pairs the scenarios so the comparison uses the low-variance paired-t interval.",
+          "description": "Common random numbers (default true): paired-t.",
           "type": "boolean"
         },
         "kpis": {
-          "description": "KPI keys to report, e.g. [\"system/Avg Throughput Time\"]; omit for the system KPIs.",
+          "description": "KPI keys, e.g. [\"system/Avg Throughput Time\"]; default the system KPIs.",
           "items": {
             "type": "string"
           },
@@ -2596,6 +2606,13 @@
           "description": "Workspace model name.",
           "type": "string"
         },
+        "policies": {
+          "description": "{scenario: {decision point: built-in name or workspace policy file}}.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "replications": {
           "description": "Replications per scenario.",
           "type": [
@@ -2611,7 +2628,7 @@
           ]
         },
         "scenarios": {
-          "description": "Scenario names to run; omit for all of them plus Baseline.",
+          "description": "Scenarios to run (default all), with the baseline.",
           "items": {
             "type": "string"
           },
@@ -2622,7 +2639,7 @@
         },
         "seed": {
           "default": 0,
-          "description": "Base seed; with CRN every scenario uses the same seeds.",
+          "description": "Base seed.",
           "type": "integer"
         },
         "warmup": {
@@ -2641,6 +2658,9 @@
     "name": "run_scenarios",
     "output_schema": {
       "properties": {
+        "baseline": {
+          "type": "string"
+        },
         "comparison": {
           "type": "array"
         },
@@ -2974,7 +2994,7 @@
     "read_only": false
   },
   {
-    "description": "Search model parameters for the setting that minimises or maximises one KPI within a\nreplication budget, then confirm the winner statistically.\n\nEvery factor is an override path plus a range, exactly like a scenario\noverride but varying. The budget is a HARD cap on replications, so start\nsmall (a few hundred) and raise it if `converged` is false. Constraints are\njudged on confidence intervals, so a point may come back \"unknown\" rather\nthan feasible or infeasible. The best `confirm_top` points go through a\nranking-and-selection (KN) step; `confirmed` says whether the winner holds.\n`method=\"optuna-nsga2\"` with `objectives` returns the non-dominated set\nunder `pareto` instead of `confirmed`.\n\n\"laws\" are the law checks of the best point, from an extra batch of `replications_per_point`\nreplications on the search's own seeds (not in `budget_used`). A law warning annotates the\nwinner (censored, over-utilised, biased by the empty start); it never changes `best` or\n`confirmed`, which are about means. Say the warning beside the answer.",
+    "description": "Search model parameters for the setting that minimises or maximises one KPI within a\nreplication budget, then confirm the winner statistically.\n\nEvery factor is an override path plus a range, like a scenario override but varying. The\nbudget is a HARD cap on replications, so start small (a few hundred) and raise it if\n`converged` is false. Constraints are judged on confidence intervals, so a point may come\nback \"unknown\". The best `confirm_top` points go through a ranking-and-selection (KN) step;\n`confirmed` says whether the winner holds. `method=\"optuna-nsga2\"` with `objectives`\nreturns the non-dominated set under `pareto` instead of `confirmed`.\n\n\"laws\" are the law checks of the best point, from an extra batch of\n`replications_per_point` replications (not in `budget_used`). A warning annotates the\nwinner; it never changes `best` or `confirmed`. Say it beside the answer.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -3142,7 +3162,7 @@
     "read_only": false
   },
   {
-    "description": "Read the model's data bindings and report what each one produced.\n\nA binding is \"this parameter comes from that column of that file\", so this\nis how a model's numbers come from measurements instead of guesses. Nothing\nhere raises: a source that is missing, refused or unreadable comes back as\na `problem` on its own row and simply is not applied.\n\nFiles must be under the workspace root, and a `sql`/`json_url` source is\nread only if the person who started this server allowed network access.\nThere is no argument that changes either: a refusal is final for you, and\nits `problem` tells the HUMAN what to re-run if they want it.\n\nCall with `apply=true` to write the values into the model (undoable), or\nleave it false to preview. `run_model` does not resolve bindings by\ndefault, but its own `bind_data=true` argument resolves `series:` and\n`orders` bindings at RUN TIME -- those two never get written into\nthe model file even with `apply=true` here; see the E_DATA_BINDING_TARGET\nhint below.\n\nA `value` is what the binding read, and it is data from outside: it is cut\nto 200 rows and 200 characters a text, and `value_cut` then says how much\nwas left out ({\"rows\", \"characters\"}; null when nothing was). `apply=true`\nstill writes the whole value.",
+    "description": "Read the model's data bindings and report what each one produced.\n\nA binding is \"this parameter comes from that column of that file\", so a model's numbers come\nfrom measurements instead of guesses. Nothing here raises: a source that is missing, refused\nor unreadable comes back as a `problem` on its own row and is not applied.\n\nFiles must be under the workspace root, and a `sql`/`json_url` source is read only if the\nperson who started this server allowed network access. No argument changes either: a refusal\nis final for you, and its `problem` tells the HUMAN what to re-run.\n\n`apply=true` writes the values into the model (undoable); false previews. `series:` and\n`orders` bindings are resolved at RUN TIME by `run_model(bind_data=true)` and never written\ninto the file. A `value` is data from outside, cut to 200 rows and 200 characters a text\n(`value_cut` says how much; `apply=true` still writes the whole value).",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -3567,7 +3587,7 @@
     "read_only": true
   },
   {
-    "description": "How much of each KPI's spread comes from the data its inputs were fitted to.\n\nEach input's data is resampled with replacement and refitted in the family of its\nbest fit (an arrival schedule's timestamps are resampled by whole cycles), and the\nmodel runs once for the fit to all the data and once per resample, all on the same\nreplication seeds, so resamples differ only in their inputs. Nothing is saved to the\nmodel. The runs are (resamples + 1) x replications, at most 2000.\n\nPer KPI: \"run_ci\", the 95% interval over the replications; \"input_interval\", the\ninterval with the inputs' uncertainty too (it always holds run_ci; a KPI the inputs\ndo not move keeps zero width); \"input_share\", the inputs' part of the variance of the\nKPI's mean, the inputs' part being the variance of the resample means on common\nrandom numbers (more replications shrink the rest, only more data shrinks it). The\nintervals rest on \"resamples_used\" resamples, said in \"notes\"; a resample that could\nnot be refitted is counted in \"failed\" and left out.\n\nWith overrides (a change, as what_if takes it) each row is the change's difference\ninstead (\"measure\": \"difference\"): the baseline and the changed model run per resample on\nthe same seeds, so the interval is the difference's, not a level's. A later what_if on this\nmodel quotes the latest answer in its \"input_note\".",
+    "description": "How much of each KPI's spread comes from the data its inputs were fitted to.\n\nEach input's data is resampled with replacement and refitted in the family of its best\nfit (an arrival schedule's timestamps by whole cycles); the model runs once for the fit to\nall the data and once per resample, on the same replication seeds. Nothing is saved to the\nmodel. The runs are (resamples + 1) x replications, at most 2000.\n\nPer KPI: \"run_ci\", the 95% interval over the replications; \"input_interval\", the interval\nwith the inputs' uncertainty too (a KPI the inputs do not move keeps zero extra width);\n\"input_share\", the inputs' part of the variance of the KPI's mean (more replications shrink\nthe rest, only more data shrinks it). \"notes\" gives \"resamples_used\"; a resample that could\nnot be refitted is counted in \"failed\".\n\nWith overrides (as what_if takes them) each row is the change's difference (\"measure\":\n\"difference\") on the same seeds. A later what_if quotes the latest answer in \"input_note\".",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -3818,7 +3838,7 @@
     "read_only": false
   },
   {
-    "description": "Run a design of experiments and fit a response-surface surrogate over it\n-- a fast stand-in for the simulation, for optimisation or\nwhat-if exploration without spending more replications.\n\nEvery factor is swept per `design` and simulated `replications` times; the\nsurrogate is then fit on the point means, weighted by their precision.\nCheck `lack_of_fit` before trusting `suggest`-style extrapolation: it means\nthe model misses structure the replication noise does not explain, so\n\"quadratic\" or \"auto\" (or \"gp\"/\"forest\" with scikit-learn) may do better\nthan \"linear\".\n\nWith `confirm_top` N, the surface's best N distinct points are simulated and compared\nby KN (as `optimize` confirms its winner): the surface proposes, the runs decide. It is\nrefused when `lack_of_fit` is true (\"confirm_refused\" says why), since that surface's\nranking is not worth runs. The confirmed winner carries its \"laws\", as optimize's does.\n\nWith confirm_top, \"confirmed\" (or null) and \"confirm_refused\" (text or null) are added.",
+    "description": "Run a design of experiments and fit a response-surface surrogate over it: a fast\nstand-in for the simulation, for optimisation or what-if exploration without more\nreplications.\n\nEvery factor is swept per `design` and simulated `replications` times; the surrogate is\nfit on the point means, weighted by their precision. Check `lack_of_fit` before trusting\nextrapolation: it means the model misses structure the replication noise does not explain,\nso \"quadratic\" or \"auto\" (or \"gp\"/\"forest\" with scikit-learn) may do better than \"linear\".\n\nWith `confirm_top` N, the surface's best N distinct points are simulated and compared by KN\n(as `optimize` confirms its winner): the surface proposes, the runs decide. It is refused\nwhen `lack_of_fit` is true. \"confirmed\" (or null) and \"confirm_refused\" (text or null) are\nadded, and the winner carries its \"laws\", as optimize's does.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -4060,7 +4080,7 @@
     "read_only": false
   },
   {
-    "description": "Run one replication of a model under a debugger: start it, or continue it,\nuntil a stop, one step, a model time, a pending decision or the end. Use it to explain\nbehaviour, such as why a queue grows or where entities get stuck.\n\nThe run is kept between calls, one per model, so the usual loop is: set stops\nand watches, call again and again, and read `debug_inspect` whenever it\nreturns. A stop fires on a change -- an entity entering a block, an expression\ngoing from false to true -- so calling again always moves on. Nothing here\nchanges the results: a run that is stopped, stepped and inspected ends with the\nsame numbers as `run_model` with one replication and the same seed.\n\n`back` undoes the previous call's move: the run is rebuilt where that call\nfound it, by replaying the same seed and decisions, so nothing is approximated.\n\n`state` says why it returned: \"back\", \"stop\" (see `hits`), \"step\", \"time\" (reached\n`to`), \"decision\" (a Policy DECIDE waits: answer with `decisions`; the clock\ncannot move until you do), \"budget\" (max_seconds ran out; call again),\n\"horizon\" or \"drained\" (the run is over; `restart` to debug again). `hits`\nlists every stop that fired during the call and is read at every return, so\nit can be non-empty beside any state, not only \"stop\".\n\nA call is refused (E_BAD_ARGUMENT) before anything changes when `stops` or\n`watches` is not a list, has more than 50 entries or holds a text of more than\n500 characters, or `to` is not a finite number; a bad stop likewise\n(E_BAD_STOP). Then a start or `restart` happens (with the new stops and watches,\nif given), then `decisions` are applied, then on a continuing run the new stops\nand watches take effect, then the run moves. A refused\ndecision answers with an error before the run moves: a continuing run keeps its\nstops and watches as they were, but the decisions listed before the refused one\nstay applied. A start or `restart` is not undone by a later error in the same\ncall.",
+    "description": "Run one replication of a model under a debugger: start it, or continue it, until a stop,\none step, a model time, a pending decision or the end. Use it to explain behaviour (why a\nqueue grows).\n\nThe run is kept between calls, one per model: set stops and watches, call again, and read\n`debug_inspect` whenever it returns. A stop fires on a change (an entity entering a\nblock, an expression going false to true), so calling again moves on. The results are those of\n`run_model` with one replication and the same seed. `back` undoes the previous call's move\nby replaying the same seed and decisions.\n\n`state` says why it returned: back, stop (see `hits`, read at every return), step, time,\ndecision (a Policy DECIDE waits: answer with `decisions`), budget (max_seconds ran out; call\nagain), horizon or drained (over; `restart`). A bad argument (more than 50 stops or\nwatches, a text over 500 characters, a `to` not finite) is refused before anything changes.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -4432,7 +4452,7 @@
     "read_only": true
   },
   {
-    "description": "The running twin's latest forecast, and how its earlier ones compare\nwith what the plant then did.\n\n`forecast.status` is \"ok\", \"running\", \"skipped\" (a source is down),\n\"refused\" (the model cannot be started from the plant's state: `reason`\nand the monitor's problems say which kind), \"failed\" or \"none\"; with any\nstatus but \"ok\" the record shown is the last good one. The record names\nwhat it was computed from (`state` and `model` hashes, `seed`, `from`,\n`horizon`, `replications`), so it can be reproduced; `finished` and `took`\n(seconds) say when it could first be read and how long it ran. `kpis` are\nend-of-horizon means with a confidence interval (`lb`, `ub`) and the 5-95%\nband of single replications; `points` are predictions at stated times.\n`comparison` sets each prediction whose time has come beside the observed\nvalue: `inside` says whether it fell in the 5-95% band. `approximate` is\nabout counts of items inferred where the plant names none (`system/WIP`\nthen rests on estimates); a `block/<name>/out` row is what the plant's own\ncounter counted and is observed either way. `scores` sums those\ncomparisons by series and lead (how far ahead, in model time): `coverage`\nis the share inside the band (`nominal`, 0.9, when the model is right; a\nrow with `whole` true holds whole numbers only and covers more than that\non a right model, so compare its `pinball`), `bias` the mean of observed\nminus forecast mean, `error` the mean absolute error, `pinball` the\nquantile loss of the band (lower is better). Never quote a row without\n`basis` (forecasts, points, `missed` because the twin was late or a source\nnot ready, `lost` because a counter lost count, since when; `same_seed`\nforecasts are not independent samples), and say `reason` when there are no\nrows. Readings overlap in time: this is evidence in distribution, not a\ntest. When `forecast.actions` is there, the forecast ASSUMES actions a\nperson took through the twin's outbox are in the plant (`assumes` says so\nin words; `get_twin_recommendations` lists them under `standing`): say so\nwhenever you quote such a forecast.",
+    "description": "The running twin's latest forecast, and how its earlier ones compare with what the\nplant then did.\n\n`forecast.status` is ok, running, skipped (a source is down), refused (the plant's state\ncannot start the model: `reason` says), failed or none; any status but ok shows the last\ngood record. `kpis` are end-of-horizon means with a confidence interval and the 5-95%\nband; `comparison` sets each due prediction beside the observed value (`inside` the band\nor not); `approximate` marks counts inferred where the plant names none.\n\n`scores` sum the comparisons by series and lead: `coverage` (share inside the band,\n`nominal` 0.9; use `pinball` for whole-number rows), `bias`, `error`, `pinball` (lower is\nbetter). Never quote a row without `basis`; say `reason` when there are no rows. This is\nevidence in distribution, not a test. With `forecast.actions` the forecast ASSUMES actions\na person took through the outbox (`assumes`): say so when you quote it.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {},
@@ -4469,7 +4489,7 @@
     "read_only": true
   },
   {
-    "description": "What the running twin recommends now (what we should do), and what became of\nits earlier advice. Read-only: this tool cannot deliver, approve, reject\nor address a recommendation, and no tool can.\n\nThe person who started the twin gave it candidate actions and one KPI\n(`kpi`, with `better`: \"higher\" or \"lower\"). After each forecast the twin\nruns every candidate from the same plant state on the same random numbers\n(`crn`) and sets it beside doing nothing. An item has its `action`\n({\"verb\", \"target\", \"value\"}), `baseline` and `with_action` (means of the\nKPI), `effect` (the mean difference) with its 95% interval (`low`, `high`),\n`confidence` (the share of replications in which the action did better)\nand a `verdict`: \"better\" (the interval excludes no effect), \"no_effect\"\n(it includes it: do not present this as a gain), \"worse\", \"failed\" or\n\"standing\" (already taken). Only \"better\" items have a `rank`, an `id` and\na `status`: \"proposed\" (shown, not delivered), \"delivered\" (written to the\nperson's own outbox, unanswered), \"taken\", \"rejected\", \"expired\" or\n\"dropped\". With `status` \"none\", say `reason`: \"no_forecast\" (a source is\ndown or the state was refused: see `get_twin_forecast`), \"none_better\",\n\"kpi\", \"replications\" or \"failed\". `standing` lists the actions a person\ntook, which every later forecast now assumes until a person ends one\n(`ended` lists those). `effects` is what the plant's\nown counter then showed over one horizon (`observed`), and whether that fell\nin the 5-95% band the twin gave (`inside_interval`); \"missed\", \"lost\" and\n\"not_observable\" say why there is no number. This is what the model says,\nin distribution: not a causal claim about the plant, and one effect outside\nits band proves little. A proposal is acted on by a person, in their own\nqueue or in the editor; if asked to approve or send one, say that you\ncannot.\n\n`recommend` is null for a twin that was given no candidates.",
+    "description": "What the running twin recommends now, and what became of its earlier advice.\nRead-only: no tool can deliver, approve, reject or address a recommendation.\n\nThe twin runs each candidate action the person gave it from the same plant state on the\nsame random numbers and sets it beside doing nothing, on one KPI (`kpi`, `better`: higher\nor lower). An item has its `action`, `baseline`, `with_action`, `effect` with a 95%\ninterval, `confidence` and a `verdict`: \"better\", \"no_effect\" (not a gain),\nworse, failed or standing (already taken). Only \"better\" items have a `rank`, an `id` and\na `status` (proposed, delivered, taken, rejected, expired, dropped). With `status` \"none\",\nsay `reason`. `standing` lists the actions a person took, which later forecasts assume.\n`effects` compares what the plant's counter then showed with the twin's band\n(`inside_interval`). This is the model in distribution, not a causal claim. If asked to\napprove or send a proposal, say you cannot.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {},
@@ -4979,7 +4999,7 @@
     "read_only": false
   },
   {
-    "description": "Test one model step: write the whole model, run it, check it, and store it as a new\nversion (or as a draft when it fails). Send the complete model file as `layout`, or `model`\n(the name of a model open in the workspace), or `patch` (changes to the\nlast version), and a one-line note. A model that does not validate or run is stored as a\ndraft with its problems, not refused: read \"problems\", fix the model, step again.\n\nThe replications come from a precision target, not from the model's own\nsimulation.replications: a first pass of 10, then, if a goal KPI's 95% confidence interval is\nwider than its target, one rerun (same seed) with the count the widest needs, up to the size's\ncap (quick 50, standard 200, deep 1000). The target is a relative half-width (quick 10%,\nstandard 5%, deep 2%; set another with study_update precision={\"relative\": 0.03}) or an\nabsolute one per goal (\"precision\": 0.5 in the KPI's unit). With no goal KPI the count is 10\nand provisional. A cap reached makes the \"precision\" check partial, never failed.\n\nThe model's \"scenarios\" (a list of {\"name\", \"overrides\": [{\"path\":\n\"resources.<name>.capacity\", \"value\": 2}]}) run with the step, with the same replications\nand seed, up to the size's cap; their goal KPIs and goals met come back in \"scenarios\".\n\n`changes` (the same keys and shapes as study_update) is recorded first, in the same call, so\na step that also records the goals or a validation needs one call, not two. Scenario\noverrides sent as {\"resources.<name>.capacity\": 2} are mapped to the list shape; a target\ncomponent without blocks whose name matches a block name is mapped to it. Both are listed in\n\"normalised\". Example: study_step(study=\"naga-studies/cranes\", layout={...the whole model...},\nnote=\"add the second crane\", changes={\"assumptions\": [{\"id\": \"a1\", \"text\": \"...\", \"source\": \"...\"}]}).\n\nA tail goal {\"id\", \"text\", \"kpi\": \"<resource>/Time in Queue\", \"share_above\": 15, \"high\": 0.05}\nbounds the share of entities that waited over 15 at that resource (FIFO only), stored per\nreplication as the KPI \"<resource>/Share waiting over 15\"; \"kpi\": \"Total Wait\" sums each\nentity's waits over every queue (\"Share with total wait over 15\"). Either is judged, sized and\ncompared like any KPI; when it cannot be computed it stays not_verified and \"tail_note\" says why.\n\nA version has no report file by default (the answer is the light output); study_report\nwrites it on request. With scenarios: \"scenarios\": {name: {\"kpis\": {goal KPI: {mean,\nci_half_width}}, \"goals\": {goal id: met|not_met|not_verified}}}, and \"scenario_error\" or\n\"scenarios_skipped\" when a run failed or the cap cut some; \"normalised\" when an input was\nmapped. A scenario whose law checks warn carries \"laws\": {\"passed\", \"partial\"} and a partial\n\"scenario <name>\" check says why. A partial law: not valid, goals not_verified, why in place\nof its numbers. Censoring or initial bias only: a goal a low bias may flip is not_verified.",
+    "description": "Test one model step: write the whole model, run it, check it, store it as a new version\n(a failed one is a draft: read \"problems\", fix).\n\nSend the model as `layout` (the whole file), `model` (one open in the workspace) or\n`patch` (changes to the last version) and a one-line `note`. `changes` (as study_update) is\nrecorded first.\n\nReplications follow a precision target, not simulation.replications: 10, then a rerun\nwith the count the widest goal KPI needs, up to the size cap (quick 50, standard 200,\ndeep 1000). The target is a relative half-width (quick 10%, standard 5%, deep 2%;\nset with study_update precision) or an absolute one per goal.\n\nThe model's \"scenarios\" run with the step (same replications, seed) and come back in\n\"scenarios\" (goal KPIs, goals met, \"laws\"; \"normalised\" lists inputs mapped to the right\nshape). A tail goal {\"id\", \"text\", \"kpi\": \"<resource>/Time in Queue\", \"share_above\": 15,\n\"high\": 0.05} bounds the share waiting over 15 (FIFO only; see \"tail_note\").",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -5977,7 +5997,7 @@
     "read_only": false
   },
   {
-    "description": "What makes up a KPI, in one call: its contributors, ranked, each a measured number\nwith its 95% interval, plus one suggested what_if test of the top one (never run).\n\nTime KPIs (and WIP, by Little's law): per resource, the wait a completed entity spent\nthere, and the rest as \"processing and moving\"; \"coverage\" says how much of the KPI the\nwaits add up to. Throughput: per resource its bottleneck share (when the model collects\nit, outputs.bottleneck) or else its usage, with down and blocked beside. A resource KPI:\nthat resource's usage, down, blocked and wait. With overrides: the same rows for the\nbaseline and the changed model, ranked by the paired difference, each with a verdict\n(\"higher\", \"lower\", \"not distinguishable\", \"unchanged\").\n\nA ranking says how the KPI is made up, not why: every row is labelled \"measured\", and\nthe suggested test is how to check the top row -- pass its \"arguments\" to what_if to\nspend that run.\n\n\"factors\" is a hypothesis to search, not a finding: the capacities of the top resource\nrows that hold 95% of the rows (integer, from one below to two above the current value),\nthen the sensitivity paths that change the answer, at most 4; pass it to optimize as\n`factors` unchanged. \"factors_from\" says where each one came from.",
+    "description": "What makes up a KPI, in one call: its contributors, ranked, each a measured number with\nits 95% interval, plus one suggested what_if test of the top one (never run).\n\nTime KPIs (and WIP, by Little's law): per resource, the wait a completed entity spent\nthere, and the rest as \"processing and moving\" (\"coverage\" says how much the waits add up\nto). Throughput: per resource its bottleneck share (when outputs.bottleneck is collected)\nor its usage, with down and blocked. A resource KPI: that resource's usage, down, blocked\nand wait. With overrides: the same rows for the baseline and the changed model, ranked by\nthe paired difference with a verdict (higher, lower, not distinguishable, unchanged).\n\nA ranking says how the KPI is made up, not why: pass the suggested test's \"arguments\" to\nwhat_if to spend that run. \"factors\" is a hypothesis to search, not a finding (top\nresources' capacities, sensitivity paths, at most 4): pass it to optimize unchanged.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -6675,7 +6695,7 @@
     "read_only": true
   },
   {
-    "description": "Check the floor layout of belt pieces and transfer modules: open ports\n(W_CONVEYOR_OPEN_PORT), overlaps (W_CONVEYOR_OVERLAP), linked ports that do not meet\n(W_CONVEYOR_SNAP) and items under three roller pitches long (W_CONVEYOR_ROLLER_PITCH,\nnever an error).\n\nThe same problems `validate_model` lists for them (errors under `strict_checks`), with a\nplain sentence each in `lines`. `ok` is true when there are none.",
+    "description": "Check the layout: canvas things under 20 units apart (W_LAYOUT_OVERLAP, a warning\nonly this tool reports; auto_layout once, then move what is named), and belts and transfers\non the floor: open ports (W_CONVEYOR_OPEN_PORT), overlaps (W_CONVEYOR_OVERLAP), ports\nthat do not meet (W_CONVEYOR_SNAP), items under three roller pitches\n(W_CONVEYOR_ROLLER_PITCH), as `validate_model` lists them.\n\n`lines` has a plain sentence each; `ok` is true when there are none.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -6852,10 +6872,20 @@
     "read_only": false
   },
   {
-    "description": "Set the model's 2D and 3D display, one undo step; an omitted argument keeps its value.",
+    "description": "Set the model's 2D/3D display and chart cards; an omitted argument keeps its value.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
+        "charts": {
+          "description": "Chart cards replacing the list; [] clears. See list_chart_cards.",
+          "items": {
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "draw_guard": {
           "description": "on, limit, limit_2d: pause 3D over limit, sample 2D over limit_2d; off/looser waits for the user to Allow in the app.",
           "type": [
@@ -6912,5 +6942,100 @@
       "type": "object"
     },
     "read_only": false
+  },
+  {
+    "description": "List the model's chart cards and what it could pin.\n\nA card is {\"source\": sd|agents|timeseries|dashboard|schedule|material_flow, \"series\": [...],\n\"corner\": ..., \"offset\": [x, y] pixels from that canvas corner, \"size\": [w, h]}.\nset_view(charts=...) replaces the list; view_chart shows what a card draws.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "description": "Workspace model name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "type": "object"
+    },
+    "name": "list_chart_cards",
+    "output_schema": {
+      "properties": {
+        "auto": {
+          "type": "boolean"
+        },
+        "cards": {
+          "type": "array"
+        },
+        "note": {
+          "type": "string"
+        },
+        "pinnable": {
+          "type": "array"
+        },
+        "stale": {
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "read_only": true
+  },
+  {
+    "description": "Read a chart card at time t of the last run: text (value, range, trend per series) or svg.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "description": "A card or its index."
+        },
+        "format": {
+          "default": "text",
+          "description": "text (default) or svg.",
+          "type": "string"
+        },
+        "model": {
+          "description": "Workspace model name.",
+          "type": "string"
+        },
+        "t": {
+          "description": "Time to read at (clamped to the run's end); omit for the whole run.",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "model",
+        "card"
+      ],
+      "type": "object"
+    },
+    "name": "view_chart",
+    "output_schema": {
+      "properties": {
+        "end": {
+          "type": "number"
+        },
+        "format": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "svg": {
+          "type": "string"
+        },
+        "t": {
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "read_only": true
   }
 ]

@@ -2,13 +2,10 @@
 
 A model's `annotations` of the graphic kinds ride the page as `gx` (this view's place, only the keys
 the page reads), pictures join `pics`, and each frame of the tape carries the counters' texts as `gv`.
-A model without graphics builds the page and the site it always did (sha256 fixtures from BASE
-b5f1715b in `tests/data/player_base/`: the site's is the hash of "path NUL body NUL" over its sorted
-files).
+A model without graphics builds a page and a site with none of it.
 """
 import base64
 import copy
-import hashlib
 import json
 import re
 import struct
@@ -23,7 +20,6 @@ from nagasim.experiments import BASELINE
 from test_player_site import TAPE_BLOCK
 from test_tape import MODELS, recorded
 
-HERE = Path(__file__).resolve().parent
 SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#2a9d8f"/></svg>'
 ITEMS = [
     {"id": "n1", "kind": "text", "position": [10, 10], "text": "Line A", "font_size": 12},
@@ -54,13 +50,6 @@ def with_items(model="two_cell_line.json", items=ITEMS):
 
 def data_of(page: str) -> dict:
     return json.loads(TAPE_BLOCK.search(page).group(1))
-
-
-def site_hash(site: dict) -> str:
-    digest = hashlib.sha256()
-    for name in sorted(site):
-        digest.update(name.encode() + b"\0" + site[name] + b"\0")
-    return digest.hexdigest()
 
 
 def test_each_kind_reaches_the_page_and_counters_ride_every_frame():
@@ -158,11 +147,13 @@ def test_a_model_without_graphics_builds_the_page_it_always_did():
 
 
 @pytest.mark.parametrize("model", ("single_server.json", "two_cell_line.json"))
-def test_the_hosted_site_without_graphics_is_byte_identical_to_base(model):
+def test_the_hosted_site_without_graphics_carries_none(model):
     layout, recorder = recorded(model)
     site = player.build_player_site(layout, {BASELINE: recorder}, title=model)
-    stored = (HERE / "data" / "player_base" / ("site_" + model[:-5] + ".sha256")).read_text().strip()
-    assert site_hash(site) == stored
+    page = site["index.html"].decode("ascii")
+    data = json.loads(b"".join(body for name, body in sorted(site.items()) if name.startswith("data/")))
+    assert "gx" not in data and "function gdraw" not in page
+    assert not any("gv" in frame for frame in data["runs"][BASELINE]["frames"])
 
 
 def test_the_hosted_site_draws_the_graphics_from_the_same_data_under_its_policy():

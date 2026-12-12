@@ -35,8 +35,10 @@ def test_a_file_of_the_same_name_wins(tmp_path, monkeypatch, capsys):
     shutil.rmtree(tmp_path / "single_server", ignore_errors=True)
 
 
-def test_examples_lists_every_bundled_model_with_its_title(capsys):
+def test_examples_lists_every_bundled_model_by_name_and_with_its_title_on_request(capsys):
     assert cli.main(["examples"]) == 0
+    assert capsys.readouterr().out.splitlines() == examples.names()
+    assert cli.main(["examples", "--long"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert [line.split()[0] for line in lines] == examples.names() and len(lines) > 40
     assert any(line.startswith("single_server") and "M/M/1" in line for line in lines)

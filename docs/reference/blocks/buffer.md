@@ -79,11 +79,11 @@ print(round(results.kpi("resource/Slow/Usage % (snapshot)"), 1), "% busy")
 
 ## Used in
 
-Bundled models: [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Line with finite buffers](../../gallery/manufacturing.md).
+Bundled models: [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Line with finite buffers](../../gallery/manufacturing.md), [Emergency department: diagnostic pathway in 3D](../../gallery/services.md).
 
 Guides: [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md), [Mobile cobots: machine tending](../../modelling-guide/tending.md), [How do I limit the work waiting between two machines?](../../how-to/recipes/buffer-wip.md), [Digital twin](../../digital-twin.md), [A plant as a timeline](../../plant-timeline.md).
 
 ## See also
 
 - [All blocks](index.md), [KPI reference](../kpis.md), [Model file keys](../schema.md), [Model file format](../../model-file-format.md)
-- Same family (move): [CONVEYOR](conveyor.md), [CONVEYOR_TRANSFER](conveyor-transfer.md), [STATION](station.md), [TRANSFER](transfer.md), [TRANSPORT](transport.md)
+- Same family (move): [CONVEYOR](conveyor.md), [CONVEYOR_TRANSFER](conveyor-transfer.md), [FLOWBELT](flowbelt.md), [PICKCELL](pickcell.md), [STATION](station.md), [TRANSFER](transfer.md), [TRANSPORT](transport.md)

@@ -826,3 +826,37 @@ def test_repr_of_a_study_is_short_and_an_empty_one_still_prints():
     text = repr(study)
     assert "Baseline, Faster" in text and "Diff vs baseline" in text and len(text.splitlines()) <= 13
     assert "<table" in study._repr_html_()
+
+
+# -- Gap % and the result's baseline (D1911, D1912) ---------------------------------------------------
+def _user_results(values: dict) -> experiments.ExperimentResult:
+    """A hand-built result: per scenario, per-replication values of the RECORD statistics."""
+    import pandas as pd
+    result = experiments.ExperimentResult()
+    for name, stats in values.items():
+        rows = [{"Run": run, "Statistic": stat, "Value": v}
+                for stat, series in stats.items() for run, v in enumerate(series)]
+        result.results[name] = {"user_summary": pd.DataFrame(rows)}
+        result.seeds[name] = list(range(len(next(iter(stats.values())))))
+    return result
+
+
+def test_gap_is_the_difference_over_the_baseline_mean():
+    result = _user_results({"Baseline": {"cost": [-10.0, -10.0, -10.0], "zero": [0.0, 0.0, 0.0]},
+                            "B": {"cost": [-11.0, -12.0, -13.0], "zero": [1.0, 2.0, 3.0]}})
+    table = result.comparison().set_index(["KPI", "Scenario"])
+    assert list(result.comparison().columns) == experiments.COMPARISON_COLS
+    assert experiments.COMPARISON_COLS.index("Gap %") == experiments.COMPARISON_COLS.index("Diff UB") + 1
+    assert table.loc[("user/cost", "B"), "Gap %"] == pytest.approx(-20.0)     # -2 over |-10|
+    assert table.loc[("user/cost", "Baseline"), "Gap %"] == 0.0
+    assert np.isnan(table.loc[("user/zero", "B"), "Gap %"])                  # a zero baseline mean
+
+
+def test_comparison_defaults_to_the_result_baseline():
+    result = _user_results({"A": {"cost": [1.0, 2.0]}, "B": {"cost": [2.0, 4.0]}})
+    result.baseline = "B"
+    rows = result.comparison().set_index("Scenario")
+    assert rows.loc["A", "Diff vs baseline"] == pytest.approx(-1.5)
+    assert rows.loc["A", "Gap %"] == pytest.approx(-50.0)
+    assert result.comparison(baseline="A").set_index("Scenario").loc["B", "Diff vs baseline"] == 1.5
+    assert result._summary()[1]["Scenario"].tolist() == ["A"]        # the summary leaves the baseline out

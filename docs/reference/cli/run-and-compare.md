@@ -8,7 +8,7 @@ Run a model, compare scenarios and search for the best settings.
 ## naga examples
 
 ```text
-usage: naga examples [-h] [--path]
+usage: naga examples [-h] [--path] [--long]
 
 List the models that ship in the package. A command that takes a model path
 also takes one of these names: naga run single_server.
@@ -16,6 +16,7 @@ also takes one of these names: naga run single_server.
 options:
   -h, --help  show this help message and exit
   --path      print the folder they are in instead
+  --long      add each model's title
 ```
 
 ## naga plugins
@@ -38,8 +39,8 @@ usage: naga run [-h] [--version] [--replications REPLICATIONS] [--seed SEED]
                 [--until ISO] [--timezone IANA] [--workers WORKERS]
                 [--logic MODULE] [--controllers MODULE[:NAME]] [--pace FACTOR]
                 [--out OUT] [--report REPORT] [--export FORMAT:PATH]
-                [--player PATH] [--asked FILE] [--lang {en,it}] [--loop]
-                [--state FILE]
+                [--player PATH] [--max-events N] [--from T] [--to T2]
+                [--asked FILE] [--lang {en,it}] [--loop] [--state FILE]
                 [--log-level {kpi,series,full,study,explore,replay}]
                 [--no-logs] [--log-history ROWS] [--log-resources NAMES]
                 [--raw] [--json] [--no-checks]
@@ -93,6 +94,14 @@ options:
                         here: one self-contained file that replays the run in
                         a browser, with no server (the same as --export
                         player:PATH)
+  --max-events N        with --player: record up to N events (250,000 to
+                        4,000,000, default 250,000); a longer recording makes
+                        a larger page
+  --from T              with --player: the page starts at model time T (in the
+                        model's base time unit); the run and its results are
+                        the whole run's
+  --to T2               with --player: the page ends at model time T2
+                        (default: the run's end)
   --asked FILE          with --player or --export player:PATH: recorded
                         answers for the trust card: a study version's
                         asked.json, or a file of the editor's answers store;
@@ -139,8 +148,10 @@ options:
 usage: naga scenarios [-h] [--scenario SCENARIOS]
                       [--replications REPLICATIONS] [--run-length RUN_LENGTH]
                       [--warmup WARMUP] [--seed SEED] [--workers WORKERS]
-                      [--no-crn] [--kpi KEY] [--all] [--out OUT]
-                      [--report REPORT] [--player PATH] [--asked FILE]
+                      [--no-crn] [--controllers MODULE[:NAME]]
+                      [--policies MODULE[:NAME]] [--baseline NAME] [--kpi KEY]
+                      [--all] [--out OUT] [--report REPORT] [--player PATH]
+                      [--asked FILE] [--max-events N] [--from T] [--to T2]
                       [--lang {en,it}]
                       model
 
@@ -163,6 +174,18 @@ options:
                         (default: 1)
   --no-crn              disjoint seeds per scenario (Welch's interval) instead
                         of paired CRN
+  --controllers MODULE[:NAME]
+                        drive the Policy-mode DECIDE blocks with the dict
+                        {decision point: controller} NAME (default
+                        CONTROLLERS) of this importable module (a dotted name
+                        on PYTHONPATH)
+  --policies MODULE[:NAME]
+                        a policy per scenario: the dict {scenario: {decision
+                        point: controller}} NAME (default POLICIES) of this
+                        importable module; a key that is no stored scenario
+                        runs as one with no overrides. Not with --controllers
+  --baseline NAME       the scenario the differences and Gap % are taken
+                        against (default: Baseline, the model as saved)
   --kpi KEY             show this KPI (a key such as system/Avg Throughput
                         Time or cost/Robot/Amount); may repeat. Default: the
                         system KPIs `naga run` prints
@@ -179,6 +202,14 @@ options:
                         study version's asked.json, or a file of the editor's
                         answers store; its input-data and parameter rows quote
                         them instead of 'not measured'
+  --max-events N        with --player: record up to N events (250,000 to
+                        4,000,000, default 250,000); a longer recording makes
+                        a larger page
+  --from T              with --player: the page starts at model time T (in the
+                        model's base time unit); the run and its results are
+                        the whole run's
+  --to T2               with --player: the page ends at model time T2
+                        (default: the run's end)
   --lang {en,it}        with --player: the language of the page (default en)
 ```
 

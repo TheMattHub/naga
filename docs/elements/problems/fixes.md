@@ -268,6 +268,8 @@ W_DISPATCH_MIXED: Mark the level's `storage` as `optimal`, with a declared `setp
 W_INVESTMENT_NO_CAPEX: Set `"capex": true` on the entries under `fixed_costs` that are the investment, in the model or through a scenario override of `fixed_costs.<name>.capex`.
 W_INVESTMENT_ONE_SCENARIO: Add a scenario under `scenarios` to compare with the `investment.baseline`. With only the baseline, the investment case has nothing to compare.
 W_NO_CHARGER: Add a charger under `chargers` of the kind the strategy needs (`swap` for `swap`, else `charge`) on a node the fleet can reach from its `home`. Or join the charger's node to the network, and check the battery's `chargers` list allows it.
+W_NETWORK_LANE_NARROW: Increase the lane size: set `lane_width_m` (on the segment, or under the network's `traffic` for every segment) to at least the size the message names, the widest vehicle plus `gap_m`. Or mark the segment `single_track` if vehicles should not pass there. Absent, a lane is always wide enough.
+W_NETWORK_START_ON_LANE: Give the vehicles room to start on: a park node with a `capacity` for the fleet joined to the network, or more nodes. The message names the vehicles that start on a lane; their first drive goes on along it.
 W_SEGMENT_DEADLOCK_RISK: Make the segment one-way (`two_way` false), give it a `capacity` of 2 or more, or add a passing place. If vehicles never meet head-on there, the warning can stay.
 W_TENDING_DEADLOCK: Raise the arm fleet's `count` above 1, set `exchange` on the fleet, put a BUFFER before the machine, or set the station's `tending` `cobot` to `stay`.
 W_TENDING_STAY: Set the station's `tending` `cobot` to `leave`, or carry the part on from the station with a TRANSPORT on the same arm fleet.

@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "pv_array_1",
@@ -801,7 +801,8 @@
             "Home 20 kWh": "Illustrative starting point (Naga); not measured data.",
             "Commercial 100 kWh": "Illustrative starting point (Naga); not measured data."
           }
-        }
+        },
+        "graphics": {"fill_source": "Nrg Battery"}
       },
       "parameters": [
         {
@@ -1096,5 +1097,16 @@
     "timeseries_points": 168,
     "calendar": {"start": "2026-06-15T00:00:00", "timezone": "Europe/Rome"}
   },
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "sd",
+        "series": ["level/Nrg Battery"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

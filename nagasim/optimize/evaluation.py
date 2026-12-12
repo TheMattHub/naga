@@ -233,6 +233,7 @@ class _Evaluator:
         # so a bad caller module fails at once, not on the first design point.
         api._logic_module(logic, workers)
         api._check_controllers(controllers, workers, pool)
+        api.check_decision_points(layout, controllers)      # #2230, as run_model
         self.logic = logic
         self.controllers = controllers
         self.layout = study_layout(layout, kpis, record_logs, log_level)

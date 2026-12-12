@@ -122,7 +122,7 @@ def test_the_bundled_warehouse_library_is_carried_with_its_belt(at):
     """Its belt, its pickers blocked by the belt, the shipping batch's maximum wait. Its
     trucks and truckloads: `test_state_batches.py`."""
     taken = _carried(_bundled("warehouse_library", deterministic=True), at)
-    assert taken["blocks"]["shipping/consolidate"]["due"] > at
+    assert taken["blocks"]["shipping_dock/consolidate"]["due"] > at
 
 
 def test_a_non_accumulating_belt_with_parts_on_it_is_refused_by_name():

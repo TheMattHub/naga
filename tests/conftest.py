@@ -522,6 +522,34 @@ def _collector_state_is_left_as_found():
 
 
 @pytest.fixture(autouse=True)
+def _no_mouse_button_left_down(request):
+    """A test that presses a mouse button and never releases it leaves Qt's app-wide button state
+    down for every later test on its worker: the docks' hand-resize watch then reads each layout
+    apply as a drag and the layout turns Custom (#2135). The button is released after the test,
+    and the test that left it down fails here, not a later one at random."""
+    yield
+    if "PySide6.QtWidgets" not in sys.modules:
+        return
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QWidget
+    if QApplication.instance() is None:
+        return
+    held = QApplication.mouseButtons()
+    if held == Qt.MouseButton.NoButton:
+        return
+    sink = QWidget()
+    sink.resize(20, 20)
+    sink.show()
+    for button in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton):
+        if held & button:
+            QTest.mouseRelease(sink, button, Qt.KeyboardModifier.NoModifier, QPoint(5, 5))
+    sink.close()
+    sink.deleteLater()
+    pytest.fail(f"the test left a mouse button down ({held}); release it (#2135)")
+
+
+@pytest.fixture(autouse=True)
 def _modal_dialogs_never_hang_the_suite(request, monkeypatch):
     """A `QMessageBox.critical/warning/information/question` call that reaches
     a REAL `.exec()` blocks forever under the offscreen platform (no user to

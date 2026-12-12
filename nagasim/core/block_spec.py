@@ -14,7 +14,7 @@ from typing import Callable
 
 from nagasim.core.timeunits import UNIT_QUANTITIES
 
-__all__ = ["ParamSpec", "BlockSpec", "DIST_PARAMS", "QUEUE_PARAMS", "HOLD_SPACE_PARAMS",
+__all__ = ["ParamSpec", "BlockSpec", "DIST_PARAMS", "STATION_PARAM", "QUEUE_PARAMS", "HOLD_SPACE_PARAMS",
            "WORKER_PARAMS", "WORKER_BLOCKED_MODES", "WORKER_WHEN_BLOCKED", "KINDS"]
 
 KINDS = ("number", "integer", "distribution", "expression", "table", "text", "bool", "date",
@@ -95,6 +95,45 @@ class BlockSpec:
     transparent: bool = False    # an entity crosses it without leaving the machine (blocking)
     queueing: bool = False       # queues for a resource, carries queue behaviours (seizing)
     uses_resource: bool = False  # has a resource_name param that follows a resource rename
+
+    # Lean review A5 (D1935): what other modules used to ask of FLOWBELT and PICKCELL by type
+    # name, declared with the type so a block can be removed or added without touching them.
+    floor_posed: bool = False    # its pose is the floor plan's (layout_position/rotation)
+    unlinked: bool = False       # takes no links and has no flow of its own (reads by name)
+    runs_to_limit: bool = False  # a model with one needs a run length, and its run ends there
+    changes_count: bool = False  # products leave inside others or several from one (laws)
+    # (params) -> bool: it makes entities on its own as a CREATE does (reachability).
+    starts_flow: Callable | None = None
+    # (problems, name, params, at, layout) -> None: its own checks, at `/blocks/i/params`.
+    check: Callable | None = None
+    # (params, names, keep=None) -> params: its params with the block names they name renamed
+    # through *names* (old -> new), the same dict when nothing changes; read by submodel
+    # flattening and `document.follow_names` (a rename, a paste: *keep* the names copied).
+    rename_refs: Callable | None = None
+    # > 0: `process.wire(block_map, layout)` runs once every block is linked, lower stages
+    # first and in file order within one.
+    wire_stage: int = 0
+
+
+def renamed(value, names: dict):
+    """The new name of the block *value* names, through *names* (old -> new) and read without
+    surrounding spaces; None when it names no renamed block. For `BlockSpec.rename_refs`."""
+    return names.get(value.strip()) if isinstance(value, str) else None
+
+
+# A station on a belt (D1861-D1865, `core/stations.py`): PROCESS, DELAY and carrier BATCH.
+STATION_PARAM = ParamSpec(
+    "on", dict, {}, quantity="none",
+    description="A station on a belt: {\"belt\": a CONVEYOR, \"at\": where it starts (a distance from "
+                "the belt's entry, in the belt's length unit), \"length\": how much belt it covers "
+                "(default one spacing), \"mode\", \"side\"}. The belt's items reach it with no link "
+                "and it gives each back to the belt, so it has no outgoing link; it holds one item. "
+                "Mode \"stop_belt\" (the default): the whole belt stands while it holds an item. "
+                "\"pass\" (a carrier BATCH): the carrier rides on at belt speed and is loaded while "
+                "it is within the station. \"side\": the item is taken off beside the belt (on "
+                "`side`, \"left\" or \"right\") while the belt runs on; one that finds the station "
+                "busy rides past, and a finished item merges back at the station's end. Empty = "
+                "not on a belt.")
 
 
 # Shared by every delay/timeout-bearing block. `time_unit` "base" (or absent)

@@ -107,12 +107,12 @@ OFF_GUI = frozenset({
     "get_model_json", "get_model_summary", "get_network", "get_ports", "get_plant_timeline", "get_record_schema",
     "get_twin_forecast", "get_twin_monitor", "get_twin_recommendations", "input_uncertainty",
     "investment_case", "list_block_types", "list_continuous", "list_distributions", "list_models",
-    "list_records", "optimize", "run_facts", "run_loop_dominance", "run_model", "run_reality_checks",
+    "list_chart_cards", "list_records", "optimize", "run_facts", "run_loop_dominance", "run_model", "run_reality_checks",
     "run_scenarios", "run_to_precision", "study_accept", "study_add_input", "study_animation",
     "study_extensions", "study_package", "study_report", "study_revert", "study_sensitivity",
     "study_show", "study_slides", "study_start", "study_status", "study_step", "study_update",
     "study_validate", "study_view", "study_writeup", "suggest_warmup", "validate_model",
-    "view_model", "what_if"})
+    "view_chart", "view_model", "what_if"})
 
 
 class _Stopped(BaseException):

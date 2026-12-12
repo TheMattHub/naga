@@ -27,10 +27,10 @@ BUILD = COMPACT | {
     "new_model", "list_models", "get_model_summary", "undo", "redo", "import_sd_model",
     "apply_edits", "add_block", "remove_blocks", "connect", "disconnect", "reorder_branches",
     "set_resources", "set_calendar", "set_entity_types", "set_simulation_settings",
-    "set_sd_settings", "set_item_code", "set_model_info", "set_view", "auto_layout", "place_piece", "place_feeder", "place_transfer", "get_ports", "check_layout", "set_layout", "get_record_schema", "list_records",
+    "set_sd_settings", "set_item_code", "set_model_info", "set_view", "list_chart_cards", "view_chart", "auto_layout", "place_piece", "place_feeder", "place_transfer", "get_ports", "check_layout", "set_layout", "get_record_schema", "list_records",
     "upsert_record", "remove_record", "generate_pallet_layer", "list_block_types",
     "describe_block_type", "list_distributions", "describe_distribution", "get_expression_help",
-    "validate_model", "check_draft", "view_model"}
+    "validate_model", "check_draft", "view_model", "list_chart_cards", "view_chart"}
 
 # Run a finished model and read the answer: scenarios, precision, checks, the run debugger.
 RUN = frozenset({
@@ -38,7 +38,7 @@ RUN = frozenset({
     "run_scenarios", "upsert_scenario", "what_if", "explain_kpi", "investment_case",
     "run_to_precision", "suggest_warmup", "run_reality_checks", "run_loop_dominance",
     "fit_distribution", "input_uncertainty", "export", "run_facts", "debug_run",
-    "debug_inspect", "view_model", "find_tool"})
+    "debug_inspect", "view_model", "list_chart_cards", "view_chart", "find_tool"})
 
 # A decision study and the searches behind it: the study_* workflow, optimise, calibrate.
 STUDY = frozenset({

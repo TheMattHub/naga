@@ -82,7 +82,7 @@ print(results["user_summary"].to_string(index=False))
 
 ## Used in
 
-Bundled models: [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md) and 12 more.
+Bundled models: [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md) and 14 more.
 
 Guides: [Costing](../../modelling-guide/costing.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [How do I share a site's power limit between chargers?](../../how-to/recipes/site-power.md), [Entities and attributes](../../modelling-guide/entities-attributes.md), [Expressions and variables](../../modelling-guide/expressions-variables.md) and 1 more.
 

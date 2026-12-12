@@ -353,17 +353,13 @@ def _area_of(link: dict) -> dict:
     return {key: copy.deepcopy(link[key]) for key in AREA_KEYS if key in link}
 
 
-def _prefix_belt_refs(params: dict, prefix: str, plain: set) -> None:
-    """A flattened CONVEYOR's `reverse_to` and its merges' `from` that name a block of its
-    own level, renamed as that block is (`<instance>/<name>`); the port "in" and anything
-    else are left as written, for validation and the run to judge."""
-    target = params.get("reverse_to")
-    if isinstance(target, str) and target.strip() in plain - {"in"}:
-        params["reverse_to"] = prefix + target.strip()
-    for merge in params.get("merges") or []:
-        source = merge.get("from") if isinstance(merge, dict) else None
-        if isinstance(source, str) and source.strip() in plain:
-            merge["from"] = prefix + source.strip()
+def _prefix_station_belt(params: dict, prefix: str, plain: set) -> None:
+    """A flattened station's `on.belt` that names a block of its own level, renamed as that
+    block is (#2215)."""
+    on = params.get("on")
+    belt = on.get("belt") if isinstance(on, dict) else None
+    if isinstance(belt, str) and belt.strip() in plain:
+        on["belt"] = prefix + belt.strip()
 
 
 def _type(block: dict) -> str:
@@ -856,8 +852,12 @@ class _Flattener:
             params = self._resolve_arguments(block.get("params", {}), scope_locals,
                                              prefix + block["name"], _type(block))
             new["params"] = self._rewrite(params, prefix)
-            if prefix and _type(block) == "CONVEYOR":
-                _prefix_belt_refs(new["params"], prefix, plain)
+            rename = getattr(BLOCK_REGISTRY.get(_type(block)), "rename_refs", None)
+            if prefix and rename is not None:     # CONVEYOR, FLOWBELT, PICKCELL (D1935)
+                new["params"] = rename(new["params"], {n: prefix + n for n in plain
+                                                      if isinstance(n, str)})
+            if prefix:
+                _prefix_station_belt(new["params"], prefix, plain)
             if scope_locals:
                 new["locals"] = dict(scope_locals)
             new.pop("instance_place", None)         # flattening's own field, never kept (#1989)

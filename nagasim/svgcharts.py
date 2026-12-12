@@ -20,6 +20,7 @@ _AXIS = "#a0aec0"
 _GRID = "#e2e8f0"
 _TEXT = "#4a5568"
 _TITLE = "#1a202c"
+_MUTED = "#cbd5e0"
 
 
 class ChartPalette(NamedTuple):
@@ -34,6 +35,9 @@ class ChartPalette(NamedTuple):
     axis: str = _AXIS
     text: str = _TEXT
     title: str = _TITLE
+    # The part of a replaying chart after the replay time. Last and defaulted so a
+    # caller that builds a palette by keyword (the UI theme) keeps working.
+    muted: str = _MUTED
 
 
 LIGHT_PALETTE = ChartPalette()
@@ -239,10 +243,43 @@ def stacked_bar_chart(title: str, categories: list[str], series: dict[str, list[
     return "".join(parts)
 
 
+def split_at(xs, ys, t: float) -> tuple[list, list, list, list]:
+    """(past xs, past ys, future xs, future ys) around *t*. The value at *t* is
+    interpolated and ends the past and starts the future, so the two parts meet
+    without a gap. *xs* is ascending, as every series here is."""
+    px, py, fx, fy = [], [], [], []
+    for i, (x, y) in enumerate(zip(xs, ys)):
+        if x <= t:
+            px.append(x)
+            py.append(y)
+        else:
+            if not fx and px and px[-1] < t:
+                x0, y0 = xs[i - 1], ys[i - 1]
+                yt = y0 + (y - y0) * (t - x0) / (x - x0)
+                px.append(t)
+                py.append(yt)
+                fx.append(t)
+                fy.append(yt)
+            elif not fx and px:     # t is exactly the last past sample
+                fx.append(px[-1])
+                fy.append(py[-1])
+            fx.append(x)
+            fy.append(y)
+    return px, py, fx, fy
+
+
+def _time_line(xt: float, y0: float, y1: float, colour: str) -> str:
+    return (f'<line x1="{xt:.1f}" y1="{y0}" x2="{xt:.1f}" y2="{y1}" stroke="{colour}" '
+            f'stroke-opacity="0.6" stroke-width="1" />')
+
+
 def line_chart(title: str, x: list[float], series: dict[str, list[float]], x_title: str,
               y_title: str, *, band: tuple[list[float], list[float]] | None = None,
               markers: list[float] | None = None,
-              x_ticks: list[tuple[float, str]] | None = None) -> str:
+              x_ticks: list[tuple[float, str]] | None = None,
+              upto: float | None = None,
+              faint: dict[str, tuple[list, list, list]] | None = None,
+              palette: ChartPalette | None = None) -> str:
     """One line per `series` entry (legend shown when there is more than one).
     `band` is an optional (lb, ub) pair aligned with *x*, drawn as a shaded
     area (e.g. a confidence band around the first/only series). `markers` are
@@ -251,7 +288,13 @@ def line_chart(title: str, x: list[float], series: dict[str, list[float]], x_tit
     `x_ticks` replaces the numeric tick ladder with explicit (value, label)
     pairs -- the DATE axis of a model with a calendar (PHASE4 T10), whose
     labels come from `core/calendar.date_ticks`. Labels wider than about eight
-    characters are slanted so they do not collide."""
+    characters are slanted so they do not collide.
+
+    Replay (D1881): with `upto`, each line keeps its colour up to that time and
+    turns the palette's muted colour after it, and a time line is drawn.
+    `faint` maps a name to (xs, lo, hi) and is drawn behind the series: a band,
+    or a faint line where lo == hi (the mean over replications). `palette` only
+    sets those colours (and the series colours); without it nothing changes."""
     if not x or not series or not any(values for values in series.values()):
         return _empty_chart(title)
     x0, x1 = _MARGIN["left"], _W - _MARGIN["right"]
@@ -260,6 +303,8 @@ def line_chart(title: str, x: list[float], series: dict[str, list[float]], x_tit
     all_y = [v for values in series.values() for v in values if math.isfinite(v)]
     if band:
         all_y += [v for v in list(band[0]) + list(band[1]) if math.isfinite(v)]
+    for _fx, lo, hi in (faint or {}).values():
+        all_y += [v for v in list(lo) + list(hi) if math.isfinite(v)]
     vmin = min(all_y) if all_y else 0.0
     vmax = max(all_y) if all_y else 1.0
     xmin, xmax = min(x), max(x)
@@ -279,13 +324,42 @@ def line_chart(title: str, x: list[float], series: dict[str, list[float]], x_tit
             parts.append(f'<polygon points="{pts}" fill="{PALETTE[0]}" fill-opacity="0.15" '
                          f'stroke="none" />')
 
-    for i, (label, values) in enumerate(series.items()):
-        colour = PALETTE[i % len(PALETTE)]
-        pts = " ".join(f"{x_of(xv):.1f},{y_of(v):.1f}" for xv, v in zip(x, values)
+    pal = palette or LIGHT_PALETTE
+    colours = list(pal.series) if palette else PALETTE
+    for fxs, lo, hi in (faint or {}).values():
+        if list(lo) == list(hi):
+            pts = " ".join(f"{x_of(xv):.1f},{y_of(v):.1f}" for xv, v in zip(fxs, lo)
+                           if math.isfinite(v))
+            if pts:
+                parts.append(f'<polyline points="{pts}" fill="none" stroke="{pal.muted}" '
+                             f'stroke-width="1.5" stroke-opacity="0.8" />')
+            continue
+        up = [(x_of(xv), y_of(v)) for xv, v in zip(fxs, hi) if math.isfinite(v)]
+        down = [(x_of(xv), y_of(v)) for xv, v in zip(reversed(fxs), reversed(lo))
+                if math.isfinite(v)]
+        if up and down:
+            pts = " ".join(f"{px:.1f},{py:.1f}" for px, py in up + down)
+            parts.append(f'<polygon points="{pts}" fill="{pal.muted}" fill-opacity="0.45" '
+                         f'stroke="none" />')
+
+    def _line(xs, ys, colour):
+        pts = " ".join(f"{x_of(xv):.1f},{y_of(v):.1f}" for xv, v in zip(xs, ys)
                        if math.isfinite(v))
         if pts:
             parts.append(f'<polyline points="{pts}" fill="none" stroke="{colour}" '
                          f'stroke-width="2" />')
+
+    for i, (label, values) in enumerate(series.items()):
+        colour = colours[i % len(colours)]
+        if upto is None:
+            _line(x, values, colour)
+        else:
+            px, py, fx_, fy_ = split_at(x, values, upto)
+            _line(fx_, fy_, pal.muted)
+            _line(px, py, colour)
+
+    if upto is not None:
+        parts.append(_time_line(x_of(min(max(upto, xmin), xmax)), y0, y1, pal.text))
 
     for m in markers or []:
         xm = x_of(m)
@@ -301,7 +375,7 @@ def line_chart(title: str, x: list[float], series: dict[str, list[float]], x_tit
         for i, label in enumerate(series):
             ly = _MARGIN["top"] + 14 * i
             parts.append(f'<rect x="{x1 - 116:.1f}" y="{ly - 9:.1f}" width="10" height="10" '
-                         f'fill="{PALETTE[i % len(PALETTE)]}" />')
+                         f'fill="{colours[i % len(colours)]}" />')
             parts.append(f'<text x="{x1 - 102:.1f}" y="{ly:.1f}" fill="{_TITLE}">'
                          f'{html.escape(str(label))}</text>')
 
@@ -351,7 +425,7 @@ def scatter_chart(title: str, x: list[float], y: list[float], x_title: str,
 
 
 def sankey(rows: list[tuple[str, str, float]], title: str = "Entity flow",
-          *, palette: ChartPalette = LIGHT_PALETTE) -> str:
+          *, palette: ChartPalette = LIGHT_PALETTE, subtitle: str = "") -> str:
     """Entity flow between blocks (PHASE6 W3 M2, ARCHITECTURE D113): one band
     per (from, to, entities) row, width proportional to entities. Zero-count
     links are dropped first, so a model that never traversed a link draws
@@ -365,6 +439,8 @@ def sankey(rows: list[tuple[str, str, float]], title: str = "Entity flow",
 
     *palette* (item 7): defaults to the fixed light report colours; a caller
     embedding this live in the app passes the active UI theme's colours.
+    *subtitle* is one small line under the title (the replayed material flow
+    says which run and time it counts).
     """
     rows = [(str(frm), str(to), float(n)) for frm, to, n in rows if float(n) > 0]
     if not rows:
@@ -427,6 +503,9 @@ def sankey(rows: list[tuple[str, str, float]], title: str = "Entity flow",
             cy += h + gap
 
     parts = [_svg_open(title), _title_text(title, palette.title)]
+    if subtitle:
+        parts.append(f'<text x="{_W / 2}" y="27" text-anchor="middle" font-size="10" '
+                     f'fill="{palette.text}">{html.escape(subtitle)}</text>')
 
     # Links: a cubic-bezier band between the source's right edge and the
     # target's left edge, stacked within each node's height in row order.
@@ -465,7 +544,7 @@ def sankey(rows: list[tuple[str, str, float]], title: str = "Entity flow",
 
 
 def gantt(rows: list[dict], by: str = "resource", title: str = "Schedule",
-         *, palette: ChartPalette = LIGHT_PALETTE) -> str:
+         *, palette: ChartPalette = LIGHT_PALETTE, upto: float | None = None) -> str:
     """The "schedule_log" frame (PHASE6 W4 P2, ARCHITECTURE D120) as a Gantt
     chart: one horizontal lane per resource (`by="resource"`) or per order
     (`by="order"`), one `<rect>` per row spanning `[Start, End]`. *rows* are
@@ -477,7 +556,9 @@ def gantt(rows: list[dict], by: str = "resource", title: str = "Schedule",
     resource, and vice versa), so which job holds which lane is visible at a
     glance without a legend.
 
-    *palette* (item 7): see `sankey`.
+    *palette* (item 7): see `sankey`. *upto* (replay, D1881): each bar's part
+    after that time is drawn in the palette's muted colour, and a time line is
+    drawn.
 
     ponytail: lane height shrinks with the number of lanes and is unreadable
     past a couple of dozen; a scrollable/paged view is the upgrade path for a
@@ -525,9 +606,23 @@ def gantt(rows: list[dict], by: str = "resource", title: str = "Schedule",
         top = lane_y[lane] + (band - bar_h) / 2
         w = max(ex - sx, 1.0)
         title_attr = f"{lane_col} {lane}, {other_col} {other}: {r['Start']:g} - {r['End']:g}"
-        parts.append(f'<rect x="{sx:.1f}" y="{top:.1f}" width="{w:.1f}" height="{bar_h:.1f}" '
-                     f'fill="{colour_of[other]}" fill-opacity="0.85">'
-                     f'<title>{html.escape(title_attr)}</title></rect>')
+        # (x, width, colour) pieces: one bar, or its coloured past and muted future
+        if upto is None or float(r["End"]) <= upto:
+            pieces = [(sx, w, colour_of[other])]
+        elif float(r["Start"]) >= upto:
+            pieces = [(sx, w, palette.muted)]
+        else:
+            cut = x_of(upto)
+            pieces = [(sx, max(cut - sx, 0.5), colour_of[other]),
+                      (cut, max(ex - cut, 0.5), palette.muted)]
+        for i, (px, pw, pcolour) in enumerate(pieces):
+            tip = f'<title>{html.escape(title_attr)}</title>' if i == 0 else ""
+            parts.append(f'<rect x="{px:.1f}" y="{top:.1f}" width="{pw:.1f}" '
+                         f'height="{bar_h:.1f}" fill="{pcolour}" fill-opacity="0.85">'
+                         f'{tip}</rect>')
+
+    if upto is not None:
+        parts.append(_time_line(x_of(min(max(upto, xmin), xmax)), y0, y1, palette.text))
 
     parts.append('</svg>')
     return "".join(parts)

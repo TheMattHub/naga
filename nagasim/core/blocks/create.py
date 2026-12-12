@@ -1,4 +1,5 @@
 import dataclasses
+import heapq
 import logging
 import math
 from bisect import bisect_right
@@ -7,6 +8,7 @@ from nagasim.core.agents import AgentRef
 from nagasim.core.base_process import BaseProcess
 from nagasim.core.block_spec import BlockSpec, DIST_PARAMS, ParamSpec
 from nagasim.core.distributions import StochasticDistribution
+from nagasim.core.flowbelt import check_lanes, lane_draw, lane_times
 from nagasim.core.orders import ORDERS_MODE
 from nagasim.core.quantities import param, to_base
 from nagasim.core.schedules import Schedule
@@ -15,14 +17,17 @@ from nagasim.core.utils import timeout_at
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Create", "SPEC", "ARRIVAL_MODES"]
+__all__ = ["Create", "SPEC", "ARRIVAL_MODES", "LANES_MODE"]
 
 # "Interarrival": sample the gap from `distribution` (the classic behaviour).
 # "Schedule": a non-homogeneous Poisson process driven by an arrival schedule
 # whose values are rates per time unit (ROADMAP 1.4).
 # "Orders": one release per order this block owns, at the order's own release
 # time, carrying its due date and routing (PHASE4 A3, ARCHITECTURE D53).
-ARRIVAL_MODES = ("Interarrival", "Schedule", ORDERS_MODE)
+# "Lanes": products across a flow belt, one cyclic list of intervals per lane, with jitter,
+# missing products and a score (D1770).
+LANES_MODE = "Lanes"
+ARRIVAL_MODES = ("Interarrival", "Schedule", ORDERS_MODE, LANES_MODE)
 
 # Rejected thinning candidates between two hand-backs to the event loop: large
 # enough that the extra events do not matter, small enough that a closed
@@ -70,10 +75,14 @@ class Create(BaseProcess):
         # scheduled_at (two drawn in one instant), and `rank` carries it
         self.pending, self.rank = None, None
         self._walk = None       # D455: deterministic thinning's place on the schedule
+        self.lanes = []         # arrival_mode "Lanes" (D1770)
 
     def self_process(self):
         if self.arrival_mode == ORDERS_MODE:
             yield from self._release_orders()
+            return
+        if self.arrival_mode == LANES_MODE:
+            yield from self._lane_arrivals()
             return
 
                 # wait until first creation time
@@ -228,9 +237,51 @@ class Create(BaseProcess):
             order.created += order.quantity
             self.counter_arrivals += 1
 
-    def _spawn_batch(self, order=None):
-        for _ in range(1 if order is not None else self.entities_per_arrival):
-            entity = spawn_entity(self.ctx, attrs=self.attributes)
+    def _lane_arrivals(self):
+        """Arrival mode "Lanes" (D1770): each lane arrives at `start_time` + its `start`, then
+        after each of its `intervals` in turn, cycling, until `start_time` + its `end`; lanes due
+        at one instant come in list order. Every arrival draws five values (`flowbelt.lane_draw`)
+        and may be a missing product; one that is not becomes one entity carrying `lane`,
+        `along`, `lateral`, `yaw` and `score`, its type the lane's next of `types` (else the
+        block's), or `reject_type` below `reject_below`. `max_arrivals` counts products."""
+        faults = check_lanes(self.lanes)
+        if faults:
+            raise ValueError(f"CREATE '{self.name}': {faults[0]} (E_ARRIVAL_LANES)")
+        base = float(self.start_time)
+        heap = []
+        for index, lane in enumerate(self.lanes):
+            end = lane.get("end")
+            times = lane_times(lane["intervals"], base + float(lane.get("start", 0.0) or 0.0),
+                               None if end is None else base + float(end))
+            first = next(times, None)
+            if first is not None:
+                heap.append((first, index, times))
+        heapq.heapify(heap)
+        made = [0] * len(self.lanes)
+        while heap and (self.max_arrivals == 0 or self.counter_arrivals < self.max_arrivals):
+            t, index, times = heapq.heappop(heap)
+            if t > self.env.now:
+                self.next_at, self.scheduled_at = t, self.env.now
+                self.pending = timeout_at(self.env, t)
+                yield self.pending
+            lane = self.lanes[index]
+            drawn = lane_draw(self.rng, lane, self.ctx.deterministic)
+            if drawn is not None:
+                types = lane.get("types") or []
+                e_type = types[made[index] % len(types)] if types else self.attributes.get("e_type")
+                if drawn["score"] < float(lane.get("reject_below", 0.0) or 0.0):
+                    e_type = lane.get("reject_type", "REJECT")
+                made[index] += 1
+                self._spawn_batch(extra={**drawn, "lane": index, "e_type": e_type})
+                self.counter_arrivals += 1
+            following = next(times, None)
+            if following is not None:
+                heapq.heappush(heap, (following, index, times))
+
+    def _spawn_batch(self, order=None, extra=None):
+        attrs = self.attributes if extra is None else {**self.attributes, **extra}
+        for _ in range(1 if order is not None or extra is not None else self.entities_per_arrival):
+            entity = spawn_entity(self.ctx, attrs=attrs)
             sequence = self.sequence
             if order is not None:
                 sequence = order.sequence or sequence
@@ -285,6 +336,7 @@ class Create(BaseProcess):
             "start_time_unit": self.ctx.units.time,   # the attribute is in the model unit
             "sequence": self.sequence,
             "population": self.population,
+            "lanes": self.lanes,
         }
 
     def set_params_from_dict(self, param_dict): #Not really needed but ok
@@ -302,6 +354,7 @@ class Create(BaseProcess):
                                   SPEC.params)
         self.sequence = param_dict.get("sequence", "")
         self.population = param_dict.get("population", "")
+        self.lanes = list(param_dict.get("lanes") or [])
 
         e_type = param_dict.get("e_type", "A")
         self.attributes = {"e_type": e_type}
@@ -317,7 +370,9 @@ SPEC = BlockSpec(
                   description="\"Interarrival\": sample the gap from `distribution`. \"Schedule\": a "
                               "non-homogeneous Poisson process driven by `schedule_name`. "
                               "\"Orders\": release the model's declared orders, each at its own "
-                              "release time with its due date, quantity and routing.", quantity="none"),
+                              "release time with its due date, quantity and routing. \"Lanes\": "
+                              "products across a FLOWBELT in lanes, each with its own intervals "
+                              "(`lanes`).", quantity="none"),
         ParamSpec("schedule_name", str, "",
                   description="Name of an arrival Schedule to drive from, when arrival_mode is \"Schedule\".", quantity="none"),
         # Not the shared {"value": 0.0}: a zero gap with unlimited arrivals never
@@ -339,6 +394,21 @@ SPEC = BlockSpec(
                               "here also gets a new agent there (its statechart starts), and "
                               "entity.agent points to it. Empty = off. A full population raises "
                               "the same error a spawn action would.", quantity="none"),
+        ParamSpec("lanes", list, [],
+                  description="Arrival mode \"Lanes\": products across a FLOWBELT, one row per "
+                              "lane: {\"lateral\": offset left of the belt's centre line, "
+                              "\"intervals\": [times between arrivals, used in turn and "
+                              "repeated], \"start\"?: first arrival after start_time, "
+                              "\"end\"?: none from start_time + end on, \"missing\"?: "
+                              "probability a product is missing, \"yaw\"?: degrees, "
+                              "\"jitter\"?: {\"along\", \"lateral\", \"yaw\"}: uniform "
+                              "half-widths, \"types\"?: entity types in turn, \"score\"?: "
+                              "{\"mean\", \"sd\"}: a normal score clamped to [0, 1], "
+                              "\"reject_below\"?: a score below it makes the product "
+                              "\"reject_type\" (default REJECT)}. Times in the model's time "
+                              "unit, lengths in its length unit. Each product carries lane, "
+                              "along, lateral, yaw and score.",
+                  quantity="none", kinds=("table",)),
     ),
     factory=lambda env, block: Create(env, block, time_between_arrivals=1, max_arrivals=0),
     family="source", shape="pill",

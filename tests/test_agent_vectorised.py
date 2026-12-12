@@ -48,9 +48,15 @@ def _sir_firings(n, seeds=10):
     return elapsed
 
 
-def test_perf_proxy_2k_sir_firings_are_exact_and_fast():
-    """Fast proxy for the slow guards (PHASE5 design refinements: 2k agents
-    under 0.5 s; about 0.08 s here)."""
+def test_2k_sir_firings_are_exact():
+    _sir_firings(2000)
+
+
+@pytest.mark.slow
+@pytest.mark.perf
+def test_perf_2k_sir_under_half_a_second():
+    """PHASE5 design refinements: 2k agents under 0.5 s; about 0.08 s here. A wall-clock
+    guard, so it runs with the perf set rather than under the fast set's load."""
     assert _sir_firings(2000) < 0.5
 
 

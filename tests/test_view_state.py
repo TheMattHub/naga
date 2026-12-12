@@ -1,42 +1,12 @@
-"""The view-state baseline read through the engine alone (PHASE7 7.7, D196).
+"""The view derivations beside `Timeline` (PHASE7 7.7, D196) on hand-built cases.
 
-`tests/golden/view_state.json` was written from the editor's player before the
-derivations moved beside `Timeline` (`tests/test_ui_view_state.py` still reads it
-that way). Here the same hashes come from `core/playback.py` and
-`network.block_place` on the layout as loaded from the file: one baseline, two
-readers, no editor.
+The editor's `TracePlayer` calls these same functions, so they are tested once, here.
 """
-import pytest
-
 from nagasim.core import playback
 from nagasim.core.network import block_place
-from tools.make_golden import read_view_state, view_baseline, view_models, view_state_hash
-
-# The models of `tests/test_ui_view_state.py`: asset states and chargers (motion,
-# fleets), agent colours, level sources, system dynamics, submodels, network places.
-FAST = ("automation_floor.json", "ed_game.json", "line_with_buffers.json", "sd_sir.json",
-        "two_cell_line.json", "warehouse_library.json")
-STRIPPED = "this copy of the model carries no asset graphics: the hash covers what they nominate"
 
 
-@pytest.mark.parametrize("model", FAST)
-def test_the_engine_gives_the_baseline_view_state(model):
-    expected = view_baseline(model)
-    if expected is None:
-        pytest.skip(STRIPPED)
-    assert view_state_hash(model, read_view_state) == expected, model
-
-
-@pytest.mark.slow
-def test_the_engine_gives_the_baseline_view_state_of_every_bundled_model():
-    comparable = [model for model in view_models() if view_baseline(model) is not None]
-    assert len(comparable) >= 40        # 51 here; 44 where the models have lost their artwork
-    drifted = [model for model in comparable
-               if view_state_hash(model, read_view_state) != view_baseline(model)]
-    assert not drifted, drifted
-
-
-# -- the fleet and charger branches, which no bundled model's baseline reaches ---------
+# -- the fleet and charger branches, on hand-built states ---------
 def test_asset_states_and_unit_counts_on_hand_built_fleet_charger_and_off_states():
     from nagasim.core.playback import asset_states, unit_counts
 

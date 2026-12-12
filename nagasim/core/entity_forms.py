@@ -11,14 +11,22 @@ from __future__ import annotations
 import re
 from typing import Mapping, NamedTuple
 
+from nagasim.core import handling
+
 __all__ = [
     "FORMS", "DEFAULT_CARTON_M", "MIN_CARTON_M", "EPAL_M", "PERSON_M", "VEHICLE_M", "CONTAINER_M",
     "PROP_M", "PERSON_WORDS", "VEHICLE_WORDS", "CONTAINER_WORDS", "ISO_FLOW_WORDS", "INFO_WORDS",
-    "PROP_WORDS", "ItemForm", "full_sizes", "form_of", "default_carton_size", "forms_of",
+    "PROP_WORDS", "SOLIDS", "ItemForm", "full_sizes", "form_of", "solid_of", "default_carton_size",
+    "forms_of",
 ]
 
 # `prop` (controller ruling 2026-11-26): a shipped mesh at its own size.
 FORMS = ("carton", "container", "pallet", "person", "vehicle", "disc", "prop")
+
+# The `shape` values that name a 3D solid (D1850): the type draws as that solid filling its `size`
+# (length, width, height), so an unequal sphere is an ellipsoid and a flat cylinder a puck. "box"
+# is not one: bundled rows already say "box" and draw as cartons.
+SOLIDS = ("cube", "sphere", "hemisphere", "cylinder", "cone", "capsule", "torus")
 
 DEFAULT_CARTON_M = (0.40, 0.30, 0.25)
 # The default carton shrinks no shorter than this: one belt with a 2 cm spacing made every unsized
@@ -30,7 +38,8 @@ VEHICLE_M = (2.4, 1.08, 1.8)           # the mover box (scene3d.MOVER_LENGTH_M, 
 CONTAINER_M = {20: (6.058, 2.438, 2.591), 40: (12.192, 2.438, 2.591), 45: (13.716, 2.438, 2.591)}
 # Copied from the shipped meshes' `size_m` and `height_m` (D1488); a product test pins them to the
 # manifest, so a re-export that changes a mesh's size fails there instead of leaving a stale copy.
-PROP_M = {"stretcher": (2.1, 0.95, 1.15), "wheelchair": (1.14, 0.674, 0.94)}
+PROP_M = {"stretcher": (2.1, 0.95, 1.15), "wheelchair": (1.14, 0.674, 0.94),
+          "turboprop": (27.2, 27.0, 7.7), "narrowbody": (37.6, 35.8, 11.7), "widebody": (62.0, 60.0, 17.8)}
 
 PERSON_WORDS = frozenset(
     "PERSON PEOPLE PATIENT PASSENGER PAX CUSTOMER CLIENT VISITOR GUEST WORKER OPERATOR STAFF "
@@ -43,8 +52,9 @@ INFO_WORDS = frozenset(
     "ORDER CALL DOCUMENT REVIEW REQUEST MESSAGE SIGNAL TICKET TASK EMAIL ESCALATION FLIGHT "
     "AIRCRAFT SHIP VESSEL".split())
 # Name word -> prop name; checked before PERSON_WORDS, so a PATIENT_STRETCHER is the stretcher,
-# not a standing person.
-PROP_WORDS = {"STRETCHER": "stretcher", "WHEELCHAIR": "wheelchair"}
+# not a standing person, and before INFO_WORDS, so a WIDEBODY_FLIGHT is the aircraft (D1715).
+PROP_WORDS = {"STRETCHER": "stretcher", "WHEELCHAIR": "wheelchair", "TURBOPROP": "turboprop",
+              "NARROWBODY": "narrowbody", "WIDEBODY": "widebody"}
 
 _ICON_FORMS = {"person": "person", "truck": "vehicle", "box": "carton", "square": "carton",
                "document": "disc", "gear": "disc", "bolt": "disc", "drop": "disc"}
@@ -84,6 +94,13 @@ def full_sizes(entities, length_unit: str | None) -> dict:
     return out
 
 
+def solid_of(form) -> str | None:
+    """The solid a form draws (`SOLIDS`), or None for any other form."""
+    if isinstance(form, str) and form.startswith(handling.SOLID_PREFIX):
+        return form[len(handling.SOLID_PREFIX):]
+    return None
+
+
 def _prop_word(words) -> str | None:
     return next((w for w in words if w in PROP_WORDS), None)
 
@@ -91,7 +108,8 @@ def _prop_word(words) -> str | None:
 def form_of(row: Mapping, pallet_carriers: frozenset[str]) -> str:
     """The form one entity type draws as, from its name and icon; one of `FORMS`.
 
-    In order: a pallet carrier or a name with PALLET is a pallet; then the row's `icon`; then a
+    In order: a row with a `carrier` look is that carrier (`handling.carrier_form`); a row whose
+    `shape` is a solid (`SOLIDS`) is `solid:` and that solid; a pallet carrier or a name with PALLET is a pallet; then the row's `icon`; then a
     word of the name (a prop such as STRETCHER, a person, a vehicle, a container, an information
     item drawn as a disc); else a carton. The size rule (a sized disc is a carton) belongs to
     `forms_of`, so call `forms_of` for a whole model.
@@ -106,7 +124,8 @@ def form_of(row: Mapping, pallet_carriers: frozenset[str]) -> str:
     Returns
     -------
     str
-        `carton`, `container`, `pallet`, `person`, `vehicle`, `disc` or `prop`.
+        `carton`, `container`, `pallet`, `person`, `vehicle`, `disc` or `prop`, a carrier
+        form (`carrier:` and its look) or a solid (`solid:` and its shape).
 
     See Also
     --------
@@ -118,7 +137,17 @@ def form_of(row: Mapping, pallet_carriers: frozenset[str]) -> str:
     >>> form_of({"name": "PATIENT"}, frozenset())
     'person'
     """
-    # The rules are D1462's 1-7 plus the `prop` ruling.
+    # The rules are D1462's 1-7 plus the `prop` ruling; an explicit carrier look comes first (D1736).
+    try:
+        look = handling.carrier_look(row)
+    except ValueError:          # the schema reports it; the view keeps the usual look meanwhile
+        look = None
+    if look is not None:
+        return handling.carrier_form(look)
+    # D1850: an explicit solid shape; the 2D shapes (circle, square, ...) keep the inferred form.
+    shape = str(row.get("shape") or "").strip().lower()
+    if shape in SOLIDS:
+        return handling.SOLID_PREFIX + shape
     name = str(row.get("name") or "").upper()
     if name in pallet_carriers or "PALLET" in name:
         return "pallet"
@@ -279,6 +308,9 @@ def forms_of(document) -> dict[str, ItemForm]:
         if form == "prop":
             prop = PROP_WORDS[_prop_word(words)]
             out[key] = ItemForm("prop", PROP_M[prop], prop)
+            continue
+        if handling.family(form) != form:      # a carrier or a solid with no size: an unsized carton's
+            out[key] = ItemForm(form, fallback)
             continue
         size = {"carton": fallback, "pallet": EPAL_M, "person": PERSON_M,
                 "vehicle": VEHICLE_M, "container": _container_size(words),

@@ -1,7 +1,8 @@
 from nagasim.core.graph_model import GraphModel
 from nagasim.core.context import build_context
 from nagasim.core.conveyor_checks import keep_run_warning
-from nagasim.core.export import LIVE_KEY, plugin_outputs
+from nagasim.core.control import build_controllers, collect_state
+from nagasim.core.export import CONTROLLER_STATE_KEY, LIVE_KEY, plugin_outputs
 from nagasim.core.stats import created_in_window
 from nagasim.core.outputs import calc_kpis
 from nagasim.core import blocking, costs, initial_state, timeseries
@@ -343,6 +344,10 @@ def _step_until(env, run_len: float = 0, should_stop=None, pacer: Pacer | None =
     if gauged:
         ctx.queue_countdown = countdown
     reached_limit = (env.peek() != math.inf) and not interrupted   # events still pending past the limit
+    # D1798 (#2180): a model that runs to its run length (every FLOWBELT model, D1775) ends
+    # there even when its queue drains first, so no needless belt wake-up sets the window.
+    if getattr(ctx, "run_to_limit", False) and not interrupted and limit != math.inf:
+        reached_limit = True
     if pacer is not None and reached_limit:
         # The run's last stretch is model time too. Stopping here cuts only the
         # wait: every event of the run is done, so the results stand.
@@ -371,7 +376,7 @@ def setup_run(layout_path, *, seed: int, run_len: float, warmup: float,
 
     *controllers* (ROADMAP 3.7 A) attaches `{policy name: Controller}` to
     `ctx.controllers` before any block runs, so a Policy-mode DECIDE's first
-    decision already sees it. *prepared*: see `prepare_model`. *logic_module*
+    decision already sees it; a factory among them is called here, once per run (D1950). *prepared*: see `prepare_model`. *logic_module*
     (D914): the caller's module LOGIC classes are looked up in first."""
     # D232: the clock is where the state says, before anything is built, so every
     # controller and schedule is born at that time.
@@ -380,7 +385,7 @@ def setup_run(layout_path, *, seed: int, run_len: float, warmup: float,
     clock = initial_state.clock_of(layout_path)
     env = initialize_sim_env(seed=seed, clock=clock)
     if controllers:
-        env.ctx.controllers = dict(controllers)
+        env.ctx.controllers = build_controllers(controllers)
     env.ctx.logic_module = logic_module
     # Subscribed before prepare_model (ROADMAP 2.3 part C): resource
     # registration emits each resource's initial "capacity" resource_state
@@ -476,4 +481,7 @@ def run_single_simulation(layout_path, *, seed: int, run_len: float, warmup: flo
         kpis[LIVE_KEY] = (run_id, sum(1 for e in env.ctx.all_entities
                                       if e.deletion_time is None and getattr(e, "in_batch", None) is None
                                       and created_in_window(e, report_from)))
+    state = collect_state(env.ctx.controllers if controllers else None)
+    if state:                                          # #2253: only a controller with collect()
+        kpis[CONTROLLER_STATE_KEY] = (run_id, state)
     return kpis

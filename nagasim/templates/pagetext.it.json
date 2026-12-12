@@ -91,6 +91,7 @@
   "player.nothing": "Non è stato registrato nulla.",
   "player.truncated": " La registrazione si è fermata al limite di {n} eventi, mentre la simulazione è proseguita oltre t = {t}.",
   "player.cut": "Registrazione interrotta a t = {t}",
+  "player.window": "Registrazione da t = {a} a t = {b}",
 
   "result.tip_yours": "questa versione {value}",
   "result.tip_range": " ({range})",

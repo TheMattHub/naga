@@ -25,7 +25,7 @@ exponential(mean), sampled from the calling block's own rng.
 
 Example: `EXPO(2)` gives 1.36.
 
-Used in the bundled models Machine agent with repair, Server busy/idle cycle (agents), SIR epidemic (agents), Biogas plant (library assets) and 8 more.
+Used in the bundled models Machine agent with repair, Server busy/idle cycle (agents), SIR epidemic (agents), Biogas plant (library assets) and 9 more.
 
 ## NORM
 
@@ -45,7 +45,7 @@ uniform [0, 1), sampled from the calling block's own rng.
 
 Example: `RAND()` gives 0.8133.
 
-Used in the bundled models Conveyor line with a sorter, a transfer and a two-way chain, Container terminal: electrification, Container terminal: quay to yard, Make-to-order line (library assets) and 2 more.
+Used in the bundled models Conveyor line with a sorter, a transfer and a two-way chain, Container terminal: electrification, Container terminal: quay to yard, Make-to-order line (library assets) and 3 more.
 
 ## TRIA
 
@@ -55,7 +55,7 @@ triangular(low, mode, high), sampled from the calling block's own rng.
 
 Example: `TRIA(1, 2, 6)` gives 1.453.
 
-Used in the bundled models Biogas plant (library assets), Container terminal: electrification, Container terminal: quay to yard, Order-driven warehouse (library assets) and 6 more.
+Used in the bundled models Biogas plant (library assets), Container terminal: electrification, Container terminal: quay to yard, Order-driven warehouse (library assets) and 7 more.
 
 ## UNIF
 

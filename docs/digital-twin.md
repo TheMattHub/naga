@@ -109,6 +109,7 @@ monitored, and the state or forecast that needs it is refused by name, never sta
 - a worker fleet
 - a gantry
 - segment capacities
+- vehicle spacing
 - a cobot fleet that exchanges parts
 - scheduled charging
 - a conveyor with stops

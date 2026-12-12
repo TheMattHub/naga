@@ -354,7 +354,6 @@ def test_workers_auto_stays_sequential_when_the_first_replication_is_fast(monkey
 
 # ============================ golden determinism (ROADMAP 2.5) ============
 def _golden_files():
-    # `view_state.json` (PHASE7 7.7) lives in the same folder and is not a KPI record.
     return sorted(GOLDEN_DIR.glob("*_seed*.json"))
 
 

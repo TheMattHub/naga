@@ -77,4 +77,5 @@ SPEC = BlockSpec(
     factory=lambda env, block: Duplicate(env, block, number_of_duplicates=2),
     family="group",
     holding=True,
+    changes_count=True,
 )

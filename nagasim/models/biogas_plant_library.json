@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "feedstock_delivery_1",
@@ -1913,7 +1913,8 @@
             "Chicken manure": "Illustrative typical order of magnitude -- replace with lab or plant data before a decision rests on it.",
             "Food waste": "Illustrative typical order of magnitude -- replace with lab or plant data before a decision rests on it."
           }
-        }
+        },
+        "graphics": {"fill_source": "Bio Feed store"}
       },
       "parameters": [
         {
@@ -2255,7 +2256,8 @@
             "choices": [],
             "refers_to": ""
           }
-        ]
+        ],
+        "graphics": {"fill_source": "Bio Digester content"}
       },
       "parameters": [
         {
@@ -2492,7 +2494,8 @@
             "choices": [],
             "refers_to": ""
           }
-        ]
+        ],
+        "graphics": {"fill_source": "Bio Gas holder"}
       },
       "parameters": [
         {"name": "capacity", "default": 1500.0, "type": "number"},
@@ -3713,7 +3716,8 @@
             "choices": [],
             "refers_to": ""
           }
-        ]
+        ],
+        "graphics": {"fill_source": "Bio Digestate store"}
       },
       "parameters": [
         {"name": "capacity", "default": 6000.0, "type": "number"},

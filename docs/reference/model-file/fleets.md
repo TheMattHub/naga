@@ -54,7 +54,8 @@ A fleet with `kind` set to `worker` supplies people to PROCESS and SEIZE blocks 
 | `cost_time_unit` | choice |  | `"hours"` |  | The time unit `cost_busy` and `cost_idle` are per. One of `base`, `milliseconds`, `seconds`, `minutes`, `hours`, `days`, `weeks`, `months`, `years`. |
 | `power` | object |  |  |  | kW per vehicle while busy/idle/blocked/down/off_shift; absent keys are 0, "blocked" defaults to "busy" (a blocked vehicle is seized). |
 | `graphic` | string |  |  |  | Inline SVG vehicle picture (24 x 24 artboard, facing east) drawn for each unit on the floor plan; the editor's generic vehicle when absent. |
-| `length_m` | number |  |  | length | Vehicle length in metres for the floor-plan marker (default 2.4). |
+| `length_m` | number |  |  | length | Vehicle length in metres for the floor-plan marker (default 2.4), and the room it takes under vehicle spacing. |
+| `width_m` | number |  |  | length | Vehicle width in metres under vehicle spacing (default 0.45 of its length). |
 | `battery` | object |  |  |  | Each unit (vehicle, worker or gantry crane) carries a battery: it drains at the fleet's `power` kW per state and recharges at a charger once its job is done. State of charge (SoC) values are fractions, 0 to 1. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
@@ -83,7 +84,7 @@ m.add_fleet(name='Forklifts', count=2, speed=1.5)
 
 ## Used in
 
-Bundled models: [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md) and 2 more.
+Bundled models: [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md) and 3 more.
 
 Guides: [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Digital twin](../../digital-twin.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Semantic diff](../../semantic-diff.md).
 

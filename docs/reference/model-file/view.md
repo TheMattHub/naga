@@ -31,6 +31,7 @@ A crane's lift is any traced move with a duration between two blocks it serves. 
 | `queue_display` | choice |  |  |  | How the 3D view stacks waiting items: compact (per-form limits, the default) or tall (layers without limit). One of `compact`, `tall`. |
 | `draw_guard` | object |  |  |  | The 3D view pauses playback before drawing more than limit items (default 20000); the 2D canvas draws every k-th new move over limit_2d tokens (default 30000). On by default. |
 | `layers` | object |  |  |  | Which 3D layers show: a kind (equipment, tiles, names, pads, items, floor, building, network) or a block's user layer, to true or false; missing is shown. |
+| `charts` | list of object |  |  |  | The chart cards on the canvas, each a source (timeseries, sd, agents, dashboard, schedule, material_flow), its series, a corner, an offset and a size. An empty list means no cards; a missing key means the editor's default. |
 | `canvases` | object |  |  |  | The zoom and centre of each canvas tab. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
@@ -50,7 +51,7 @@ m = nb.Model(view={'tab': 'process', 'layout': False, 'view_3d': False})
 
 ## Used in
 
-Bundled models: [Palletizing line](../../gallery/manufacturing.md).
+Bundled models: [Boids flock (continuous, heading)](../../gallery/agent-based.md), [Nagel-Schreckenberg traffic (ring)](../../gallery/agent-based.md), [Schelling segregation (grid)](../../gallery/agent-based.md), [SIR on a small-world network](../../gallery/agent-based.md), [Sugarscape with regrowth (grid, patches)](../../gallery/agent-based.md), [Wolf-Sheep predation with grass (grid)](../../gallery/agent-based.md) and 22 more.
 
 Guides: [Digital twin](../../digital-twin.md).
 

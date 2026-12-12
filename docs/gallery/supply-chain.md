@@ -3,7 +3,7 @@
 
 # Supply chain
 
-2 of the bundled models. The numbers are from a run made when this page was generated: see [how](index.md#how-the-numbers-are-made).
+3 of the bundled models. The numbers are from a run made when this page was generated: see [how](index.md#how-the-numbers-are-made).
 
 ## (s, S) inventory with backorders
 
@@ -46,6 +46,88 @@ flowchart LR
 | `user/orders_placed` | 10 |  |
 | `level/Stock/Average` | 49.7 |  |
 | `system/Total Cost` | 350 |  |
+
+## Lost-sales inventory with a replenishment policy
+
+Periodic-review inventory with lost sales and a supplier lead time, where the order quantity is a Policy-mode DECIDE ('replenish'): branch k orders k units. The observation is the stock and the open orders placed 3, 2 and 1 periods ago (a late order stays in the oldest entry), then last period's demand, lost sales and cost and the total on order. One time unit is one period. With no controller attached the DECIDE falls back to a base-stock rule (order up to 28), so the model runs as it is; a policy from a solver or from training attaches as a controller and is judged on the period_cost statistic. The repository's examples/dynaplex/lost_sales_with_dynaplex.py solves the same problem with DynaPlex and attaches the policies it finds.
+
+```console
+naga run lost_sales_policy
+```
+
+```mermaid
+flowchart LR
+    b0["review (CREATE)"]
+    b1["order_decision (DECIDE)"]
+    b2["order_0 (ASSIGN)"]
+    b3["order_1 (ASSIGN)"]
+    b4["order_2 (ASSIGN)"]
+    b5["order_3 (ASSIGN)"]
+    b6["order_4 (ASSIGN)"]
+    b7["order_5 (ASSIGN)"]
+    b8["order_6 (ASSIGN)"]
+    b9["order_7 (ASSIGN)"]
+    b10["order_8 (ASSIGN)"]
+    b11["book_order (ASSIGN)"]
+    b12["lead_time (DELAY)"]
+    b13["receive (TRANSFER)"]
+    b14["close_order (ASSIGN)"]
+    b15["lead_time_seen (RECORD)"]
+    b16["order_done (DISPOSE)"]
+    b17["customers (CREATE)"]
+    b18["count_demand (ASSIGN)"]
+    b19["in_stock (DECIDE)"]
+    b20["take_one (TRANSFER)"]
+    b21["lose_sale (ASSIGN)"]
+    b22["customer_done (DISPOSE)"]
+    b23["period_end (CREATE)"]
+    b24["close_period (ASSIGN)"]
+    b25["period_cost (RECORD)"]
+    b26["clock_done (DISPOSE)"]
+    b0 --> b1
+    b1 --> b2
+    b1 --> b3
+    b1 --> b4
+    b1 --> b5
+    b1 --> b6
+    b1 --> b7
+    b1 --> b8
+    b1 --> b9
+    b1 --> b10
+    b2 --> b11
+    b3 --> b11
+    b4 --> b11
+    b5 --> b11
+    b6 --> b11
+    b7 --> b11
+    b8 --> b11
+    b9 --> b11
+    b10 --> b11
+    b11 --> b12
+    b12 --> b13
+    b13 --> b14
+    b14 --> b15
+    b15 --> b16
+    b17 --> b18
+    b18 --> b19
+    b19 --> b20
+    b19 --> b21
+    b20 --> b22
+    b21 --> b22
+    b23 --> b24
+    b24 --> b25
+    b25 --> b26
+```
+
+1 replication, seed 0:
+
+| KPI | Mean | 95% half-width |
+|---|---|---|
+| `system/Total Entities Completed` | 13,300 |  |
+| `system/Avg Throughput Time` | 0.751 |  |
+| `user/lead_time` | 4 |  |
+| `user/period_cost` | 7.25 |  |
+| `level/Stock/Average` | 6.78 |  |
 
 ## Two-echelon supply chain (library assets)
 

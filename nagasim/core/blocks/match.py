@@ -174,4 +174,5 @@ SPEC = BlockSpec(
     factory=lambda env, block: Match(env, block, number_to_match=2, stores=[]),
     family="group",
     holding=True,
+    changes_count=True,
 )

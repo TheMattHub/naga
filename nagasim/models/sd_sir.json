@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "sir_1",
@@ -38,6 +38,109 @@
     {"name": "SD gamma", "expr": "0.1"},
     {"name": "SD population", "expr": "1000"},
     {"name": "SD initial infected", "expr": "1"}
+  ],
+  "annotations": [
+    {
+      "id": "text_1",
+      "kind": "text",
+      "text": "SIR epidemic: an outbreak in a closed population",
+      "position": [-120, -205],
+      "font_size": 22
+    },
+    {
+      "id": "text_2",
+      "kind": "text",
+      "text": "1,000 people, one of them infected at the start. Each person is\nSusceptible, Infected or Recovered. Time is in minutes.",
+      "position": [-120, -150],
+      "font_size": 14
+    },
+    {"id": "frame_1", "kind": "frame", "title": "", "rect": [-120, -80, 450, 260]},
+    {
+      "id": "text_3",
+      "kind": "text",
+      "text": "1. The model: one block",
+      "position": [-105, -77],
+      "font_size": 16
+    },
+    {
+      "id": "text_4",
+      "kind": "text",
+      "text": "Double-click the block to open its\nstock-and-flow diagram: three stocks\nand the two flows that move people.\nSelect it to edit beta and gamma.",
+      "position": [-100, 60],
+      "font_size": 14
+    },
+    {"id": "frame_2", "kind": "frame", "title": "", "rect": [350, -80, 450, 260]},
+    {
+      "id": "text_5",
+      "kind": "text",
+      "text": "2. Live values: press Run, then play",
+      "position": [365, -77],
+      "font_size": 16
+    },
+    {
+      "id": "counter_1",
+      "kind": "counter",
+      "position": [375, -35],
+      "label": "Susceptible",
+      "source": {"of": "expr", "expr": "LEVEL(\"sir_1/SD Susceptible\")"},
+      "decimals": 0,
+      "unit": "people",
+      "font_size": 16
+    },
+    {
+      "id": "counter_2",
+      "kind": "counter",
+      "position": [375, 15],
+      "label": "Infected",
+      "source": {"of": "expr", "expr": "LEVEL(\"sir_1/SD Infected\")"},
+      "decimals": 0,
+      "unit": "people",
+      "font_size": 16
+    },
+    {
+      "id": "counter_3",
+      "kind": "counter",
+      "position": [375, 65],
+      "label": "Recovered",
+      "source": {"of": "expr", "expr": "LEVEL(\"sir_1/SD Recovered\")"},
+      "decimals": 0,
+      "unit": "people",
+      "font_size": 16
+    },
+    {
+      "id": "counter_4",
+      "kind": "counter",
+      "position": [375, 115],
+      "label": "New cases",
+      "source": {"of": "expr", "expr": "FLOW(\"sir_1/SD infection\")"},
+      "decimals": 0,
+      "unit": "per min",
+      "font_size": 16
+    },
+    {"id": "frame_3", "kind": "frame", "title": "", "rect": [-120, 200, 450, 170]},
+    {
+      "id": "text_6",
+      "kind": "text",
+      "text": "3. What to watch",
+      "position": [-105, 203],
+      "font_size": 16
+    },
+    {
+      "id": "text_7",
+      "kind": "text",
+      "text": "Infected climbs fast, peaks at about\n400 people near minute 27, then falls\nas people recover. About 20 people\nnever catch it.",
+      "position": [-100, 240],
+      "font_size": 14
+    },
+    {"id": "frame_4", "kind": "frame", "title": "", "rect": [350, 200, 450, 170]},
+    {"id": "text_8", "kind": "text", "text": "4. Try this", "position": [365, 203], "font_size": 16},
+    {
+      "id": "text_9",
+      "kind": "text",
+      "text": "beta 0.4 sets how fast it spreads.\ngamma 0.1: a tenth of the infected\nrecover each minute (10 min each).\nLower beta: a later, smaller peak.",
+      "position": [370, 240],
+      "font_size": 14
+    }
   ],
   "submodels": {
     "SIR epidemic": {
@@ -155,5 +258,30 @@
     "replications": 1,
     "sd": {"dt": 0.1, "method": "rk4", "time_unit": "minutes"}
   },
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "sd",
+        "series": ["level/SD Susceptible"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      },
+      {
+        "source": "sd",
+        "series": ["level/SD Infected"],
+        "corner": "top_right",
+        "offset": [16, 204],
+        "size": [320, 180]
+      },
+      {
+        "source": "sd",
+        "series": ["level/SD Recovered"],
+        "corner": "top_right",
+        "offset": [16, 392],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

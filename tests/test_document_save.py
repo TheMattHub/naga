@@ -8,6 +8,7 @@ from nagasim.core.document import ModelDocument
 
 
 def test_save_is_atomic(tmp_path, monkeypatch):
+    """#1365: save wrote the target in place, so a failure mid-write left half a model."""
     path = tmp_path / "model.json"
     doc = ModelDocument()
     doc.add_block("CREATE", (0, 0), name="arrivals")

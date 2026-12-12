@@ -1,0 +1,417 @@
+{
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
+  "blocks": [
+    {
+      "name": "products",
+      "type": "CREATE",
+      "description": "Products in three lanes across the belt, each lane on its own uneven cycle (about 4.5 products a second in all), one in ten missing at random, each a little off its place",
+      "position": [0.0, 0.0],
+      "layout_position": [-4.2, 0.3],
+      "layer": "Flow logic",
+      "params": {
+        "e_type": "PRODUCT",
+        "arrival_mode": "Lanes",
+        "lanes": [
+          {
+            "lateral": -0.1,
+            "intervals": [0.51, 0.72, 0.57, 0.54, 0.48, 0.66, 0.69, 0.63],
+            "start": 0.0,
+            "missing": 0.1,
+            "yaw": 0.0,
+            "jitter": {"along": 0.007, "lateral": 0.004}
+          },
+          {
+            "lateral": 0.0,
+            "intervals": [0.66, 0.57, 0.72, 0.69, 0.51, 0.48, 0.54, 0.63],
+            "start": 0.2,
+            "missing": 0.1,
+            "yaw": 0.0,
+            "jitter": {"along": 0.007, "lateral": 0.004}
+          },
+          {
+            "lateral": 0.1,
+            "intervals": [0.72, 0.54, 0.57, 0.63, 0.69, 0.48, 0.66, 0.51],
+            "start": 0.4,
+            "missing": 0.1,
+            "yaw": 0.0,
+            "jitter": {"along": 0.007, "lateral": 0.004}
+          }
+        ]
+      }
+    },
+    {
+      "name": "infeed",
+      "type": "FLOWBELT",
+      "description": "Product flow belt, 0.2 m/s, under the four deltas; a product no delta takes falls off its end",
+      "position": [200.0, 0.0],
+      "layout_position": [-4.0, 0.3],
+      "params": {"length": 8.0, "speed": 0.2, "zones": {"width": 0.36, "count": 3}}
+    },
+    {
+      "name": "missed",
+      "type": "DISPOSE",
+      "description": "Missed products: none of the four deltas took them",
+      "position": [1400.0, 0.0],
+      "layout_position": [4.2, 0.3],
+      "layer": "Flow logic"
+    },
+    {
+      "name": "tray_belt",
+      "type": "FLOWBELT",
+      "description": "Tray flow belt, 0.31 m/s, a tray of 2 x 3 pockets every 0.4 m of belt; the trays ride under the four deltas without stopping",
+      "position": [200.0, 300.0],
+      "layout_position": [-4.0, -0.3],
+      "params": {"length": 8.0, "speed": 0.31, "pitch": 0.4, "pitch_type": "TRAY"}
+    },
+    {
+      "name": "trays_out",
+      "type": "DISPOSE",
+      "description": "Trays leaving the line, counted full, part-filled or empty",
+      "position": [1400.0, 300.0],
+      "layout_position": [4.2, -0.3],
+      "layer": "Flow logic"
+    },
+    {
+      "name": "delta_1",
+      "type": "PICKCELL",
+      "description": "Delta 1 (pair 1): picks three products one after another from the moving belt, one into each cup of its three-cup tool, then lays them in one move as the first row of a tray (it uses trays holding at most two products), its tool turned along the tray",
+      "position": [200.0, 150.0],
+      "layout_position": [-2.4, 0.0],
+      "asset_3d": "automation/delta_picker",
+      "params": {
+        "robot": "Delta picker",
+        "tool": {
+          "cups": {"row": {"count": 3, "pitch": 0.1}},
+          "cup": {"radius": 0.015, "height": 0.06, "held_height": 0.02}
+        },
+        "pick_areas": [
+          {"belt": "infeed", "from": 1.3, "length": 0.6, "width": 0.36, "height": 0.03}
+        ],
+        "place_areas": [
+          {"belt": "tray_belt", "from": 1.3, "length": 0.6, "width": 0.3, "height": 0.046}
+        ],
+        "place_mode": "concurrent",
+        "same_carrier": true,
+        "pick_policy": {"preset": "exit"},
+        "place_policy": {"preset": "fill_limit", "filter": {"max_fill": 2}},
+        "moves": {
+          "lift": 0.05,
+          "multi_pick_lift": 0.04,
+          "tracking_pick": 0.05,
+          "tracking_place": 0.05,
+          "tolerance_pick": 0.02,
+          "tolerance_place": 0.005,
+          "pick_angles": [90, 270],
+          "place_angles": [0, 180]
+        },
+        "timing": {
+          "table": {
+            "name": "synthetic delta",
+            "at_override": 1.0,
+            "rows": [
+              ["ptp", "empty", 1, 0.0008],
+              ["ptp", "empty", 1000, 0.8],
+              ["ptp", "loaded", 1, 0.001],
+              ["ptp", "loaded", 1000, 1.0],
+              ["lift", "empty", 10, 0.02],
+              ["lift", "empty", 100, 0.2],
+              ["lift", "loaded", 10, 0.025],
+              ["lift", "loaded", 100, 0.25]
+            ]
+          }
+        },
+        "reach": {"at": [-2.4, 0.0]}
+      }
+    },
+    {
+      "name": "delta_2",
+      "type": "PICKCELL",
+      "description": "Delta 2 (pair 1): picks three products one after another from the moving belt, one into each cup of its three-cup tool, then lays them in one move as the first row of a tray (it uses trays holding at most two products), its tool turned along the tray",
+      "position": [450.0, 150.0],
+      "layout_position": [-1.2, 0.0],
+      "asset_3d": "automation/delta_picker",
+      "params": {
+        "robot": "Delta picker",
+        "tool": {
+          "cups": {"row": {"count": 3, "pitch": 0.1}},
+          "cup": {"radius": 0.015, "height": 0.06, "held_height": 0.02}
+        },
+        "pick_areas": [
+          {"belt": "infeed", "from": 2.5, "length": 0.6, "width": 0.36, "height": 0.03}
+        ],
+        "place_areas": [
+          {"belt": "tray_belt", "from": 2.5, "length": 0.6, "width": 0.3, "height": 0.046}
+        ],
+        "place_mode": "concurrent",
+        "same_carrier": true,
+        "pick_policy": {"preset": "exit"},
+        "place_policy": {"preset": "fill_limit", "filter": {"max_fill": 2}},
+        "moves": {
+          "lift": 0.05,
+          "multi_pick_lift": 0.04,
+          "tracking_pick": 0.05,
+          "tracking_place": 0.05,
+          "tolerance_pick": 0.02,
+          "tolerance_place": 0.005,
+          "pick_angles": [90, 270],
+          "place_angles": [0, 180]
+        },
+        "timing": {
+          "table": {
+            "name": "synthetic delta",
+            "at_override": 1.0,
+            "rows": [
+              ["ptp", "empty", 1, 0.0008],
+              ["ptp", "empty", 1000, 0.8],
+              ["ptp", "loaded", 1, 0.001],
+              ["ptp", "loaded", 1000, 1.0],
+              ["lift", "empty", 10, 0.02],
+              ["lift", "empty", 100, 0.2],
+              ["lift", "loaded", 10, 0.025],
+              ["lift", "loaded", 100, 0.25]
+            ]
+          }
+        },
+        "reach": {"at": [-1.2, 0.0]}
+      }
+    },
+    {
+      "name": "delta_3",
+      "type": "PICKCELL",
+      "description": "Delta 3 (pair 2): picks three products one after another from the moving belt, one into each cup of its three-cup tool, then fills the free row of the tray nearest leaving its reach in one move, its tool turned along the tray",
+      "position": [700.0, 150.0],
+      "layout_position": [0.6, 0.0],
+      "asset_3d": "automation/delta_picker",
+      "params": {
+        "robot": "Delta picker",
+        "tool": {
+          "cups": {"row": {"count": 3, "pitch": 0.1}},
+          "cup": {"radius": 0.015, "height": 0.06, "held_height": 0.02}
+        },
+        "pick_areas": [
+          {"belt": "infeed", "from": 4.3, "length": 0.6, "width": 0.36, "height": 0.03}
+        ],
+        "place_areas": [
+          {"belt": "tray_belt", "from": 4.3, "length": 0.6, "width": 0.3, "height": 0.046}
+        ],
+        "place_mode": "concurrent",
+        "same_carrier": true,
+        "pick_policy": {"preset": "exit"},
+        "place_policy": {"preset": "exit"},
+        "moves": {
+          "lift": 0.05,
+          "multi_pick_lift": 0.04,
+          "tracking_pick": 0.05,
+          "tracking_place": 0.05,
+          "tolerance_pick": 0.02,
+          "tolerance_place": 0.005,
+          "pick_angles": [90, 270],
+          "place_angles": [0, 180]
+        },
+        "timing": {
+          "table": {
+            "name": "synthetic delta",
+            "at_override": 1.0,
+            "rows": [
+              ["ptp", "empty", 1, 0.0008],
+              ["ptp", "empty", 1000, 0.8],
+              ["ptp", "loaded", 1, 0.001],
+              ["ptp", "loaded", 1000, 1.0],
+              ["lift", "empty", 10, 0.02],
+              ["lift", "empty", 100, 0.2],
+              ["lift", "loaded", 10, 0.025],
+              ["lift", "loaded", 100, 0.25]
+            ]
+          }
+        },
+        "reach": {"at": [0.6, 0.0]}
+      }
+    },
+    {
+      "name": "delta_4",
+      "type": "PICKCELL",
+      "description": "Delta 4 (pair 2): picks three products one after another from the moving belt, one into each cup of its three-cup tool, then fills the free row of the tray nearest leaving its reach in one move, its tool turned along the tray",
+      "position": [950.0, 150.0],
+      "layout_position": [1.8, 0.0],
+      "asset_3d": "automation/delta_picker",
+      "params": {
+        "robot": "Delta picker",
+        "tool": {
+          "cups": {"row": {"count": 3, "pitch": 0.1}},
+          "cup": {"radius": 0.015, "height": 0.06, "held_height": 0.02}
+        },
+        "pick_areas": [
+          {"belt": "infeed", "from": 5.5, "length": 0.6, "width": 0.36, "height": 0.03}
+        ],
+        "place_areas": [
+          {"belt": "tray_belt", "from": 5.5, "length": 0.6, "width": 0.3, "height": 0.046}
+        ],
+        "place_mode": "concurrent",
+        "same_carrier": true,
+        "pick_policy": {"preset": "exit"},
+        "place_policy": {"preset": "exit"},
+        "moves": {
+          "lift": 0.05,
+          "multi_pick_lift": 0.04,
+          "tracking_pick": 0.05,
+          "tracking_place": 0.05,
+          "tolerance_pick": 0.02,
+          "tolerance_place": 0.005,
+          "pick_angles": [90, 270],
+          "place_angles": [0, 180]
+        },
+        "timing": {
+          "table": {
+            "name": "synthetic delta",
+            "at_override": 1.0,
+            "rows": [
+              ["ptp", "empty", 1, 0.0008],
+              ["ptp", "empty", 1000, 0.8],
+              ["ptp", "loaded", 1, 0.001],
+              ["ptp", "loaded", 1000, 1.0],
+              ["lift", "empty", 10, 0.02],
+              ["lift", "empty", 100, 0.2],
+              ["lift", "loaded", 10, 0.025],
+              ["lift", "loaded", 100, 0.25]
+            ]
+          }
+        },
+        "reach": {"at": [1.8, 0.0]}
+      }
+    }
+  ],
+  "links": [
+    {"source": "products", "target": "infeed"},
+    {"source": "infeed", "target": "missed"},
+    {"source": "tray_belt", "target": "trays_out"}
+  ],
+  "scenarios": [
+    {
+      "name": "Single-cup tools",
+      "goal": "How many more products are missed when each delta carries one cup?",
+      "overrides": [
+        {
+          "path": "blocks.delta_1.params.tool",
+          "value": {
+            "cups": {"row": {"count": 1, "pitch": 0.1}},
+            "cup": {"radius": 0.015, "height": 0.06, "held_height": 0.02}
+          }
+        },
+        {
+          "path": "blocks.delta_2.params.tool",
+          "value": {
+            "cups": {"row": {"count": 1, "pitch": 0.1}},
+            "cup": {"radius": 0.015, "height": 0.06, "held_height": 0.02}
+          }
+        },
+        {
+          "path": "blocks.delta_3.params.tool",
+          "value": {
+            "cups": {"row": {"count": 1, "pitch": 0.1}},
+            "cup": {"radius": 0.015, "height": 0.06, "held_height": 0.02}
+          }
+        },
+        {
+          "path": "blocks.delta_4.params.tool",
+          "value": {
+            "cups": {"row": {"count": 1, "pitch": 0.1}},
+            "cup": {"radius": 0.015, "height": 0.06, "held_height": 0.02}
+          }
+        }
+      ]
+    },
+    {
+      "name": "Concurrent picks",
+      "goal": "What if the products came in whole rows of three, and each delta picked a row in one move?",
+      "overrides": [
+        {"path": "blocks.delta_1.params.pick_mode", "value": "concurrent"},
+        {"path": "blocks.delta_2.params.pick_mode", "value": "concurrent"},
+        {"path": "blocks.delta_3.params.pick_mode", "value": "concurrent"},
+        {"path": "blocks.delta_4.params.pick_mode", "value": "concurrent"},
+        {
+          "path": "blocks.products.params.lanes",
+          "value": [
+            {
+              "lateral": -0.1,
+              "intervals": [0.43, 0.57, 0.46, 0.55, 0.5],
+              "start": 0.0,
+              "yaw": 0.0,
+              "jitter": {"along": 0.008, "lateral": 0.004}
+            },
+            {
+              "lateral": 0.0,
+              "intervals": [0.43, 0.57, 0.46, 0.55, 0.5],
+              "start": 0.0,
+              "yaw": 0.0,
+              "jitter": {"along": 0.008, "lateral": 0.004}
+            },
+            {
+              "lateral": 0.1,
+              "intervals": [0.43, 0.57, 0.46, 0.55, 0.5],
+              "start": 0.0,
+              "yaw": 0.0,
+              "jitter": {"along": 0.008, "lateral": 0.004}
+            }
+          ]
+        },
+        {"path": "blocks.infeed.params.speed", "value": 0.3},
+        {"path": "blocks.tray_belt.params.speed", "value": 0.41}
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "name": "PRODUCT",
+      "shape": "hemisphere",
+      "color": "#E8A33D",
+      "size": {"length": 0.07, "width": 0.07, "height": 0.03}
+    },
+    {
+      "name": "TRAY",
+      "color": "#3F6FB5",
+      "size": {"length": 0.34, "width": 0.24, "height": 0.04},
+      "carrier": {
+        "shape": "tray",
+        "outline": "rect",
+        "wall": 0.004,
+        "margin": 0.006,
+        "slots": {"grid": {"rows": 2, "cols": 3, "pitch": [0.1, 0.1]}},
+        "pocket": {"rect": [0.08, 0.08]}
+      }
+    }
+  ],
+  "robots": [
+    {
+      "name": "Delta picker",
+      "structure": "delta",
+      "params": {
+        "mount_height": 1.65,
+        "base_radius": 0.2,
+        "effector_radius": 0.06,
+        "upper_arm": 0.36,
+        "forearm": 0.8
+      },
+      "axes": [
+        {"name": "a1", "range": [-30, 80], "speed": 600, "accel": 6000},
+        {"name": "a2", "range": [-30, 80], "speed": 600, "accel": 6000},
+        {"name": "a3", "range": [-30, 80], "speed": 600, "accel": 6000},
+        {"name": "a4", "range": [-180, 180], "speed": 1200, "accel": 12000}
+      ],
+      "reach_m": 0.6,
+      "payload_max": 3,
+      "approximate": true,
+      "source": "A generic four-axis delta picker for small light products, round illustrative figures (no maker's datasheet): working radius 0.6 m, 3 kg, upper arms 600 deg/s with full speed in 0.1 s, the tool axis twice that.",
+      "tool": {"xyz": [0.0, 0.0, 0.1]},
+      "home": [0.0, 0.0, 0.0, 0.0]
+    }
+  ],
+  "info": {
+    "title": "Pick-and-place line with delta robots",
+    "category": "Manufacturing",
+    "description": "Products ride an infeed flow belt in three lanes across it, each lane on its own uneven cycle with one product in ten missing at random (about 4.5 products a second in all), under two pairs of delta robots. Each delta picks three products one after another with a tool of three cups (each meeting tracked on the moving belt, the cup within 20 mm of its product, a short lift between picks), then turns the tool along the tray belt beside the infeed and places all three in one move into one row of a tray of 2 x 3 pockets, again following the moving tray. The trays never stop. The first pair lays the first row of each tray and the second pair completes it, so all four deltas share the work; there are slightly more pockets than products. Trays are drawn by their fill (part-filled amber, full green); a product no delta takes is counted as missed at the end of the infeed. Each cell checks every meeting against the delta's reach from its base. Scenario \"Single-cup tools\" gives each delta one cup; \"Concurrent picks\" brings the products in whole rows of three (about 6 a second, faster belts) and picks a row in one move. Generic, illustrative figures; the timing table is synthetic."
+  },
+  "simulation": {"time_limit": 600, "warmup": 0, "replications": 1, "time_unit": "seconds"},
+  "outputs": {},
+  "view": {"layers": {"Flow logic": false, "tiles": false}}
+}

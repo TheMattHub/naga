@@ -92,7 +92,7 @@ Each entity type in a model draws as one of seven forms, chosen from its name an
 | `person` | 0.3 x 0.5 x 1.7 | the icon person; a name word CLIENT, CUSTOMER, DOCTOR, GUEST, NURSE, OPERATOR, PASSENGER, PATIENT, PAX, PEDESTRIAN, PEOPLE, PERSON, SHOPPER, STAFF, STUDENT, VISITOR, WORKER |
 | `vehicle` | 2.4 x 1.08 x 1.8 | the icon truck; a name word AGV, AMR, BUS, CAR, DRONE, EV, FORKLIFT, LORRY, ROBOT, TRACTOR, TRAILER, TRUCK, TUG, VAN, VEHICLE |
 | `disc` | none (a sized disc is a carton) | the icon document, gear, bolt, drop; a name word AIRCRAFT, CALL, DOCUMENT, EMAIL, ESCALATION, FLIGHT, MESSAGE, ORDER, REQUEST, REVIEW, SHIP, SIGNAL, TASK, TICKET, VESSEL |
-| `prop` | stretcher: 2.1 x 0.95 x 1.15; wheelchair: 1.14 x 0.674 x 0.94 | a name word STRETCHER, WHEELCHAIR, checked before the person words |
+| `prop` | stretcher: 2.1 x 0.95 x 1.15; wheelchair: 1.14 x 0.674 x 0.94; turboprop: 27.2 x 27 x 7.7; narrowbody: 37.6 x 35.8 x 11.7; widebody: 62 x 60 x 17.8 | a name word NARROWBODY, STRETCHER, TURBOPROP, WHEELCHAIR, WIDEBODY, checked before the person words |
 
 <!-- appearance-tables:end -->
 

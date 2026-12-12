@@ -1318,6 +1318,10 @@ def _recorded_player(pictures):
 
     layout = model()
     layout["simulation"] = {**layout["simulation"], "time_limit": 30, "warmup": 0}
+    if pictures:        # D1887: a plan is drawn in the layout view only, so the blocks stand on it
+        layout["building"] = {"extent": [0, 0, 60, 30]}
+        for k, block in enumerate(layout["blocks"]):
+            block["layout_position"] = [10 + 15 * k, 15]
     trace = TraceRecorder()
     run_model(layout, replications=1, seed=0, trace=trace)
     return player.build_player(layout, {experiments.BASELINE: trace}, pictures=pictures, title="Clinic")

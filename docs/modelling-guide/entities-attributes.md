@@ -14,6 +14,33 @@ An entity is the thing flowing through the model: a customer, a job, a part. Eve
 CREATE's `e_type` parameter sets the type for everything that block creates; a model can have
 several CREATE blocks producing different types feeding into the same downstream blocks.
 
+### How a type is drawn
+
+A row in `entities` names the type and how it is drawn: `color`, `shape`, an `icon` and a `size`
+(`length`, `width`, `height` in the model's length unit). The 2D shapes are `circle`, `square` and
+`triangle`. A solid shape is drawn as that solid in the 3D view, on the hosted 3D page and in a
+parts film, and in 2D as the solid seen from the side:
+
+| `shape` | 3D | Made from the size |
+|---|---|---|
+| `cube` | a box | length x width x height; equal sides make a cube |
+| `sphere` | a ball | unequal sides make an ellipsoid |
+| `hemisphere` | a dome, flat side down | its height is the dome's |
+| `cylinder` | an upright cylinder | a low height makes a puck or a disc |
+| `cone` | an upright cone | |
+| `capsule` | a pill lying along the length | round across the width and height |
+| `torus` | a flat ring | its height is the tube's thickness |
+
+```json
+{"name": "PRODUCT", "shape": "hemisphere", "color": "#E8A33D",
+ "size": {"length": 0.07, "width": 0.07, "height": 0.03}}
+```
+
+A solid with no size takes the default carton size. The shape changes the drawing only: a run's
+results are the same with any shape. The Automation library offers each solid as a ready-made type
+to drag in and resize: Auto Ball, Auto Dome, Auto Puck, Auto Cylinder, Auto Cone, Auto Cube, Auto
+Capsule and Auto Ring.
+
 ## Attributes
 
 An attribute is any name you assign with ASSIGN: `entity.<name> = <expression>`. There is no

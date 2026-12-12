@@ -31,10 +31,14 @@ import pandas as pd
 from scipy import stats as sp_stats
 
 from nagasim import api
-from nagasim._cli import add_model_argument, setup_cli
-from nagasim.core import schema
+from nagasim._cli import (add_controllers_argument, add_max_events_argument, add_model_argument,
+                          add_window_arguments, cap_before_window, load_controllers, load_policies,
+                          player_recorder,
+                          recording_line, setup_cli, window_of)
+from nagasim.core import layout_checks, schema
 from nagasim.core import loglevels
-from nagasim.core.export import PROBLEMS_KEY, concat_runs
+from nagasim.core.control import is_factory
+from nagasim.core.export import CONTROLLER_STATE_KEY, PROBLEMS_KEY, concat_runs
 from nagasim.core.schema import ModelValidationError
 from nagasim.core.stats import ci95, paired_diff_ci, welch_diff_ci
 from nagasim.results import Results
@@ -122,6 +126,11 @@ _OBJECT_FRAMES = (("resource_summary", "Resource", "resource"),
                   ("transfer_summary", "Transfer", "transfer"),
                   ("route_holds", ("Block", "Point"), "route"),
                   ("link_flow", "Link", "link"),
+                  # D1795: `cell/<name>/Avg Cycle`, `flowbelt/<belt>/Missed Per Min`,
+                  # `flowzone/<belt>/<zone>/Missed`: only for a model with the feature.
+                  ("pickcell_summary", "Cell", "cell"),
+                  ("flowbelt_summary", "Belt", "flowbelt"),
+                  ("flowbelt_zones", ("Belt", "Zone"), "flowzone"),
                   # D164-D165: `charger/<name>/Grid kWh` and
                   # `battery/<fleet>/Charging %` -- nothing without batteries.
                   ("charging_summary", "Charger", "charger"),
@@ -324,8 +333,15 @@ def _series(flat: pd.DataFrame, kpi: str) -> np.ndarray:
 
 # ---------------------------------------------------------------- experiment run
 COMPARISON_COLS = ["KPI", "Scenario", "Mean", "LB", "UB",
-                   "Diff vs baseline", "Diff LB", "Diff UB", "Significant",
+                   "Diff vs baseline", "Diff LB", "Diff UB", "Gap %", "Significant",
                    "Replications Needed", "CRN Ratio"]
+def gap_scale(baseline_mean: float) -> float:
+    """What turns a difference into `Gap %` (D1912): 100 / |the baseline's mean|, NaN for a mean of
+    0 or not finite. One place, for the comparison and the report's gap chart."""
+    mean = abs(float(baseline_mean))
+    return 100.0 / mean if math.isfinite(mean) and mean > 0 else math.nan
+
+
 # A study that needs more replications than this to separate two scenarios is
 # reported as "this many or more", not as an exact (and absurd) count.
 MAX_REPLICATIONS_NEEDED = 1000
@@ -342,6 +358,11 @@ class ExperimentResult:
     crn: bool = True
     completed: bool = True
     log_level: str | None = None        # D1395: the lowest level of its scenarios (what every one recorded)
+    baseline: str = BASELINE            # D1911: the scenario `comparison()` takes differences against
+    # #2253: {scenario: [{decision point: dict}]}, each run's controllers' `collect()`, aligned with
+    # `seeds`; only scenarios with a controller that collects. Identical serial and pooled for a
+    # factory; a shared object's serial dicts are cumulative across its runs.
+    controller_state: dict[str, list[dict]] = field(default_factory=dict)
 
     @property
     def scenarios(self) -> list[str]:
@@ -354,7 +375,7 @@ class ExperimentResult:
         notebook table (#1898): each non-baseline scenario against the baseline, the system KPIs
         first. A hand-built study with no baseline compares against its first scenario."""
         names = self.scenarios
-        base = BASELINE if BASELINE in self.results else (names[0] if names else None)
+        base = self.baseline if self.baseline in self.results else (names[0] if names else None)
         reps = len(self.seeds.get(base) or [])
         header = (f"ExperimentResult({len(names)} scenario{'s' if len(names) != 1 else ''}: "
                   f"{', '.join(names)}; {reps} replication{'s' if reps != 1 else ''}; "
@@ -400,10 +421,12 @@ class ExperimentResult:
         return (pd.concat(frames, ignore_index=True) if frames
                 else pd.DataFrame(columns=["Run", "KPI", "Value", "Scenario"]))
 
-    def comparison(self, baseline: str = BASELINE, kpis=None,
+    def comparison(self, baseline: str | None = None, kpis=None,
                    confidence: float = 0.95) -> pd.DataFrame:
         """One row per (KPI, scenario): the scenario's own mean with a Student-t
-        CI, and the difference against *baseline* with its own CI.
+        CI, and the difference against *baseline* (default: the result's own `baseline`)
+        with its own CI. "Gap %" is the difference as a percentage of |the baseline's mean|
+        (NaN when that mean is 0); its interval is Diff LB/UB scaled by the same number (D1912).
 
         With common random numbers the difference interval is the PAIRED-t one
         on the per-replication differences (the shared noise cancels); without
@@ -411,6 +434,7 @@ class ExperimentResult:
         is simply "the difference interval excludes 0", so the baseline's own
         row -- difference exactly 0 -- is never significant.
         """
+        baseline = self.baseline if baseline is None else baseline
         flat = {name: flatten_kpis(res) for name, res in self.results.items()}
         if baseline not in flat:
             raise ValueError(f"unknown baseline scenario: {baseline!r}")
@@ -425,6 +449,7 @@ class ExperimentResult:
         rows = []
         for kpi in names:
             base_values = _series(base_flat, kpi)
+            scale = gap_scale(np.mean(base_values)) if len(base_values) else math.nan
             for scenario, frame in flat.items():
                 values = _series(frame, kpi)
                 own = ci95(values, confidence)
@@ -447,25 +472,42 @@ class ExperimentResult:
                 rows.append({"KPI": kpi, "Scenario": scenario, "Mean": own["mean"],
                              "LB": own["lb"], "UB": own["ub"],
                              "Diff vs baseline": diff["mean"], "Diff LB": diff["lb"],
-                             "Diff UB": diff["ub"], "Significant": significant,
+                             "Diff UB": diff["ub"], "Gap %": diff["mean"] * scale,
+                             "Significant": significant,
                              "Replications Needed": needed, "CRN Ratio": ratio})
         return pd.DataFrame(rows, columns=COMPARISON_COLS)
 
 
-def _scenario_layouts(base: dict, scenario_names, baseline: bool = True) -> dict[str, dict]:
+def _scenario_layouts(base: dict, scenario_names, baseline: bool | str = True,
+                      extra=()) -> dict[str, dict]:
     """Apply and validate every chosen scenario up front, so a typo in an
     override is an error before the first replication rather than after the
-    last one."""
+    last one.
+
+    *baseline*: True for "Baseline", a str for another benchmark (D1911), False for none.
+    *extra*: further names to run (the policies, D1910); one the model does not store is a
+    scenario with no overrides, after the stored ones. The implicit Baseline runs only when it
+    is the benchmark or is named."""
+    bench = baseline if isinstance(baseline, str) else BASELINE
+    stored = scenarios_of(base)
+    known = [s.get("name") for s in stored]
+    stored += [{"name": n, "overrides": []} for n in extra if n not in known]
+    implicit = not any(s.get("name") == BASELINE for s in base.get("scenarios", []))
     wanted = None if scenario_names is None else list(scenario_names)
+    if wanted is None and (extra or bench != BASELINE):
+        wanted = [s.get("name") for s in stored
+                  if not (implicit and s.get("name") == BASELINE and bench != BASELINE)]
+    elif wanted is not None:
+        wanted += [n for n in extra if n not in wanted]
     # A caller's subset always gets the comparison baseline too (its own doc,
     # and the run_scenarios agent tool's, promise it): dropping it here is
     # what used to make ExperimentResult.comparison()'s default lookup raise
     # "unknown baseline scenario" (DEVLOG #275). `baseline=False` is the one
     # caller that holds a baseline already.
-    if wanted is not None and baseline and BASELINE not in wanted:
-        wanted = [BASELINE] + wanted
+    if wanted is not None and baseline is not False and bench not in wanted:
+        wanted = [bench] + wanted
     layouts: dict[str, dict] = {}
-    for scenario in scenarios_of(base):
+    for scenario in stored:
         name = scenario.get("name") or "<unnamed>"
         if wanted is not None and name not in wanted:
             continue
@@ -484,7 +526,36 @@ def _scenario_layouts(base: dict, scenario_names, baseline: bool = True) -> dict
         missing = [n for n in wanted if n not in layouts]
         if missing:
             raise ModelValidationError([f"unknown scenario: {n}" for n in missing])
+    if (extra or bench != BASELINE) and bench in layouts:
+        # The benchmark runs first, so a study stopped by its budget still has what it compares against.
+        layouts = {bench: layouts[bench], **{k: v for k, v in layouts.items() if k != bench}}
     return layouts
+
+
+def _study_scenarios(base: dict, scenario_names, baseline, controllers,
+                     policies) -> tuple[dict[str, dict], dict[str, dict | None]]:
+    """({name: layout}, {name: controllers}) of a study, for its run and its recording alike:
+    the chosen scenarios with the *policies* keys and the benchmark (`_scenario_layouts`), each
+    with its policy's controllers, else *controllers*. Every check is made before any run:
+    controllers and policies together, a policy that is not a dict, and a decision point that a
+    policy's scenario does not have, or that no scenario has for *controllers* (#2230; a scenario
+    may override a DECIDE out of Policy mode, and shared controllers then still serve the rest)."""
+    if policies is not None:
+        if controllers:
+            raise ValueError("give controllers or policies, not both")
+        for name, own in policies.items():
+            if not isinstance(own, dict) or not all(isinstance(k, str) for k in own):
+                raise ValueError(f"policy '{name}' must be a dict {{decision point name: controller}}, "
+                                 f"not {type(own).__name__}")
+    policies = policies or {}
+    layouts = _scenario_layouts(base, scenario_names, baseline, extra=list(policies))
+    controllers_of = {name: policies.get(name, controllers) for name in layouts}
+    for name in policies:
+        api.check_decision_points(layouts[name], policies[name], where=f"scenario '{name}': ")
+    if controllers:
+        union = set().union(*(api.decision_points(lay) for lay in layouts.values()))
+        api.check_decision_points(None, controllers, known=union)
+    return layouts, controllers_of
 
 
 def _window(candidate: dict, replications, run_length, warmup) -> tuple:
@@ -502,9 +573,9 @@ def _window(candidate: dict, replications, run_length, warmup) -> tuple:
 def run_scenarios(layout, scenario_names=None, *, replications: int | None = None, seed: int = 0,
                   run_length: float | None = None, warmup: float | None = None, crn: bool = True,
                   workers: int | str = 1, on_progress=None, should_stop=None,
-                  pool=None, baseline: bool = True, logic=None,
+                  pool=None, baseline: bool | str = True, logic=None,
                   controllers: dict | None = None, keep_empty: bool = False,
-                  log_level: str | None = None) -> ExperimentResult:
+                  log_level: str | None = None, policies: dict | None = None) -> ExperimentResult:
     """Run every named scenario (all of them by default) and return the results.
 
     Parameters
@@ -535,17 +606,27 @@ def run_scenarios(layout, scenario_names=None, *, replications: int | None = Non
     pool : ProcessPoolExecutor, optional
         A pool the caller owns and reuses across studies (best built with
         `nagasim.api.new_pool`). Results are unchanged.
-    baseline : bool, default True
-        False skips the baseline, for a caller that keeps the baseline's results
-        from an earlier run; the result then has nothing to compare against until
-        the caller adds it.
+    baseline : bool or str, default True
+        The scenario the comparison takes differences against: True is "Baseline",
+        a str names another one (a stored scenario or a *policies* key; the implicit
+        Baseline then runs only when named). False skips the baseline, for a caller
+        that keeps the baseline's results from an earlier run; the result then has
+        nothing to compare against until the caller adds it.
     logic : str or module, optional
         The caller's LOGIC module, as `nagasim.api.run_model` takes it; every
         scenario's LOGIC blocks take their classes from it first.
     controllers : dict, optional
         ``{decision point: controller}`` for the Policy-mode DECIDE blocks of every
         scenario, as `nagasim.api.run_model` takes it; with *workers* not 1 each
-        controller must pickle.
+        controller must pickle. A value may be a factory, a class or zero-argument
+        function called once per run (D1950); a controller's ``collect()`` dict is kept
+        per run in ``controller_state`` (D1951), identical serial and pooled for a factory
+        (a shared object's serial dicts are cumulative).
+    policies : dict, optional
+        ``{scenario: {decision point: controller}}`` (D1910): a policy per scenario. A key
+        that is a stored scenario gets these controllers on top of its overrides; any other
+        key runs as a scenario with no overrides. Not with *controllers*. A decision point
+        the scenario's model does not have is a ValueError before any run (#2230).
     keep_empty : bool, default False
         Also keep each scenario's frames with no rows, as `nagasim.api.run_model` (D1328):
         by default only frames with rows are kept, plus ``"system"`` always.
@@ -585,7 +666,7 @@ def run_scenarios(layout, scenario_names=None, *, replications: int | None = Non
     base = schema.load_layout(layout)
     if replications is None:
         replications = int(base.get("simulation", {}).get("replications") or 1)
-    layouts = _scenario_layouts(base, scenario_names, baseline)
+    layouts, controllers_of = _study_scenarios(base, scenario_names, baseline, controllers, policies)
     if log_level is not None:       # D1395: every scenario at the caller's level
         level = loglevels.resolve(log_level)
         layouts = {name: loglevels.apply_level(candidate, level) for name, candidate in layouts.items()}
@@ -598,8 +679,15 @@ def run_scenarios(layout, scenario_names=None, *, replications: int | None = Non
         replications, length, warm = _window(candidate, replications, run_length, warmup)
         windows[name] = (length, warm)
     total = len(layouts) * replications
-    result = ExperimentResult(crn=crn)
-    api._check_controllers(controllers, workers, pool)
+    result = ExperimentResult(crn=crn, baseline=baseline if isinstance(baseline, str) else BASELINE)
+    for name, own in controllers_of.items():
+        api._check_controllers(own, workers, pool, warn=False)
+    shared: dict = {}       # scenario -> its W_CONTROLLER_SHARED Problem (#2253, D1952)
+    if workers != 1 or pool is not None:    # #2253: logged once for the study, every scenario's objects
+        api._warn_pooled_objects({point: value for own in controllers_of.values() for point, value
+                                 in (own or {}).items() if not is_factory(value)}, workers)
+        shared = {name: p for name, own in controllers_of.items()
+                  if (p := api.shared_controller_problem(own, workers)) is not None}
     logic_module, logic_name = api._logic_module(logic, workers)    # imported before any run
 
     if workers == "auto":
@@ -616,7 +704,8 @@ def run_scenarios(layout, scenario_names=None, *, replications: int | None = Non
         run_length, warmup = next(iter(windows.values()))
         probe = api.run_single_simulation(first_layout, seed=seed, run_len=run_length,
                                           warmup=warmup, should_stop=should_stop,
-                                          controllers=controllers, logic_module=logic_module)
+                                          controllers=next(iter(controllers_of.values())),
+                                          logic_module=logic_module)
         elapsed = time.perf_counter() - t0
         if probe is None:
             result.completed = False
@@ -638,7 +727,7 @@ def run_scenarios(layout, scenario_names=None, *, replications: int | None = Non
         collected = api.run_jobs(jobs(), pool=pool,
                                  workers=workers if isinstance(workers, int) else 1,
                                  on_progress=on_progress, should_stop=should_stop, total=total,
-                                 controllers=controllers,
+                                 controllers_of=controllers_of,
                                  logic=logic_module if pool is None and workers == 1 else logic_name,
                                  name_stops=True)        # I1: a stop names its scenario
 
@@ -658,8 +747,12 @@ def run_scenarios(layout, scenario_names=None, *, replications: int | None = Non
         # D1389 (final review M2): the scenario's run-time warnings, as a run's
         frames._run_problems = api._union_problems(kpi[PROBLEMS_KEY][1] for _, kpi in pairs
                                                    if PROBLEMS_KEY in kpi)
+        if name in shared:
+            frames._run_problems = (*frames._run_problems, shared[name])
         result.results[name] = frames
         result.seeds[name] = [s for s, _ in pairs]
+        if any(CONTROLLER_STATE_KEY in kpi for _, kpi in pairs):        # #2253
+            result.controller_state[name] = [kpi.get(CONTROLLER_STATE_KEY, (None, {}))[1] for _, kpi in pairs]
         result.warmups[name] = float(windows[name][1] or 0)
     return result
 
@@ -971,7 +1064,9 @@ def size_capacity(layout, path: str, *, kpi: str, goal: str = "min", statistic: 
 
 
 def record_scenarios(layout, result: ExperimentResult, *, run_length: float | None = None,
-                     warmup: float | None = None) -> dict:
+                     warmup: float | None = None, logic=None,
+                     controllers: dict | None = None, max_events: int | None = None,
+                     window: tuple | None = None, policies: dict | None = None) -> dict:
     """`{scenario: TraceRecorder}`: the first replication of every scenario in
     *result*, recorded (PHASE7 7.7, D200).
 
@@ -983,18 +1078,34 @@ def record_scenarios(layout, result: ExperimentResult, *, run_length: float | No
     scenario's own settings, as in `run_scenarios`). With common random numbers
     the scenarios share their arrivals, so the recordings compare frame by frame.
 
+    *logic* and *controllers* are the caller's policies the study ran with (D1657), as
+    `run_scenarios` takes them: without them the re-run would follow the fallback branch
+    and the recording would disagree with the numbers. Serial, so a controller need not pickle.
+    *policies* likewise (D1910): each scenario is recorded with its own policy's controllers.
+
+    *max_events* is each recording's cap (`--max-events`, D1888; through `trace.cap_for`);
+    None keeps the standard recorder. *window* `(t1, t2 or None)` records each from 0 to *t2*
+    (`--from/--to`, D1900, `_cli.player_recorder`): with paired seeds every tab shows the same
+    moment.
+
     *layout* must be the model the study ran on: a scenario it no longer has is a
     ModelValidationError.
     """
-    from nagasim.core.trace import TraceRecorder
 
-    layouts = _scenario_layouts(schema.load_layout(layout), list(result.results))
+    logic_module, _logic_name = api._logic_module(logic, 1)     # imported before any run
+    layouts, controllers_of = _study_scenarios(schema.load_layout(layout), list(result.results), False,
+                                               controllers, policies)
     recordings = {}
     for name in result.results:
         _replications, length, warm = _window(layouts[name], 1, run_length, warmup)
-        recorder = TraceRecorder()
+        # A scenario may set its own run length: the window must fit each run, not only the base's.
+        end = None if window is None else (window[0] if window[1] is None else window[1])
+        if end is not None and length and end > length:
+            raise ValueError(f"--to: {end:g} is past the end of the run of scenario '{name}' at {length:g}")
+        recorder = player_recorder(layouts[name], max_events, window)
         api.run_single_simulation(layouts[name], seed=result.seeds[name][0], run_len=length,
-                                  warmup=warm, subscribers=(recorder,))
+                                  warmup=warm, subscribers=(recorder,),
+                                  controllers=controllers_of[name], logic_module=logic_module)
         recordings[name] = recorder
     return recordings
 
@@ -1234,6 +1345,7 @@ def _compact(table: pd.DataFrame) -> str:
                         "Diff": table["Diff vs baseline"].map("{:+.4g}".format).where(~base, ""),
                         "+/-": ((table["Diff UB"] - table["Diff LB"]) / 2).map(
                             "{:.4g}".format).where(~base, ""),
+                        "Gap %": table["Gap %"].map(lambda v: "" if v != v else f"{v:+.3g}").where(~base, ""),
                         "Significant": table["Significant"].map({True: "yes", False: "no"})
                         .where(~base, "")})
     return out.to_string(index=False)
@@ -1261,6 +1373,14 @@ def main(argv=None) -> int:
                         help="replications to run in parallel processes, or 'auto' (default: 1)")
     parser.add_argument("--no-crn", action="store_true",
                         help="disjoint seeds per scenario (Welch's interval) instead of paired CRN")
+    add_controllers_argument(parser)
+    parser.add_argument("--policies", default=None, metavar="MODULE[:NAME]",
+                        help="a policy per scenario: the dict {scenario: {decision point: controller}} "
+                             "NAME (default POLICIES) of this importable module; a key that is no "
+                             "stored scenario runs as one with no overrides. Not with --controllers")
+    parser.add_argument("--baseline", default=None, metavar="NAME",
+                        help="the scenario the differences and Gap %% are taken against "
+                             "(default: Baseline, the model as saved)")
     parser.add_argument("--kpi", action="append", dest="kpis", default=None, metavar="KEY",
                         help="show this KPI (a key such as system/Avg Throughput Time or "
                              "cost/Robot/Amount); may repeat. Default: the system KPIs `naga run` prints")
@@ -1276,9 +1396,42 @@ def main(argv=None) -> int:
     from nagasim import netguard
     from nagasim.viewer import ASKED_HELP, read_asked     # late: viewer builds on this module
     parser.add_argument("--asked", metavar="FILE", help="with --player: " + ASKED_HELP)
+    add_max_events_argument(parser)
+    add_window_arguments(parser)
     parser.add_argument("--lang", choices=("en", "it"), default="en",
                         help="with --player: the language of the page (default en)")
     args = parser.parse_args(argv)
+    try:        # imported before the runs, so a bad module costs none (as `naga run` does, D1889)
+        # Decision points are checked by the study, over its scenarios (an override may make one).
+        controllers = load_controllers(args.controllers)
+    except ValueError as exc:
+        print(f"--controllers: {exc}")
+        return 2
+    if args.policies and args.controllers:
+        print("--policies: give --controllers or --policies, not both")
+        return 2
+    try:
+        policies = load_policies(args.policies)
+    except ValueError as exc:
+        print(f"--policies: {exc}")
+        return 2
+    for flag, value in (("--max-events", args.max_events), ("--from", args.window_from),
+                        ("--to", args.window_to)):
+        if value is not None and not args.player:
+            print(f"{flag}: it sets the player's recording: pass --player PATH too")
+            return 2
+    window = None
+    if args.window_from is not None or args.window_to is not None:
+        try:
+            base = schema.load_layout(args.model)
+            run_end = float(_window(base, None, args.run_length, args.warmup)[1] or 0) or None
+        except (ValueError, ModelValidationError):
+            run_end = None          # the study itself refuses it, in its own words
+        try:
+            window = window_of(args, run_end)
+        except ValueError as exc:
+            print(exc)
+            return 2
     asked = None
     if args.asked:
         if not args.player:
@@ -1290,10 +1443,17 @@ def main(argv=None) -> int:
             print(f"--asked: {exc.code}: {exc.message}")
             return 2
 
-    result = run_scenarios(args.model, args.scenarios, replications=args.replications,
-                           seed=args.seed, run_length=args.run_length, warmup=args.warmup,
-                           crn=not args.no_crn, workers=args.workers)
-    comparison = result.comparison() if result.results else None
+    try:
+        result = run_scenarios(args.model, args.scenarios, replications=args.replications,
+                               seed=args.seed, run_length=args.run_length, warmup=args.warmup,
+                               crn=not args.no_crn, workers=args.workers, controllers=controllers,
+                               policies=policies, baseline=args.baseline or True)
+    except ModelValidationError:
+        raise                   # the dispatcher prints a model's problems with their codes
+    except ValueError as exc:   # a decision point no scenario has, an unpicklable controller (#2230)
+        print(f"{'--policies' if policies else '--controllers'}: {exc}")
+        return 2
+    comparison = result.comparison() if result.results and result.baseline in result.results else None
     if comparison is not None:
         shown = comparison
         if not args.all:        # D1227: the short table; `--out` below still gets everything
@@ -1329,12 +1489,12 @@ def main(argv=None) -> int:
     if args.report:
         from nagasim.report import build_report
         base_layout = api.load_layout(args.model)
-        base_results = result.results.get(BASELINE) or next(iter(result.results.values()), None)
-        if base_results is None:
+        base_results = result.results.get(result.baseline) or next(iter(result.results.values()), None)
+        if base_results is None or comparison is None:
             print("no scenarios completed; report not written")
         else:
             build_report(base_layout, base_results, experiment=result,
-                         title=Path(args.model).stem, path=args.report)
+                         title=Path(args.model).stem, path=args.report, kpis=args.kpis)
             print(f"Report written to {args.report}")
 
     if args.player:
@@ -1343,17 +1503,34 @@ def main(argv=None) -> int:
         else:
             from nagasim.player import build_player, disk_pictures, page_title
             layout = api.load_layout(args.model)
-            recordings = record_scenarios(layout, result, run_length=args.run_length,
-                                          warmup=args.warmup)
+            try:
+                recordings = record_scenarios(layout, result, run_length=args.run_length,
+                                              warmup=args.warmup, max_events=args.max_events,
+                                              controllers=controllers, window=window,
+                                              policies=policies)
+            except ValueError as exc:       # a window outside a scenario's own run (D1900)
+                print(exc)
+                return 2
+            refused = cap_before_window(recordings, window)
+            if refused:         # a page of the window would show nothing of it
+                print(refused)
+                return 2
             try:
                 build_player(layout, recordings, experiment=result,
                              title=page_title(layout, Path(args.model).stem),
                              path=args.player, asked=asked, pictures=disk_pictures(layout, args.model),
-                             language=args.lang)
+                             language=args.lang, window=window)
             except ValueError as exc:       # over the size limit
                 print(f"--player: {exc}")
                 return 1
             print(f"Player written to {args.player}")
+            if Path(args.player).exists():
+                from nagasim.core.timeunits import units_of
+                print(recording_line(recordings, args.player, units_of(layout.get("simulation")).time))
+                # D1905: a published page gets the summary and guideline only; check_layout lists
+                # the pairs (a run never checks the canvas, so a shipped model stays quiet).
+                for line in layout_checks.report_lines(layout, limit=0):
+                    print(line)
     return 0
 
 

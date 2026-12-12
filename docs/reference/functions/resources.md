@@ -25,7 +25,7 @@ free units of resource NAME: nothing holds them now (AVAILABLE minus the seized)
 
 Example: `IDLE("Desk")` gives 0.
 
-Used in the bundled models Emergency department: bedside scan (film template).
+Used in the bundled models Emergency department: bedside scan (film template), Emergency department: diagnostic pathway in 3D.
 
 ## MR
 

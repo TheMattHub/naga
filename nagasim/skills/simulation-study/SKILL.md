@@ -106,6 +106,10 @@ lead with it, the baseline beside it.
 - "How many wait longer than X" is a tail goal (above); averages hide the tail.
 - A known-answer check: a simplified case with a textbook result is a good validation at the
   `known_answer` level; `study_validate` does it for a single queue.
+- A canvas people can read:
+  - Group blocks into frames by department, area or work centre.
+  - A block is 120 x 60 and grows to 200 wide with its name; keep 20 units between things.
+  - Run auto_layout once, then move what check_layout still names (notes and counters by hand) until no W_LAYOUT_OVERLAP is left.
 
 ## Tools
 

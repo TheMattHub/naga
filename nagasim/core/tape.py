@@ -134,6 +134,34 @@ def default_view(layout: dict) -> str:
     return "schematic"
 
 
+def _clipped(derived: dict, lo: float, hi: float) -> dict:
+    """*derived* (`TapeWriter._prepare`'s slot rows, piles and groups) with only what a window from
+    *lo* to *hi* draws (D1900): a step series keeps its last step before *lo*, an interval its
+    overlap, so the page's size follows the window and not the run before it."""
+    def steps(series):
+        before = [row for row in series if row[0] <= lo]
+        return before[-1:] + [row for row in series if lo < row[0] <= hi]
+    out = dict(derived)
+    if "slots" in out:
+        out["slots"] = [{**row, "held": steps(row["held"]), "ovf": [t for t in row["ovf"] if lo <= t <= hi]}
+                        for row in out["slots"]]
+    if "piles" in out:
+        out["piles"] = {**out["piles"], "areas": [
+            {**area, "stays": [s for s in area["stays"] if s[2] <= hi and (s[3] is None or s[3] > lo)]}
+            for area in out["piles"]["areas"]]}
+    if "grp" in out:
+        stays = [s for s in out["grp"]["st"] if s[3] <= hi and s[4] > lo]
+        groups = {str(s[1]) for s in stays}
+        grp = {"st": stays, "lifo": {g: steps(c) for g, c in out["grp"]["lifo"].items() if g in groups}}
+        if "pat" in out["grp"]:
+            grp["pat"] = {g: p for g, p in out["grp"]["pat"].items() if g in groups}
+        if stays:
+            out["grp"] = grp
+        else:
+            out.pop("grp")
+    return out
+
+
 def _r(value: float) -> float:
     """A coordinate as written: 3 decimals (a millimetre on a floor plan)."""
     return round(float(value), 3)
@@ -241,11 +269,10 @@ class TapeWriter:
         self._lamps = lamps
         self._node_blocks = playback.node_blocks(layout)
         self._colors = playback.state_colors(layout)
-        # A palette name or a #rrggbb (what set_entity_types writes, #2053), else black: the
-        # same rule as the editor's `entity_color`, mirrored there because it returns QColor names.
+        # A palette name or a #rrggbb (what set_entity_types writes, #2053), else black when
+        # empty and grey when unknown: the editor's `entity_color`, one rule (`cp.resolve`, #2107).
         self._styles = {str(row.get("name", "")).upper():
-                        (str(row.get("shape", "circle")).lower(),
-                         playback._hex_color(row.get("color")) or cp.BLACK.lower())
+                        (str(row.get("shape", "circle")).lower(), cp.resolve(row.get("color")).lower())
                         for row in layout.get("entities") or []}
         self._capacities = {str(level.get("name", "")): level.get("capacity")
                             for level in layout.get("levels") or []}
@@ -526,13 +553,19 @@ class TapeWriter:
             ahead = self._on_path(path, min(progress + 0.01, 1.0))
             if ahead != point:
                 heading = math.degrees(math.atan2(ahead[1] - point[1], ahead[0] - point[0]))
+            elif progress >= 1.0:
+                # D1900: standing at the end of its path, it faces the way it arrived, read from
+                # the path itself, so a frame's heading does not hang on which samples came before.
+                behind = self._on_path(path, 0.99)
+                if behind is not None and behind != point:
+                    heading = math.degrees(math.atan2(point[1] - behind[1], point[0] - behind[0]))
         else:
             ends = [self._node_blocks.get(node) for node in (path[0], path[-1])] if path else []
             point = self._between(*ends, progress) if ends else None
             if point is None:
                 return None
             a, b = self._between(*ends, 0.0), self._between(*ends, 1.0)
-            if a != b and progress < 1.0:
+            if a != b:
                 heading = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
         # A vehicle standing still keeps the heading it arrived with.
         if heading is None:
@@ -542,21 +575,41 @@ class TapeWriter:
                 round(heading, 1), mover_state]
 
     # -- a whole run ------------------------------------------------------------------
-    def run(self, trace, samples: int = SAMPLES) -> dict:
+    def run(self, trace, samples: int = SAMPLES, start: float | None = None,
+            end: float | None = None) -> dict:
         """The tape of *trace* (a `TraceRecorder` or an event list): `samples` equal
-        steps from 0 to the last event. A truncated trace ends at its last event."""
+        steps from 0 to the last event. A truncated trace ends at its last event.
+
+        *start* and *end* make it a window of the run (D1900): every sample falls between them,
+        the state at *start* is the one the events before it leave, and the first frame lists
+        the moves of the step before it, as a sample there in a longer tape would. What the
+        scene derives from all events (slot rows, piles, groups) is cut to the window, so the
+        tape's size follows the window, not the run before it. A truncated trace's window ends
+        at its last event."""
         events = getattr(trace, "events", trace)
+        truncated = bool(getattr(trace, "truncated", False))
         self._prepare(events)
         timeline = Timeline(events)
-        duration = timeline.duration
-        steps = max(int(samples), 1) if duration > 0 else 0
-        times = [duration * k / steps for k in range(steps)] + [duration]
-        frames, previous = [], None
+        window = start is not None or end is not None
+        lo = 0.0 if start is None else float(start)
+        hi = timeline.duration if end is None or (truncated and timeline.duration < end) else float(end)
+        hi = max(hi, lo)
+        steps = max(int(samples), 1) if hi > lo else 0
+        times = [lo + (hi - lo) * k / steps for k in range(steps)] + [hi]
+        previous = None
+        if window:
+            self._derived = _clipped(self._derived, lo, hi)
+            if steps and lo > 0:
+                previous = max(lo - (hi - lo) / steps, 0.0)
+        frames = []
         for t in times:
             frames.append(self.frame(timeline, t, previous))
             previous = t
-        return {"scene": self.scene(frames), "t": times, "frames": frames,
-                "truncated": bool(getattr(trace, "truncated", False)), "events": len(events)}
+        out = {"scene": self.scene(frames), "t": times, "frames": frames,
+               "truncated": truncated, "events": len(events)}
+        if window:
+            out["window"] = [_r(lo), _r(float(end) if end is not None else hi)]
+        return out
 
     def scene(self, frames: list) -> dict:
         """The scene with the name tables the frames filled, and the box that holds

@@ -4,9 +4,56 @@ This page gives the major changes of each minor release, newest first: what you 
 that you could not before, and what changes when you upgrade. Small fixes and details are left
 out on purpose. Every change, fixes included, is in the [release notes](changelog.md).
 
-## 0.22: conveyor lines on the floor and lean logs
+## 0.23: compare policies, pick lines and vehicle room
 
 <!-- --8<-- [start:latest] -->
+- **Compare policies.** A policy is a scenario: `naga scenarios --policies MODULE[:NAME]
+  --baseline NAME` and `run_scenarios(policies=, baseline=)` run each policy on the paired seeds
+  and add a `Gap %` column against the benchmark, with a gap chart per KPI in the report. A
+  controller can be a class or a callable with no `decide`, built once per run, and its
+  `collect()` dict comes back in `controller_state`. A controllers key that names no decision
+  point is refused, naming the nearest one.
+- **Pick-and-place lines.** FLOWBELT is a wide belt where products keep their place, and PICKCELL
+  a robot with a multi-cup tool that picks off such belts into carriers, timed by a table or the
+  robot's speed. A PROCESS, DELAY or carrier BATCH can also stand on a belt with `on`. The bundled
+  models `flow_pick_line` and `pick_and_place_line` show them.
+- **Vehicles that keep room.** With `traffic.spacing` on the network, every vehicle holds room
+  on the road, a two-way segment is two lanes, and a lock-up stops the run with a named deadlock.
+  A charger's `Avg Wait` counts the wait on the road for room. Four bundled vehicle models now run
+  with it on, so their vehicle KPIs differ from 0.22.
+- **Layouts and players you can read.** `check_layout` and `naga validate --layout` report
+  `W_LAYOUT_OVERLAP` for things on the canvas closer than 20 units, and auto-layout keeps frames
+  as groups. `naga run --player` and `naga scenarios --player` take `--from` and `--to` to
+  record a window of a run and `--max-events` to record more of it. Agents get a shorter tool
+  list: no annotation titles, descriptions under 1,000 characters, and `naga examples` prints
+  names only (`--long` adds titles).
+- **Before you upgrade.** Model schema 33 removes the robot BATCH multi-pick (`picks`, `tool`,
+  `work_height`): a file that used it is refused with a hint to PICKCELL over FLOWBELT; to keep
+  a `work_height`, raise the pattern's `deck_height`. A controllers key that named no decision
+  point used to be ignored and is now an error. The four vehicle models above, and a charger's
+  `Avg Queue` under spacing (vehicles on the node only), give different numbers.
+
+```python
+from nagasim import api
+
+
+class Order:                      # a class is a factory: one instance per run
+    def decide(self, request):
+        return 0
+
+    def collect(self):
+        return {"asked": 1}
+
+
+try:
+    api.run_model("lost_sales_policy", replications=1, seed=0, controllers={"replenis": Order})
+except ValueError as err:
+    print(err)    # the key names no decision point: did you mean 'replenish'?
+```
+<!-- --8<-- [end:latest] -->
+
+## 0.22: conveyor lines on the floor and lean logs
+
 - **Conveyor lines on the floor.** A CONVEYOR can follow a `path` of straights and arcs, with
   ports that links name. Five belt types (`belt`, `roller`, `chain`, `pallet`, `mdr`) set
   datasheet defaults, an item with a `size` takes its own length, and belts gain zones, release
@@ -46,7 +93,6 @@ print(results.log_level)              # kpi
 print("conveyor_flow" in results)     # True: the summary frames are kept
 print("entity_log" in results)        # False: per-event logs need log_level="full"
 ```
-<!-- --8<-- [end:latest] -->
 
 ## 0.21: plain answers and lean results
 
@@ -314,7 +360,7 @@ print(m.run().kpis().head())
   builds it again, the bundled models included, so you can start from an example.
 - **Short, readable model files.** `naga fmt` rewrites a file in its shortest form (defaults
   left out) without changing what it does; the bundled models ship that way. Add
-  `"$schema": "https://thematthub.github.io/naga/schema/model-v32.json"` and an editor completes
+  `"$schema": "https://thematthub.github.io/naga/schema/model-v33.json"` and an editor completes
   the keys of a JSON model too.
 - **A twin from plant data on more lines.** A state read from a live plant now covers conveyors,
   batches, transfers and robot and cobot cycles, so a twin forecasts the warehouse and

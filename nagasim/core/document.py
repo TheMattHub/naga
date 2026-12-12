@@ -34,14 +34,14 @@ from nagasim.core.graphics import GRAPHIC_KINDS
 # The model display settings in `view` (D1504, D1506) live with the schema's shape check, which
 # says a bad one as W_VIEW_SETTING to every validator (final review M1); re-exported here.
 from nagasim.core.schema.shape import (DRAW_GUARD, DRAW_GUARD_MAX, LAYER_KINDS, QUEUE_DISPLAYS,
-                                       VIEW_SETTINGS, applied_draw_guard, checked_draw_guard,
-                                       checked_layers, view_setting_faults, view_settings)
+                                       VIEW_SETTINGS, applied_draw_guard, checked_chart_cards,
+                                       checked_draw_guard, checked_layers, view_setting_faults, view_settings)
 
 log = logging.getLogger(__name__)
 
 __all__ = ["ModelDocument", "EditLocked", "BlockData", "LinkData", "DefinitionView", "follow_names",
            "QUEUE_DISPLAYS", "DRAW_GUARD", "VIEW_SETTINGS", "LAYER_KINDS", "view_settings",
-           "checked_draw_guard", "checked_layers", "applied_draw_guard", "block_layer"]
+           "checked_draw_guard", "checked_layers", "checked_chart_cards", "applied_draw_guard", "block_layer"]
 
 _MAX_UNDO_DEPTH = 100
 # Every simulation default `schema.migrate` sets, so a new model saves what a
@@ -156,6 +156,9 @@ class BlockData:
     # so a non-text value from a file survives a save and stays a W_VIEW_SETTING warning;
     # readers take it through `block_layer`.
     layer: object = ""
+    # How full the block's racking is drawn (D1652): "stock", "empty", a number in [0, 1] or
+    # {"amount", "item", "from"}. Display only; kept as written, saved only when set (0 counts).
+    fill: object = None
 
 
 def block_layer(block: BlockData) -> str:
@@ -168,7 +171,7 @@ def block_layer(block: BlockData) -> str:
 # The block keys a BlockData holds; any other is kept in `extra`.
 _BLOCK_KEYS = frozenset({"name", "type", "description", "position", "layout_position",
                          "layout_rotation", "asset_3d", "label_offset", "counter_offsets",
-                         "queue_row", "layer", "params"})
+                         "queue_row", "layer", "fill", "params"})
 _LINK_KEYS = frozenset({"source", "target", "delay", "source_port", "target_port", *AREA_KEYS})
 
 
@@ -263,10 +266,12 @@ class EditLocked(RuntimeError):
 
 def follow_names(block_type: str, params: dict, names: dict, keep=None) -> dict:
     """*params* of a block of *block_type* with the block names it routes by renamed through
-    *names* (old -> new): a CONVEYOR's `merges[].from` and `reverse_to`, and the target of each
-    rule exit "port:target" (a block's `rule`, each divert's). With *keep* (a paste: the names
-    copied), a merge from a block outside it is dropped, its link not being copied; the other
-    names outside it stay as written. The same dict when nothing changes (#2037, #2039)."""
+    *names* (old -> new): the target of each rule exit "port:target" (a block's `rule`, each
+    divert's), a station's `on.belt`, and what the block type's own `rename_refs` names (a
+    CONVEYOR's merges and `reverse_to`, a cell's area belts, a FLOWBELT's line control; #2213,
+    D1935). With *keep* (a paste: the names copied), a merge from a block outside it is
+    dropped, its link not being copied; the other names outside it stay as written. The same
+    dict when nothing changes (#2037, #2039)."""
     if not isinstance(params, dict):
         return params
 
@@ -286,20 +291,14 @@ def follow_names(block_type: str, params: dict, names: dict, keep=None) -> dict:
     if isinstance(diverts, list):
         out["diverts"] = [{**d, "rule": exits_of(d["rule"])} if isinstance(d, dict)
                           and isinstance(d.get("rule"), dict) else d for d in diverts]
-    if str(block_type).upper() == "CONVEYOR":
-        merges = params.get("merges")
-        if isinstance(merges, list):
-            out["merges"] = [
-                {**m, "from": names[m["from"]]} if isinstance(m, dict) and m.get("from") in names
-                else m for m in merges
-                if keep is None or not (isinstance(m, dict) and isinstance(m.get("from"), str)
-                                        and m["from"] not in keep)]
-        # "in" is a port keyword (D1368), never a block's name.
-        target = params.get("reverse_to")
-        if isinstance(target, str) and target != "in" and target in names:
-            out["reverse_to"] = names[target]
+    on = params.get("on")
+    if isinstance(on, dict) and isinstance(on.get("belt"), str) and on["belt"] in names:
+        out["on"] = {**on, "belt": names[on["belt"]]}
     if "rule" not in params:
         out.pop("rule")
+    rename = getattr(BLOCK_REGISTRY.get(str(block_type).upper()), "rename_refs", None)
+    if rename is not None:
+        out = rename(out, names, keep)
     return params if out == params else out
 
 
@@ -370,6 +369,9 @@ class ModelDocument:
         # A new model is an empty layout: _reset_from_layout's defaults ARE
         # the new-model values.
         self._reset_from_layout({} if layout is None else layout)
+        # D1867: a station written with no place (by hand, by an agent) stands on its belt from
+        # the start, so the floor plan and the 3D view draw it there before any edit.
+        self._follow_stations(self._level(""))
         # D1193, D1220: a top-level key this build does not know is kept for the save, from a
         # file (`load`) or a layout an agent wrote whole (`write_model`) alike.
         self.kept = {key: copy.deepcopy(value) for key, value in (layout or {}).items()
@@ -483,6 +485,8 @@ class ModelDocument:
                  **({"queue_row": copy.deepcopy(b.queue_row)} if b.queue_row else {}),
                  # Same rule for a user layer (D1513).
                  **({"layer": copy.deepcopy(b.layer)} if b.layer not in ("", None) else {}),
+                 # Same rule for a rack fill (D1652); 0 is a value, so test for None.
+                 **({"fill": copy.deepcopy(b.fill)} if b.fill is not None else {}),
                  "params": _saved_params(b),
                  **copy.deepcopy(b.extra or {})}
                 for b in self._level(scope).blocks.values()]
@@ -565,6 +569,7 @@ class ModelDocument:
                                  if b.get("counter_offsets") else None),
                 queue_row=copy.deepcopy(b["queue_row"]) if b.get("queue_row") else None,
                 layer=copy.deepcopy(b["layer"]) if b.get("layer") is not None else "",
+                fill=copy.deepcopy(b["fill"]) if b.get("fill") is not None else None,
                 extra={k: copy.deepcopy(v) for k, v in b.items() if k not in _BLOCK_KEYS} or None,
             )
         for link in section.get("links", []):
@@ -847,14 +852,15 @@ class ModelDocument:
         return label
 
     def _notify_restored(self, before: dict) -> None:
-        """After an undo or redo: when only `view` or top-level blocks' `layer` keys differ from
-        *before*, send the narrow change the edit sent ("view", "blocks"/"layer"), so the canvas
-        keeps a loaded run (K2 final review I1, D1518); any other difference sends "reset"."""
+        """After an undo or redo: when only `view` or top-level blocks' `layer` or `fill` keys differ
+        from *before*, send the narrow change the edit sent ("view", "blocks"/"layer" or "fill"), so
+        the canvas keeps a loaded run (K2 final review I1, D1518); any other difference sends "reset"."""
         after = self.to_layout()
 
         def bare(layout: dict) -> dict:
             return {**{k: v for k, v in layout.items() if k != "view"},
-                    "blocks": [{k: v for k, v in b.items() if k != "layer"} for b in layout["blocks"]]}
+                    "blocks": [{k: v for k, v in b.items() if k not in ("layer", "fill")}
+                                  for b in layout["blocks"]]}
 
         if bare(before) != bare(after):
             self._notify("reset")
@@ -865,6 +871,10 @@ class ModelDocument:
                  if b.get("layer") != a.get("layer")]
         if names:
             self._notify("blocks", action="layer", names=names, scope="")
+        filled = [b["name"] for b, a in zip(before["blocks"], after["blocks"])
+                  if b.get("fill") != a.get("fill")]
+        if filled:
+            self._notify("blocks", action="fill", names=filled, scope="")
 
     def undo_labels(self) -> list[str]:
         """Every undo step's label, newest (the next `undo()`) first -- what
@@ -981,6 +991,11 @@ class ModelDocument:
                            if i not in positions
                            and link.source not in name_set and link.target not in name_set]
             self._drop_orphan_merges(name_set, gone_pairs, scope)
+            for key, block in list(level.blocks.items()):
+                # A removed block no longer feeds a rack's `fill`: it falls back to its default.
+                if isinstance(block.fill, dict) and block.fill.get("from") in name_set:
+                    rest = {k: v for k, v in block.fill.items() if k != "from"}
+                    level.blocks[key] = dataclasses.replace(block, fill=rest or None)
             self.dirty = True
             if link_keys:
                 self._notify("links", action="remove", keys=link_keys, scope=scope)
@@ -1017,6 +1032,10 @@ class ModelDocument:
             params = follow_names(block.type, block.params, {old: new})
             if params is not block.params:
                 level.blocks[key] = dataclasses.replace(block, params=params)
+        for key, block in level.blocks.items():
+            # A rack's `fill.from` names the block whose stock it follows.
+            if isinstance(block.fill, dict) and block.fill.get("from") == old:
+                level.blocks[key] = dataclasses.replace(block, fill={**block.fill, "from": new})
         self.dirty = True
         self._notify("blocks", action="rename", old=old, new=new, scope=scope)
 
@@ -1087,7 +1106,8 @@ class ModelDocument:
                 level.blocks[name] = dataclasses.replace(
                     block, layout_position=(float(value[0]), float(value[1])) if value else None)
             self.dirty = True
-            self._notify("blocks", action="layout", names=list(changed), scope=scope)
+            moved = [n for n in self._follow_stations(level) if n not in changed]
+            self._notify("blocks", action="layout", names=list(changed) + moved, scope=scope)
             if deltas and not scope:
                 self._shift_owned_nodes(deltas)
 
@@ -1210,6 +1230,22 @@ class ModelDocument:
         self.dirty = True
         self._notify("blocks", action="layer", names=list(changed), scope=scope)
 
+    def set_fill(self, name: str, fill, *, scope: str = "") -> None:
+        """Set how full a block's racking is drawn (D1652), one undo step; None removes the key.
+        Stored as given: `fill_problems` (E_FILL) judges it, so a bad value from a file survives
+        a save like an unknown layer does. Display only, the run ignores it. KeyError for a
+        block that is not there."""
+        level = self._level(scope)
+        if name not in level.blocks:
+            raise KeyError(name)
+        old = level.blocks[name].fill
+        if type(old) is type(fill) and old == fill:      # True is not 1: store what was written
+            return
+        self._push_undo(f"Set the fill of {name}")
+        level.blocks[name] = dataclasses.replace(level.blocks[name], fill=copy.deepcopy(fill))
+        self.dirty = True
+        self._notify("blocks", action="fill", names=[name], scope=scope)
+
     def set_layout_rotations(self, rotations: dict, *, scope: str = "") -> None:
         """Turn blocks on the FLOOR PLAN (PHASE4 T2, D74), one undo step for the
         whole selection. Degrees clockwise on screen; anything is accepted and
@@ -1236,7 +1272,8 @@ class ModelDocument:
                 level.blocks[name] = dataclasses.replace(level.blocks[name],
                                                          layout_rotation=value)
             self.dirty = True
-            self._notify("blocks", action="layout", names=list(changed), scope=scope)
+            moved = [n for n in self._follow_stations(level) if n not in changed]
+            self._notify("blocks", action="layout", names=list(changed) + moved, scope=scope)
             if not scope:
                 self._place_owned_nodes(changed)
 
@@ -1278,7 +1315,35 @@ class ModelDocument:
         self._push_undo(f"Edit {name}")
         level.blocks[name] = dataclasses.replace(level.blocks[name], params=copy.deepcopy(params))
         self.dirty = True
+        moved = self._follow_stations(level)
         self._notify("params", name=name, scope=scope)
+        if moved:
+            self._notify("blocks", action="layout", names=moved, scope=scope)
+
+    def _follow_stations(self, level) -> list[str]:
+        """D1867: a station on a belt stands where its belt puts it, `at + length / 2` (a side
+        station beside it): its floor place and turn, kept in the file as a cache, are set again
+        here after any edit of a belt or a station, in the same undo step. Returns the stations
+        moved."""
+        from nagasim.core import stations
+        if not any(stations.on_of({"params": b.params}) for b in level.blocks.values()):
+            return []
+        rows = {n: {"name": n, "type": b.type, "params": b.params,
+                    "layout_position": list(b.layout_position) if b.layout_position else None,
+                    "layout_rotation": b.layout_rotation} for n, b in level.blocks.items()}
+        layout = {"blocks": list(rows.values()), "simulation": self.simulation}
+        moved = []
+        for name, row in rows.items():
+            found = stations.pose(layout, row)
+            if found is None:
+                continue
+            place, turn = (round(found[0], 6), round(found[1], 6)), round(found[2] % 360.0, 6)
+            block = level.blocks[name]
+            if block.layout_position != place or block.layout_rotation != turn:
+                level.blocks[name] = dataclasses.replace(block, layout_position=place,
+                                                         layout_rotation=turn)
+                moved.append(name)
+        return moved
 
     def set_description(self, name: str, text: str, *, scope: str = "") -> None:
         level = self._level(scope)
@@ -2300,6 +2365,18 @@ class ModelDocument:
         self.dirty = True
         self._notify("view")
 
+    def set_chart_cards(self, cards: list) -> None:
+        """Set the model's chart cards (`view.charts`, D1882), one undo step, notification kind
+        "view". An empty list is kept as `[]`, not dropped: it says the author removed every card,
+        where a missing key lets the editor offer its default ones. ValueError for a bad card."""
+        checked = checked_chart_cards(cards)
+        if "charts" in (self.view or {}) and self.view["charts"] == checked:
+            return
+        self._push_undo("Edit chart cards")
+        self.view = {**(self.view or {}), "charts": checked}
+        self.dirty = True
+        self._notify("view")
+
     @property
     def description_text(self) -> str:
         return self.info.get("description", "")
@@ -2483,6 +2560,9 @@ class DefinitionView:
 
     def set_layers(self, layers):
         self.document.set_layers(layers, scope=self.name)
+
+    def set_fill(self, name, fill):
+        self.document.set_fill(name, fill, scope=self.name)
 
     def set_params(self, name, params):
         self.document.set_params(name, params, scope=self.name)

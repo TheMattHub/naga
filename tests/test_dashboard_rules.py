@@ -36,7 +36,7 @@ def _codes(doc: dict) -> list[str]:
 
 # -- schema version and migration --------------------------------------------
 def test_v29_migration_adds_nothing_to_a_model_without_the_new_keys():
-    assert CURRENT_VERSION == 32          # v30, v31 add no migration step; v32 moves only links
+    assert CURRENT_VERSION == 33          # v30, v31 add no migration step; v32 moves only links, v33 BATCH keys
     raw = json.loads((Path(nagasim.__file__).parent / "models" / "ed_game.json").read_text("utf-8"))
     raw["schema_version"] = 28
     migrated = schema.migrate(raw)

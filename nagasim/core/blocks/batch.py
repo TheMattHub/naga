@@ -8,7 +8,7 @@ import simpy
 
 from nagasim.core import beltpick, pallets
 from nagasim.core.base_process import BaseProcess
-from nagasim.core.block_spec import BlockSpec, ParamSpec
+from nagasim.core.block_spec import STATION_PARAM, BlockSpec, ParamSpec
 from nagasim.core.blocks._common import absorb_member, make_batch_entity, member_time_of, robot_params
 from nagasim.core.expressions import ExpressionError, compile_expression
 from nagasim.core.quantities import field_factor, param, scaled
@@ -160,16 +160,27 @@ class Batch(BaseProcess):
                 continue
             wake.succeed(self.store.take(1)[0])
 
-    def _take_member(self, seq, deadline, accept=None):
+    def _take_member(self, seq, deadline, accept=None, gone=None):
         """The next member for carrier *seq*, or None at the cut-off (or when *accept*
-        refuses the next one): it waits idle until one is handed over."""
+        refuses the next one, or a passing carrier's window closes, *gone*): it waits idle
+        until one is handed over."""
         wake = self.env.event()
         bisect.insort(self._idle, (seq, wake), key=lambda item: item[0])
         if accept is not None:
             self._accepts[wake] = accept
         self._dispatch()
         if not wake.triggered:
-            if deadline is None:
+            if gone is not None:
+                # D1864: a carrier riding past loads until its window closes (or its cut-off)
+                ends = [wake, gone] + ([timeout_at(self.env, deadline)] if deadline is not None else [])
+                yield self.env.any_of(ends)
+                if not wake.triggered:
+                    yield self.env.timeout(0)       # tie rule: a member of this instant wins
+                if not wake.triggered:
+                    self._idle.remove((seq, wake))
+                    self._accepts.pop(wake, None)
+                    return None
+            elif deadline is None:
                 yield wake
             else:
                 # A fresh cut-off timeout per wait, left on the heap until the
@@ -184,15 +195,22 @@ class Batch(BaseProcess):
                     return None
         return wake.value
 
-    def _load(self, carrier):
+    def take_passing(self, carrier, gone) -> None:
+        """D1864, a pass station: *carrier* rides into this block's window on its belt and
+        stays on the belt; it is loaded while it is there, *gone* firing as it leaves, and
+        leaves with what it got (it is never forwarded)."""
+        self.env.process(self._load(carrier, gone))
+
+    def _load(self, carrier, gone=None):
         """Carrier mode (D819, D824): load one member at a time until full, or
         until the cut-off -- no member is started after it, a load in progress
         finishes, and an idle carrier takes a member present at the cut-off
-        instant (the plain BATCH's zero-delay tie rule)."""
+        instant (the plain BATCH's zero-delay tie rule). *gone*: a passing carrier's
+        window closing (`take_passing`), a cut-off too."""
         self._carrier_seq += 1
         seq = self._carrier_seq
         if self.pattern:
-            yield from self._load_pallet(carrier, seq)
+            yield from self._load_pallet(carrier, seq, gone)
             return
         capacity = self._capacity(carrier)
         patience = self._patience(carrier) if self.max_wait else 0.0
@@ -201,14 +219,17 @@ class Batch(BaseProcess):
             # AT the cut-off the wait below fires at once and still re-checks.
             if deadline is not None and self.env.now > deadline:
                 break
-            member = yield from self._take_member(seq, deadline)
+            if gone is not None and gone.triggered:
+                break
+            member = yield from self._take_member(seq, deadline, gone=gone)
             if member is None:
                 break
             wait = member_time_of(self, self.member_time, self._member_factor, member)
             if wait > 0:
                 yield self.env.timeout(wait)
             absorb_member(self, member, carrier)
-        self.forward(carrier, 0)
+        if gone is None:
+            self.forward(carrier, 0)
 
     # -- palletizing (D1346) -------------------------------------------------------------
     def _pattern_of(self, carrier) -> tuple[str, dict]:
@@ -235,7 +256,7 @@ class Batch(BaseProcess):
         k = len(carrier.batch_elems) + taken
         return places[k] if k < len(places) else None
 
-    def _load_pallet(self, carrier, seq):
+    def _load_pallet(self, carrier, seq, gone=None):
         """Load *carrier* slot by slot in its pattern's order, one member time per item
         (or per layer), the sheet time before each layer after the first. It closes
         when its slots are full, the next member would pass the weight limit, or at
@@ -244,7 +265,13 @@ class Batch(BaseProcess):
         # a waiting pallet's cut-off counts from when it takes the place.
         turn = self._place.request() if self.robot else None
         if turn is not None:
-            yield turn
+            if gone is not None:
+                yield turn | gone
+                if not turn.triggered:          # D1864: it rode out while the robot was busy
+                    turn.cancel()
+                    return
+            else:
+                yield turn
         name, record = self._pattern_of(carrier)
         limit = pallets.weight_limit(record)
         tare = pallets.tare(record)
@@ -276,10 +303,11 @@ class Batch(BaseProcess):
                 slot = self._next_slot(carrier, name, len(batch))
                 if slot is None or slot.layer != first.layer:
                     break
-                if deadline is not None and self.env.now > deadline:
+                if (deadline is not None and self.env.now > deadline) or (
+                        gone is not None and gone.triggered):
                     closed = True
                     break
-                member = yield from self._take_member(seq, deadline, accepts)
+                member = yield from self._take_member(seq, deadline, accepts, gone)
                 if member is None:
                     closed = True
                     break
@@ -308,7 +336,8 @@ class Batch(BaseProcess):
             pallets.set_load(carrier, record, weight[0])
         if turn is not None:
             self._place.release(turn)
-        self.forward(carrier, 0)
+        if gone is None:
+            self.forward(carrier, 0)
 
     def _pick_from_belt(self, meet, sheet: float, wait: float, member, phases=None):
         """Generator, D1343: the robot meets *member* on the moving belt. The slot's time
@@ -498,8 +527,10 @@ SPEC = BlockSpec(
                               "\"layer\" waits for a whole layer and places it in one member_time "
                               "(a layer-forming palletizer).", quantity="none", kinds=("choice",)),
         *robot_params("BATCH"),
+        STATION_PARAM,
     ),
     factory=lambda env, block: Batch(env, block, store=None, batch_size=2, batched_entity_type="Batch"),
     family="group",
     holding=True,
+    changes_count=True,
 )

@@ -1,0 +1,445 @@
+{
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
+  "blocks": [
+    {
+      "name": "review",
+      "type": "CREATE",
+      "description": "One review per period, at t = 0, 1, 2, ...",
+      "position": [60.0, 320.0],
+      "params": {"e_type": "ORDER"}
+    },
+    {
+      "name": "order_decision",
+      "type": "DECIDE",
+      "description": "How much to order: policy 'replenish', branch k orders k units",
+      "position": [270.0, 320.0],
+      "params": {
+        "mode": "Policy",
+        "policy": "replenish",
+        "observation": [
+          "LEVEL(\"Stock\")",
+          "open_3_ago + overdue",
+          "open_2_ago",
+          "open_1_ago",
+          "prev_demand",
+          "prev_lost",
+          "prev_cost",
+          "open_total"
+        ],
+        "fallback": "shortest",
+        "queue_exprs": [
+          "abs(28 - (LEVEL(\"Stock\") + open_total) - 0)",
+          "abs(28 - (LEVEL(\"Stock\") + open_total) - 1)",
+          "abs(28 - (LEVEL(\"Stock\") + open_total) - 2)",
+          "abs(28 - (LEVEL(\"Stock\") + open_total) - 3)",
+          "abs(28 - (LEVEL(\"Stock\") + open_total) - 4)",
+          "abs(28 - (LEVEL(\"Stock\") + open_total) - 5)",
+          "abs(28 - (LEVEL(\"Stock\") + open_total) - 6)",
+          "abs(28 - (LEVEL(\"Stock\") + open_total) - 7)",
+          "abs(28 - (LEVEL(\"Stock\") + open_total) - 8)"
+        ]
+      }
+    },
+    {
+      "name": "order_0",
+      "type": "ASSIGN",
+      "description": "Order 0",
+      "position": [620.0, 40.0],
+      "params": {"assignments": [{"target": "entity.q", "expr": "0"}]}
+    },
+    {
+      "name": "order_1",
+      "type": "ASSIGN",
+      "description": "Order 1",
+      "position": [620.0, 110.0],
+      "params": {"assignments": [{"target": "entity.q", "expr": "1"}]}
+    },
+    {
+      "name": "order_2",
+      "type": "ASSIGN",
+      "description": "Order 2",
+      "position": [620.0, 180.0],
+      "params": {"assignments": [{"target": "entity.q", "expr": "2"}]}
+    },
+    {
+      "name": "order_3",
+      "type": "ASSIGN",
+      "description": "Order 3",
+      "position": [620.0, 250.0],
+      "params": {"assignments": [{"target": "entity.q", "expr": "3"}]}
+    },
+    {
+      "name": "order_4",
+      "type": "ASSIGN",
+      "description": "Order 4",
+      "position": [620.0, 320.0],
+      "params": {"assignments": [{"target": "entity.q", "expr": "4"}]}
+    },
+    {
+      "name": "order_5",
+      "type": "ASSIGN",
+      "description": "Order 5",
+      "position": [620.0, 390.0],
+      "params": {"assignments": [{"target": "entity.q", "expr": "5"}]}
+    },
+    {
+      "name": "order_6",
+      "type": "ASSIGN",
+      "description": "Order 6",
+      "position": [620.0, 460.0],
+      "params": {"assignments": [{"target": "entity.q", "expr": "6"}]}
+    },
+    {
+      "name": "order_7",
+      "type": "ASSIGN",
+      "description": "Order 7",
+      "position": [620.0, 530.0],
+      "params": {"assignments": [{"target": "entity.q", "expr": "7"}]}
+    },
+    {
+      "name": "order_8",
+      "type": "ASSIGN",
+      "description": "Order 8",
+      "position": [620.0, 600.0],
+      "params": {"assignments": [{"target": "entity.q", "expr": "8"}]}
+    },
+    {
+      "name": "book_order",
+      "type": "ASSIGN",
+      "description": "Enter the order in the order book and age the open orders",
+      "position": [850.0, 320.0],
+      "params": {
+        "assignments": [
+          {"target": "overdue", "expr": "overdue + open_3_ago"},
+          {"target": "open_3_ago", "expr": "open_2_ago"},
+          {"target": "open_2_ago", "expr": "open_1_ago"},
+          {"target": "open_1_ago", "expr": "entity.q"},
+          {"target": "open_total", "expr": "open_total + entity.q"},
+          {"target": "entity.placed_at", "expr": "TNOW"}
+        ]
+      }
+    },
+    {
+      "name": "lead_time",
+      "type": "DELAY",
+      "description": "Supplier lead time, 4 periods",
+      "position": [1070.0, 320.0],
+      "params": {"dist_params": {"value": 3.999999}}
+    },
+    {
+      "name": "receive",
+      "type": "TRANSFER",
+      "description": "The order lands on the shelf",
+      "position": [1290.0, 320.0],
+      "params": {"level": "Stock", "amount": "entity.q", "mode": "add"}
+    },
+    {
+      "name": "close_order",
+      "type": "ASSIGN",
+      "description": "Take the order out of the order book",
+      "position": [1510.0, 320.0],
+      "params": {
+        "assignments": [
+          {
+            "target": "open_3_ago",
+            "expr": "open_3_ago - entity.q * ((TNOW - entity.placed_at) >= 2) * ((TNOW - entity.placed_at) < 3)"
+          },
+          {
+            "target": "open_2_ago",
+            "expr": "open_2_ago - entity.q * ((TNOW - entity.placed_at) >= 1) * ((TNOW - entity.placed_at) < 2)"
+          },
+          {
+            "target": "open_1_ago",
+            "expr": "open_1_ago - entity.q * ((TNOW - entity.placed_at) >= 0) * ((TNOW - entity.placed_at) < 1)"
+          },
+          {"target": "overdue", "expr": "overdue - entity.q * ((TNOW - entity.placed_at) >= 3)"},
+          {"target": "open_total", "expr": "open_total - entity.q"}
+        ]
+      }
+    },
+    {
+      "name": "lead_time_seen",
+      "type": "RECORD",
+      "description": "The lead time this order had",
+      "position": [1730.0, 320.0],
+      "params": {"stat_name": "lead_time", "kind": "tally", "expr": "TNOW - entity.placed_at"}
+    },
+    {
+      "name": "order_done",
+      "type": "DISPOSE",
+      "description": "Order closed",
+      "position": [1960.0, 320.0]
+    },
+    {
+      "name": "customers",
+      "type": "CREATE",
+      "description": "Poisson demand, 5 customers a period",
+      "position": [60.0, 820.0],
+      "params": {"e_type": "CUSTOMER", "distribution": "Exponential", "dist_params": {"rate": 5.0}}
+    },
+    {
+      "name": "count_demand",
+      "type": "ASSIGN",
+      "description": "Count this period's demand",
+      "position": [290.0, 820.0],
+      "params": {"assignments": [{"target": "period_demand", "expr": "period_demand + 1"}]}
+    },
+    {
+      "name": "in_stock",
+      "type": "DECIDE",
+      "description": "Is there a unit on the shelf?",
+      "position": [520.0, 820.0],
+      "params": {"mode": "Condition", "conditions": ["LEVEL(\"Stock\") >= 1"]}
+    },
+    {
+      "name": "take_one",
+      "type": "TRANSFER",
+      "description": "Sell one unit",
+      "position": [750.0, 760.0],
+      "params": {"level": "Stock"}
+    },
+    {
+      "name": "lose_sale",
+      "type": "ASSIGN",
+      "description": "Shelf empty: the sale is lost",
+      "position": [750.0, 880.0],
+      "params": {"assignments": [{"target": "period_lost", "expr": "period_lost + 1"}]}
+    },
+    {
+      "name": "customer_done",
+      "type": "DISPOSE",
+      "description": "Customer leaves",
+      "position": [1000.0, 820.0]
+    },
+    {
+      "name": "period_end",
+      "type": "CREATE",
+      "description": "The end of each period, just before the receipt and the next review",
+      "position": [60.0, 1040.0],
+      "params": {"e_type": "CLOCK", "start_time": 0.999998}
+    },
+    {
+      "name": "close_period",
+      "type": "ASSIGN",
+      "description": "Period cost: 1 per unit left, 9 per lost sale",
+      "position": [290.0, 1040.0],
+      "params": {
+        "assignments": [
+          {"target": "prev_demand", "expr": "period_demand"},
+          {"target": "prev_lost", "expr": "period_lost"},
+          {"target": "prev_cost", "expr": "1.0 * LEVEL(\"Stock\") + 9.0 * period_lost"},
+          {"target": "period_demand", "expr": "0"},
+          {"target": "period_lost", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "period_cost",
+      "type": "RECORD",
+      "description": "Cost of the period",
+      "position": [520.0, 1040.0],
+      "params": {"stat_name": "period_cost", "kind": "tally", "expr": "prev_cost"}
+    },
+    {
+      "name": "clock_done",
+      "type": "DISPOSE",
+      "description": "Period closed",
+      "position": [750.0, 1040.0]
+    }
+  ],
+  "links": [
+    {"source": "review", "target": "order_decision"},
+    {"source": "order_decision", "target": "order_0"},
+    {"source": "order_decision", "target": "order_1"},
+    {"source": "order_decision", "target": "order_2"},
+    {"source": "order_decision", "target": "order_3"},
+    {"source": "order_decision", "target": "order_4"},
+    {"source": "order_decision", "target": "order_5"},
+    {"source": "order_decision", "target": "order_6"},
+    {"source": "order_decision", "target": "order_7"},
+    {"source": "order_decision", "target": "order_8"},
+    {"source": "order_0", "target": "book_order"},
+    {"source": "order_1", "target": "book_order"},
+    {"source": "order_2", "target": "book_order"},
+    {"source": "order_3", "target": "book_order"},
+    {"source": "order_4", "target": "book_order"},
+    {"source": "order_5", "target": "book_order"},
+    {"source": "order_6", "target": "book_order"},
+    {"source": "order_7", "target": "book_order"},
+    {"source": "order_8", "target": "book_order"},
+    {"source": "book_order", "target": "lead_time"},
+    {"source": "lead_time", "target": "receive"},
+    {"source": "receive", "target": "close_order"},
+    {"source": "close_order", "target": "lead_time_seen"},
+    {"source": "lead_time_seen", "target": "order_done"},
+    {"source": "customers", "target": "count_demand"},
+    {"source": "count_demand", "target": "in_stock"},
+    {"source": "in_stock", "target": "take_one"},
+    {"source": "in_stock", "target": "lose_sale"},
+    {
+      "source": "take_one",
+      "target": "customer_done",
+      "delay": {"distribution": "Constant", "dist_params": {"value": 0.25}, "time_unit": "minutes"}
+    },
+    {
+      "source": "lose_sale",
+      "target": "customer_done",
+      "delay": {"distribution": "Constant", "dist_params": {"value": 0.25}, "time_unit": "minutes"}
+    },
+    {"source": "period_end", "target": "close_period"},
+    {"source": "close_period", "target": "period_cost"},
+    {"source": "period_cost", "target": "clock_done"}
+  ],
+  "variables": [
+    {"name": "open_3_ago", "initial": 0},
+    {"name": "open_2_ago", "initial": 0},
+    {"name": "open_1_ago", "initial": 0},
+    {"name": "overdue", "initial": 0},
+    {"name": "open_total", "initial": 0},
+    {"name": "period_demand", "initial": 0},
+    {"name": "period_lost", "initial": 0},
+    {"name": "prev_demand", "initial": 0},
+    {"name": "prev_lost", "initial": 0},
+    {"name": "prev_cost", "initial": 0}
+  ],
+  "entities": [
+    {"name": "ORDER", "shape": "square", "color": "GRAY"},
+    {"name": "CUSTOMER", "shape": "circle", "color": "BLUE"},
+    {"name": "CLOCK", "shape": "circle", "color": "BLACK"}
+  ],
+  "levels": [
+    {"name": "Stock", "min": 0, "initial": 0, "description": "Units on the shelf.", "unit": "units"}
+  ],
+  "annotations": [
+    {
+      "id": "text_1",
+      "kind": "text",
+      "text": "Lost-sales inventory: how much to order each period",
+      "position": [20, -210],
+      "font_size": 18
+    },
+    {
+      "id": "text_2",
+      "kind": "text",
+      "text": "One time unit is one period. Each period the review places an order (1), customers buy or are lost (2),\nthe period's cost is booked (3), and the order placed 4 periods ago lands. Press Run and watch the live values.\nWith nothing attached, the order follows a base-stock rule: order up to 28. A policy from a solver,\nsuch as DynaPlex, replaces it. The note under order_decision says how.",
+      "position": [20, -170],
+      "font_size": 11
+    },
+    {
+      "id": "frame_1",
+      "kind": "frame",
+      "title": "1. Review and order: the policy decides here",
+      "rect": [10, -20, 2140, 680]
+    },
+    {
+      "id": "text_3",
+      "kind": "text",
+      "text": "order_decision asks the policy 'replenish'\nhow much to order. The policy sees the stock,\nthe open orders placed 3, 2 and 1 periods ago,\nand last period's demand, lost sales and cost.\n\nLink k leads to order_k, so the answer k orders\nk units: the order of these links matters.\n\nTo attach a DynaPlex policy, from Python:\n  api.run_model(model,\n      controllers={'replenish': controller})\nexamples/dynaplex/lost_sales_with_dynaplex.py\nbuilds the controller and checks its cost here.",
+      "position": [30, 400],
+      "font_size": 11
+    },
+    {
+      "id": "text_4",
+      "kind": "text",
+      "text": "Orders wait here for the supplier: 4 periods.\nbook_order and close_order keep the order book\nthat the policy reads.",
+      "position": [1010, 410],
+      "font_size": 11
+    },
+    {
+      "id": "frame_2",
+      "kind": "frame",
+      "title": "2. Customers: one unit each, lost when the shelf is empty",
+      "rect": [10, 700, 1400, 240]
+    },
+    {
+      "id": "text_5",
+      "kind": "text",
+      "text": "Each circle is a customer.\nThe stock falls at take_one.\nA lost sale is counted at lose_sale.",
+      "position": [1200, 760],
+      "font_size": 11
+    },
+    {
+      "id": "frame_3",
+      "kind": "frame",
+      "title": "3. End of period: the cost, 1 per unit left and 9 per lost sale",
+      "rect": [10, 970, 1400, 150]
+    },
+    {
+      "id": "text_6",
+      "kind": "text",
+      "text": "In Results, user/period_cost is the mean cost\nper period of the policy that ran: about 7.2 for\nthe rule. No policy can do better than 6.84.",
+      "position": [1000, 1020],
+      "font_size": 11
+    },
+    {"id": "frame_4", "kind": "frame", "title": "Live values", "rect": [2190, -20, 330, 420]},
+    {
+      "id": "counter_1",
+      "kind": "counter",
+      "position": [2210, 30],
+      "label": "Stock",
+      "source": {"of": "expr", "expr": "LEVEL(\"Stock\")"},
+      "decimals": 0,
+      "unit": "units",
+      "font_size": 13
+    },
+    {
+      "id": "counter_2",
+      "kind": "counter",
+      "position": [2210, 90],
+      "label": "On order",
+      "source": {"of": "expr", "expr": "open_total"},
+      "decimals": 0,
+      "unit": "units",
+      "font_size": 13
+    },
+    {
+      "id": "counter_3",
+      "kind": "counter",
+      "position": [2210, 150],
+      "label": "Orders in transit",
+      "source": {"of": "count", "block": "lead_time"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 13
+    },
+    {
+      "id": "counter_4",
+      "kind": "counter",
+      "position": [2210, 210],
+      "label": "Demand last period",
+      "source": {"of": "expr", "expr": "prev_demand"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 13
+    },
+    {
+      "id": "counter_5",
+      "kind": "counter",
+      "position": [2210, 270],
+      "label": "Lost last period",
+      "source": {"of": "expr", "expr": "prev_lost"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 13
+    },
+    {
+      "id": "counter_6",
+      "kind": "counter",
+      "position": [2210, 330],
+      "label": "Cost last period",
+      "source": {"of": "expr", "expr": "prev_cost"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 13
+    }
+  ],
+  "info": {
+    "title": "Lost-sales inventory with a replenishment policy",
+    "category": "Supply chain",
+    "description": "Periodic-review inventory with lost sales and a supplier lead time, where the order quantity is a Policy-mode DECIDE ('replenish'): branch k orders k units. The observation is the stock and the open orders placed 3, 2 and 1 periods ago (a late order stays in the oldest entry), then last period's demand, lost sales and cost and the total on order. One time unit is one period. With no controller attached the DECIDE falls back to a base-stock rule (order up to 28), so the model runs as it is; a policy from a solver or from training attaches as a controller and is judged on the period_cost statistic. The repository's examples/dynaplex/lost_sales_with_dynaplex.py solves the same problem with DynaPlex and attaches the policies it finds.",
+    "notes": "Poisson demand of 5 a period, lead time 4 periods, 1 per unit left at the end of a period, 9 per lost sale, orders of 0 to 8. Each period: the order is placed, demand arrives, the cost is booked on what is left, and the order placed 4 periods ago lands; the cost is booked and the order lands a moment before the whole time, so that this order of events does not depend on how same-time events are ordered. Solved exactly as a Markov decision process, the base-stock rule with level 28 costs 7.2169 a period and is the best of its kind; the optimal policy costs 6.8359. The mean of period_cost estimates the cost of whatever policy is attached; the mean of lead_time is the lead time the orders had."
+  },
+  "simulation": {"time_limit": 2000, "warmup": 100, "replications": 1, "timeseries_points": 2000},
+  "outputs": {}
+}

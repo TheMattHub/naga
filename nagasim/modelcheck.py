@@ -675,9 +675,7 @@ def _validation_problems(model_path: str) -> list:
     try:
         layout = schema.migrate(raw)
     except schema.ModelValidationError as exc:
-        return [schema.problem("E_SCHEMA_VERSION", message, "/schema_version",
-                               hint="save the file from this build, or upgrade Naga")
-                for message in exc.problems]
+        return schema.refusal_problems(exc)
     return schema.consent_problems(raw) + schema.validate_model_structured(layout)
 
 

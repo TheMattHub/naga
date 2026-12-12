@@ -385,6 +385,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         e_type: str | dict[str, Any] = 'DEFAULT',
         arrival_mode: str | dict[str, Any] = 'Interarrival',
@@ -398,11 +399,12 @@ class Level:
         start_time_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
         sequence: str | dict[str, Any] = '',
         population: str | dict[str, Any] = '',
+        lanes: list[Any] | dict[str, Any] = ...,
     ) -> Block:
         """Add a CREATE block. Source of arrivals: creates parts, orders, customers or jobs at random intervals or on an hourly arrival schedule. Either samples the inter-arrival gap from `distribution` (`arrival_mode = "Interarrival"`, the classic behaviour) or drives a non-homogeneous Poisson process from an arrival `Schedule` by thinning (`arrival_mode = "Schedule"`). Every model needs at least one CREATE block.
 
         e_type='DEFAULT': Entity type assigned to every entity this block creates.
-        arrival_mode='Interarrival': "Interarrival": sample the gap from `distribution`. "Schedule": a non-homogeneous Poisson process driven by `schedule_name`. "Orders": release the model's declared orders, each at its own release time with its due date, quantity and routing.
+        arrival_mode='Interarrival': "Interarrival": sample the gap from `distribution`. "Schedule": a non-homogeneous Poisson process driven by `schedule_name`. "Orders": release the model's declared orders, each at its own release time with its due date, quantity and routing. "Lanes": products across a FLOWBELT in lanes, each with its own intervals (`lanes`).
         schedule_name='': Name of an arrival Schedule to drive from, when arrival_mode is "Schedule".
         distribution='Constant': Name of a registered distribution (see the distribution reference).
         dist_params={'value': 1.0}: Parameters for `distribution`, by name (e.g. {"rate": 0.5} for Exponential).
@@ -413,6 +415,7 @@ class Level:
         start_time_unit='base': Unit of `start_time`: "base" (the model's) or one of its quantity's units.
         sequence='': Name of a declared routing sequence: every entity created here starts it at step 0. Empty = no routing. It is a literal name, not an expression -- use an ASSIGN to entity.sequence when the routing depends on the entity.
         population='': Name of a declared population. When set, every entity created here also gets a new agent there (its statechart starts), and entity.agent points to it. Empty = off. A full population raises the same error a spawn action would.
+        lanes=[]: Arrival mode "Lanes": products across a FLOWBELT, one row per lane: {"lateral": offset left of the belt's centre line, "intervals": [times between arrivals, used in turn and repeated], "start"?: first arrival after start_time, "end"?: none from start_time + end on, "missing"?: probability a product is missing, "yaw"?: degrees, "jitter"?: {"along", "lateral", "yaw"}: uniform half-widths, "types"?: entity types in turn, "score"?: {"mean", "sd"}: a normal score clamped to [0, 1], "reject_below"?: a score below it makes the product "reject_type" (default REJECT)}. Times in the model's time unit, lengths in its length unit. Each product carries lane, along, lateral, yaw and score.
         """
 
     def dispose(
@@ -428,6 +431,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
@@ -455,6 +459,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         assignments: list[Any] | dict[str, Any] = ...,
     ) -> Block:
@@ -476,6 +481,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         mode: str | dict[str, Any] = 'Chance',
         probs: list[Any] | dict[str, Any] = ...,
@@ -511,6 +517,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
@@ -560,16 +567,19 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
         time_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
+        on: dict[str, Any] = ...,
     ) -> Block:
         """Add a DELAY block. Pure waiting time (transit, curing, travel, a pause) that holds the entity for a sampled duration without using any machine, operator or other resource. Seizes nothing, then forwards it. Use PROCESS instead when the delay is a resource-backed service.
 
         distribution='Constant': Name of a registered distribution (see the distribution reference).
         dist_params={'value': 0.0}: Parameters for `distribution`, by name (e.g. {"rate": 0.5} for Exponential).
         time_unit='base': Unit the sampled duration is expressed in: "base" (the model's own unit, no conversion) or one of seconds/minutes/hours/days.
+        on={}: A station on a belt: {"belt": a CONVEYOR, "at": where it starts (a distance from the belt's entry, in the belt's length unit), "length": how much belt it covers (default one spacing), "mode", "side"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode "stop_belt" (the default): the whole belt stands while it holds an item. "pass" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. "side": the item is taken off beside the belt (on `side`, "left" or "right") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt.
         """
 
     def release(
@@ -585,6 +595,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
@@ -614,6 +625,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         batch_size: int | dict[str, Any] = 2,
         batched_entity_type: str | dict[str, Any] = 'BATCH',
@@ -630,6 +642,7 @@ class Level:
         targets: dict[str, Any] = ...,
         segments: list[Any] | dict[str, Any] = ...,
         approach: float | str | dict[str, Any] = '',
+        on: dict[str, Any] = ...,
     ) -> Block:
         """Add a BATCH block. Groups parts or orders into batches, pallets or lots of a set size, or after a maximum wait, and sends the batch on as one entity. Groups entities by count: puts each arrival in the block's store and, as soon as `batch_size` items are waiting, takes exactly that many atomically to form one batch entity. Members leave live_entities and carry `in_batch` until a SEPARATE splits the batch again. With `max_wait` set, a PARTIAL batch leaves too: the timer is armed by the arrival that starts a new group and releases whatever is waiting once the oldest member has waited that long. TIE RULE: a batch that fills in the same instant as the timer expires wins and the timer releases nothing -- the same zero-delay re-check reneging uses, so the outcome never depends on the order SimPy happened to schedule two events at one timestamp. With `carrier_type` set, an arrival of that type is a CARRIER (a truck): it is not stored, and loads the stored arrivals one at a time, `member_time` each, until it holds `carrier_capacity` (default `batch_size`) or its `max_wait`, counted from its own arrival, has passed; then it leaves as itself, its members aboard. With a `pattern` too, the carrier is a pallet: each member takes the next slot of that pallet pattern, and the pallet closes when its slots are full or the next member would pass its weight limit (that member waits for the next pallet). The members carry `slot` and `layer`; the pallet carries `items`, `layers`, `load_weight`, `load_height` and `pattern`.
 
@@ -648,6 +661,7 @@ class Level:
         targets={}: The robot's named targets, as on MOTION; "slot" (the item's place on the pallet) and "slot_above" (approach higher) are given per slot and are not defined here.
         segments=[]: The robot's cycle, as on MOTION: ptp and lin moves to targets, with timed pick and place segments, every time in seconds. A move without its own payload_kg carries the pattern's item weight.
         approach='': How far slot_above is over the slot, in the model's length unit. Empty = 0.3 m.
+        on={}: A station on a belt: {"belt": a CONVEYOR, "at": where it starts (a distance from the belt's entry, in the belt's length unit), "length": how much belt it covers (default one spacing), "mode", "side"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode "stop_belt" (the default): the whole belt stands while it holds an item. "pass" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. "side": the item is taken off beside the belt (on `side`, "left" or "right") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt.
         """
 
     def match(
@@ -663,6 +677,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         number_to_match: int | dict[str, Any] = 2,
         batch_option: bool | dict[str, Any] = False,
@@ -692,6 +707,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         mode: str | dict[str, Any] = 'Retain original entity values',
         attrs: list[Any] | dict[str, Any] = ...,
@@ -737,6 +753,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         number_of_duplicates: int | dict[str, Any] = 2,
     ) -> Block:
@@ -758,6 +775,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         mode: str | dict[str, Any] = 'Signal',
         signal_name: str | dict[str, Any] = '',
@@ -787,6 +805,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
@@ -814,6 +833,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         logic_class: str | dict[str, Any] = 'SampleLogic',
         hook: str | dict[str, Any] = '',
@@ -837,6 +857,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         action: str | dict[str, Any] = 'Seize Delay Release',
         distribution: str | Distribution = 'Constant',
@@ -864,6 +885,7 @@ class Level:
         worker_when_blocked: str | dict[str, Any] = 'leaves',
         on_preempt: str | dict[str, Any] = 'resume',
         resample: bool | dict[str, Any] = False,
+        on: dict[str, Any] = ...,
     ) -> Block:
         """Add a PROCESS block. Machine, workstation or service step: a part, order or customer waits for a resource (machine, operator, server), is processed for a time, then frees it. Seize, delay and release fused in one block; `action` selects which of the three steps run ("Seize Delay Release", "Seize Delay", "Delay Release", "Delay"), so the same block type covers a self-contained service, the start or end of a hold split across two blocks, or a plain timed delay. The most-used block for a simple resource-backed service step.
 
@@ -893,6 +915,7 @@ class Level:
         worker_when_blocked='leaves': What the worker does while this station holds a finished part that nothing downstream has room for. "leaves" (the default): the worker is free when the work ends. "stays": the worker waits with the part and is free when it is accepted downstream. The same either way where nothing downstream is finite.
         on_preempt='resume': What THIS block's job does when something interrupts it and it gets the resource back: "resume" (finish the remaining time) or "restart" (the whole service again, same sample). Set on the block being interrupted, not on the one doing the interrupting.
         resample=False: With on_preempt "restart" only: draw a FRESH service time from this block's own random stream on each restart, instead of repeating the same sample. Off (the default) repeats it.
+        on={}: A station on a belt: {"belt": a CONVEYOR, "at": where it starts (a distance from the belt's entry, in the belt's length unit), "length": how much belt it covers (default one spacing), "mode", "side"}. The belt's items reach it with no link and it gives each back to the belt, so it has no outgoing link; it holds one item. Mode "stop_belt" (the default): the whole belt stands while it holds an item. "pass" (a carrier BATCH): the carrier rides on at belt speed and is loaded while it is within the station. "side": the item is taken off beside the belt (on `side`, "left" or "right") while the belt runs on; one that finds the station busy rides past, and a finished item merges back at the station's end. Empty = not on a belt.
         """
 
     def motion(
@@ -908,6 +931,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         action: str | dict[str, Any] = 'Seize Delay Release',
         profile: str | dict[str, Any] = '',
@@ -987,6 +1011,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         stat_name: str | dict[str, Any] = '',
         kind: str | dict[str, Any] = 'count',
@@ -1014,6 +1039,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         station: str | dict[str, Any] = '',
         node: str | dict[str, Any] = '',
@@ -1039,6 +1065,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         distribution: str | Distribution = 'Constant',
         dist_params: dict[str, Any] = ...,
@@ -1070,6 +1097,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         level: str | dict[str, Any] = '',
         amount: float | str | dict[str, Any] = '1',
@@ -1097,6 +1125,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         energy: float | str | dict[str, Any] = '0',
         max_power: float | str | dict[str, Any] = '0',
@@ -1136,6 +1165,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         fleet: str | dict[str, Any] = '',
         destination: str | dict[str, Any] = '',
@@ -1163,6 +1193,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         length: float | dict[str, Any] = 0.0,
         length_unit: Literal['base', 'millimeters', 'centimeters', 'meters', 'kilometers'] | dict[str, Any] = 'base',
@@ -1244,6 +1275,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         mechanism: str | dict[str, Any] = 'popup',
         exits: list[Any] | dict[str, Any] = ...,
@@ -1305,6 +1337,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         capacity: int | dict[str, Any] = 1,
         level: str | dict[str, Any] = '',
@@ -1328,6 +1361,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         message: str | dict[str, Any] = '',
         to: Any = 'entity.agent',
@@ -1353,6 +1387,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         definition: str | dict[str, Any] = '',
         arguments: dict[str, Any] = ...,
@@ -1378,6 +1413,7 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         port: str | dict[str, Any] = 'in',
     ) -> Block:
@@ -1399,12 +1435,105 @@ class Level:
         counter_offsets: dict[str, Any] | None = None,
         queue_row: dict[str, Any] | None = None,
         layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None,
         port: str | dict[str, Any] = 'out',
     ) -> Block:
         """Add a SUB_EXIT block. Editor-only blocks (SUBMODEL, SUB_ENTRY, SUB_EXIT) that group blocks into a reusable sub-model with named ports, expanded away before the run. Editor-only placeholder shared by three types, never run directly -- `core/submodels.flatten()` expands them away before the engine builds any process. SUB_ENTRY: an input port of a submodel definition (`port` names it; exactly one outgoing link inside the definition, none incoming). SUB_EXIT: an output port of a definition (`port` names it; incoming links only). SUBMODEL: an instance of a definition dropped on the canvas (`definition` names it, `arguments` binds its parameters).
 
         port='out': Output port name of the definition
+        """
+
+    def flowbelt(
+        self,
+        name: str | None = None,
+        *,
+        description: str | None = None,
+        position: list[Any] | None = None,
+        layout_position: list[Any] | None = None,
+        layout_rotation: float | None = None,
+        asset_3d: str | None = None,
+        label_offset: list[Any] | None = None,
+        counter_offsets: dict[str, Any] | None = None,
+        queue_row: dict[str, Any] | None = None,
+        layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
+        length: float | dict[str, Any] = 1.0,
+        length_unit: Literal['base', 'millimeters', 'centimeters', 'meters', 'kilometers'] | dict[str, Any] = 'base',
+        path: list[Any] | dict[str, Any] = ...,
+        speed: float | dict[str, Any] = 1.0,
+        speed_unit: Literal['base', 'mm/ms', 'mm/s', 'mm/min', 'mm/h', 'mm/day', 'mm/week', 'mm/month', 'mm/year', 'cm/ms', 'cm/s', 'cm/min', 'cm/h', 'cm/day', 'cm/week', 'cm/month', 'cm/year', 'm/ms', 'm/s', 'm/min', 'm/h', 'm/day', 'm/week', 'm/month', 'm/year', 'km/ms', 'km/s', 'km/min', 'km/h', 'km/day', 'km/week', 'km/month', 'km/year'] | dict[str, Any] = 'base',
+        pitch: float | dict[str, Any] = 0.0,
+        pitch_type: str | dict[str, Any] = 'CARRIER',
+        control: dict[str, Any] = ...,
+        zones: dict[str, Any] = ...,
+    ) -> Block:
+        """Add a FLOWBELT block. Wide belt where products keep their place: each part rides at its own lateral offset and angle, parts never queue, and a part nobody takes falls off the end. Use it for an infeed or collector belt of a pick-and-place line, where robots need to know where each product is; use CONVEYOR for a belt where parts accumulate.
+
+        length=1.0: Belt length. A `path` sets it instead.
+        length_unit='base': Unit of `length`, the `path` and the `pitch`: "base" (the model's) or one of its quantity's units.
+        path=[]: Pieces laid end to end from the block's floor pose, as a CONVEYOR's: {"straight": length} or {"arc": {"radius", "angle", "turn": "left" or "right"}}, in the unit of `length`. Empty: one straight run of `length`.
+        speed=1.0: Belt speed at the start of the run; a later block may change it.
+        speed_unit='base': Unit of `speed`: "base" (the model's) or one of its quantity's units.
+        pitch=0.0: Chain pitch: a `pitch_type` entity enters at the belt's entry every pitch of belt travel, the first at the start, so a slower belt keeps the spacing. 0 = none.
+        pitch_type='CARRIER': Entity type of what the chain pitch brings (a carrier).
+        control={}: Line control: {"linked": [FLOWBELT names sharing this belt's speed], "rules": [{"rule": "fill", "at", "length", "below"} | {"rule": "crowd", "at", "length", "above"} | {"rule": "stop", "at", "length"} | {"rule": "missed", "interval", "above"}, each but stop with "speed" (a fraction of this belt's speed) or "stop": true, and "belt"? (a linked one)], "reject"?}. The line runs stopped while a stop is asked, else at the lowest speed asked. Lengths in the unit of `length`, the interval in the model's. Empty: none.
+        zones={}: {"width", "count"}: the belt's width (unit of `length`) cut into lanes across, for missed products by zone, zone 1 on the right looking downstream. Empty: no zone table.
+        """
+
+    def pickcell(
+        self,
+        name: str | None = None,
+        *,
+        description: str | None = None,
+        position: list[Any] | None = None,
+        layout_position: list[Any] | None = None,
+        layout_rotation: float | None = None,
+        asset_3d: str | None = None,
+        label_offset: list[Any] | None = None,
+        counter_offsets: dict[str, Any] | None = None,
+        queue_row: dict[str, Any] | None = None,
+        layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
+        robot: str | dict[str, Any] = '',
+        tool: dict[str, Any] = ...,
+        cup_order: list[Any] | dict[str, Any] = ...,
+        pick_areas: list[Any] | dict[str, Any] = ...,
+        place_areas: list[Any] | dict[str, Any] = ...,
+        strategy: str | dict[str, Any] = 'pick_first',
+        plan: dict[str, Any] = ...,
+        pick_mode: str | dict[str, Any] = 'sequential',
+        place_mode: str | dict[str, Any] = 'sequential',
+        same_carrier: bool | dict[str, Any] = False,
+        pick_policy: dict[str, Any] = ...,
+        place_policy: dict[str, Any] = ...,
+        moves: dict[str, Any] = ...,
+        timing: dict[str, Any] = ...,
+        reach: dict[str, Any] = ...,
+        home: list[Any] | dict[str, Any] = ...,
+        types: dict[str, Any] = ...,
+    ) -> Block:
+        """Add a PICKCELL block. Robot that picks products off flow belts into carriers. One robot with a multi-cup tool, its pick and place areas, a strategy, and gated moves timed by a timing table or the robot's speed. Use it for a delta or other picker over FLOWBELT belts; it takes no links. For a robot that loads a carrier waiting at a station, use BATCH with a robot.
+
+        robot='': Name of a record in "robots": its tcp_speed and tcp_accel time the moves when there is no timing table, and a reach check uses its joints. Empty: a timing table is needed.
+        tool={}: The tool: {"cups": a layout in metres, "angle", "tcp": [x, y], "cup": {radius, height (extended), held_height (retracted while holding)}, "plate"}. Empty: one cup.
+        cup_order=[]: Cups to use for one-at-a-time moves: "lookahead" (the cup that leaves another free cup nearest the next target) or a fixed list naming every cup once. Empty: lookahead.
+        pick_areas=[]: Where the robot picks: [{"belt": a FLOWBELT, "from", "length", "width", "lateral"?, "height"?, "search"?: {"start", "length"}, "speed_adjust"? (place areas)}], metres along the belt from its entry and across it; the area is the robot's software limit, the search stretch (from `from`, may start upstream or run past the exit) holds its candidates.
+        place_areas=[]: Where the robot places, as pick_areas: the carriers on those belts whose entity type has a `carrier` description. speed_adjust a: a drop in the area's upstream, middle or downstream third asks the belt's line for (1 + a), 1 or (1 - a) of its speed until the carrier is full or leaves.
+        strategy='pick_first': "pick_first": fill the tool, then empty it. "plan_first": wait for a free pocket of the plan's type, then pick the plan's count.
+        plan={}: With plan_first: {"count": products per cycle (0: one per cup), "type": the product type (absent: any good product)}.
+        pick_mode='sequential': "sequential": one product per move. "concurrent": one move fills every cup it needs, the tool turned and placed so each cup meets a product within tolerance_pick.
+        place_mode='sequential': "sequential": one pocket per move. "concurrent": one move empties the tool.
+        same_carrier=False: With a concurrent place: every product of the move goes into one carrier.
+        pick_policy={}: How pick candidates are ranked: {"preset"?, "filter"?, "key"?, "then"?} (presets: exit, x_low_first, x_high_first, y_low_first, y_high_first, band, band_else_exit). Empty: exit.
+        place_policy={}: How pockets are ranked, as pick_policy (presets: exit, x_low_first, x_high_first, y_low_first, y_high_first, emptiest_carrier, only_empty, fill_limit). Empty: exit.
+        moves={}: {"lift", "multi_pick_lift" (between picks of one sequential pick), "tracking_pick", "tracking_place" (seconds the tool follows the belt), "tolerance_pick", "tolerance_place", "pick_angles", "place_angles" (degrees from the belt's heading), "on_limit": "drop" or "stop"}, metres and seconds.
+        timing={}: {"table"?: {"name", "rows": [["ptp" or "lift", "empty" or "loaded", mm, s], ...], "at_override"}, "override_pick", "override_place", "rule": "linear" or "fixed", "yaw_speed": degrees a second (default: the robot's yaw axis speed, else 1200)}. No table: the robot's tcp_speed and tcp_accel.
+        reach={}: {"at": [x, y]}: the robot's base on the floor plan, metres; a meeting its joints cannot reach is refused (needs `robot`). Empty: no check.
+        home=[]: Where the tool starts, [x, y, z] in metres (floor plan x and y). Empty: over the first pick area's middle, a lift above it.
+        types={}: {"reject": the product type never picked (REJECT), "wildcard": the type that matches any other (ANY)}; names compare without case.
         """
 
 
@@ -1714,17 +1843,19 @@ class Model(Level):
         icon: str = ...,
         graphic: str = ...,
         size: dict[str, Any] = ...,
+        carrier: dict[str, Any] = ...,
         holding_cost: float = ...,
         holding_cost_time_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] = ...,
     ) -> Any:
         """Add one entry to `entities` and return its name. Entity types: shape, colour, optional size and WIP holding cost.
 
         name: The entity type's name, the `e_type` a CREATE block gives its entities.
-        shape: The shape the editor draws for these entities, such as "circle".
+        shape: The shape the editor draws for these entities, such as "circle". A solid ("cube", "sphere", "hemisphere", "cylinder", "cone", "capsule" or "torus") is also drawn as that solid in 3D, filling the type's size.
         color: The colour the editor draws these entities in, as a hex string such as "#1f77b4".
         icon: Path to an animation icon image.
         graphic: Inline SVG token (24 x 24 artboard), usually copied from a library's entity preset; checked by core/svgsafe before it is drawn.
         size: Item size on a conveyor, in the model's length unit (simulation.length_unit); on a typed belt an item takes ceil((length + gap) / cell) cells.
+        carrier: Draw this type as a carrier (D1736): a tray, tote or crate at the row's size, with pockets at `slots` (none: an open carrier). Empty or absent: the type keeps its usual look. Optional: an `outline` given or sized from the slots, `wall` and `margin`, a `pocket` shape, and each slot's `capacity`, `type` and fill `priority` (D1750-D1752).
         holding_cost: WIP cost per entity per base time unit.
         holding_cost_time_unit: Unit `holding_cost` is per.
         """
@@ -1930,6 +2061,7 @@ class Model(Level):
         power: dict[str, Any] = ...,
         graphic: str = ...,
         length_m: float = ...,
+        width_m: float = ...,
         battery: dict[str, Any] = ...,
     ) -> Any:
         """Add one entry to `fleets` and return its name. Pools of vehicles that carry entities on the network; a fleet is a resource under its own name.
@@ -1963,7 +2095,8 @@ class Model(Level):
         cost_time_unit: The time unit `cost_busy` and `cost_idle` are per.
         power: kW per vehicle while busy/idle/blocked/down/off_shift; absent keys are 0, "blocked" defaults to "busy" (a blocked vehicle is seized).
         graphic: Inline SVG vehicle picture (24 x 24 artboard, facing east) drawn for each unit on the floor plan; the editor's generic vehicle when absent.
-        length_m: Vehicle length in metres for the floor-plan marker (default 2.4).
+        length_m: Vehicle length in metres for the floor-plan marker (default 2.4), and the room it takes under vehicle spacing.
+        width_m: Vehicle width in metres under vehicle spacing (default 0.45 of its length).
         battery: Each unit (vehicle, worker or gantry crane) carries a battery: it drains at the fleet's `power` kW per state and recharges at a charger once its job is done. State of charge (SoC) values are fractions, 0 to 1.
         """
 

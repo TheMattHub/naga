@@ -104,6 +104,9 @@ class Results(dict):
     log_level: str | None = None
     _not_recorded: dict = {}
     live_at_end: dict | None = None
+    # #2253: what each replication's controllers' `collect()` returned, [{policy: dict}] in seed
+    # order; None when no controller defines `collect()`.
+    controller_state: list | None = None
 
     def not_recorded(self, name: str) -> NotRecordedError | None:
         """Return the error for data this run's log level did not record (D1395).

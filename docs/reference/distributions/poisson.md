@@ -40,7 +40,7 @@ nb.Poisson(lambda_=4)
 
 ## Used in
 
-Guides: [How do I model the number of lines on an order?](../../how-to/recipes/poisson-lines.md), [Coming from SimPy](../../coming-from/simpy.md), [Schedules, failures and the WAIT rule](../../modelling-guide/schedules-failures.md), [Python API](../../python-api.md).
+Guides: [How do I model the number of lines on an order?](../../how-to/recipes/poisson-lines.md), [Lost-sales inventory: a DynaPlex policy checked in simulation](../../dynaplex-policies.md), [Coming from SimPy](../../coming-from/simpy.md), [Schedules, failures and the WAIT rule](../../modelling-guide/schedules-failures.md), [Python API](../../python-api.md).
 
 ## See also
 

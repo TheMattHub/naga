@@ -146,37 +146,20 @@ def debug_run(model: str, stops: list[dict] | None = None, watches: list[str] | 
               to: float | None = None, step: bool = False, decisions: list[dict] | None = None,
               restart: bool = False, seed: int = 0, max_seconds: float = 10.0,
               back: bool = False, scope: str | None = None) -> dict:
-    """Run one replication of a model under a debugger: start it, or continue it,
-    until a stop, one step, a model time, a pending decision or the end. Use it to explain
-    behaviour, such as why a queue grows or where entities get stuck.
+    """Run one replication of a model under a debugger: start it, or continue it, until a stop,
+    one step, a model time, a pending decision or the end. Use it to explain behaviour (why a
+    queue grows).
 
-    The run is kept between calls, one per model, so the usual loop is: set stops
-    and watches, call again and again, and read `debug_inspect` whenever it
-    returns. A stop fires on a change -- an entity entering a block, an expression
-    going from false to true -- so calling again always moves on. Nothing here
-    changes the results: a run that is stopped, stepped and inspected ends with the
-    same numbers as `run_model` with one replication and the same seed.
+    The run is kept between calls, one per model: set stops and watches, call again, and read
+    `debug_inspect` whenever it returns. A stop fires on a change (an entity entering a
+    block, an expression going false to true), so calling again moves on. The results are those of
+    `run_model` with one replication and the same seed. `back` undoes the previous call's move
+    by replaying the same seed and decisions.
 
-    `back` undoes the previous call's move: the run is rebuilt where that call
-    found it, by replaying the same seed and decisions, so nothing is approximated.
-
-    `state` says why it returned: "back", "stop" (see `hits`), "step", "time" (reached
-    `to`), "decision" (a Policy DECIDE waits: answer with `decisions`; the clock
-    cannot move until you do), "budget" (max_seconds ran out; call again),
-    "horizon" or "drained" (the run is over; `restart` to debug again). `hits`
-    lists every stop that fired during the call and is read at every return, so
-    it can be non-empty beside any state, not only "stop".
-
-    A call is refused (E_BAD_ARGUMENT) before anything changes when `stops` or
-    `watches` is not a list, has more than 50 entries or holds a text of more than
-    500 characters, or `to` is not a finite number; a bad stop likewise
-    (E_BAD_STOP). Then a start or `restart` happens (with the new stops and watches,
-    if given), then `decisions` are applied, then on a continuing run the new stops
-    and watches take effect, then the run moves. A refused
-    decision answers with an error before the run moves: a continuing run keeps its
-    stops and watches as they were, but the decisions listed before the refused one
-    stay applied. A start or `restart` is not undone by a later error in the same
-    call.
+    `state` says why it returned: back, stop (see `hits`, read at every return), step, time,
+    decision (a Policy DECIDE waits: answer with `decisions`), budget (max_seconds ran out; call
+    again), horizon or drained (over; `restart`). A bad argument (more than 50 stops or
+    watches, a text over 500 characters, a `to` not finite) is refused before anything changes.
     """
     _check_arguments(stops, watches, to)
     if back and (to is not None or step or decisions or restart or scope is not None):

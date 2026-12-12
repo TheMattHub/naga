@@ -29,8 +29,8 @@ from nagasim.study import CHECKLIST, FIRST_PASS, LEVELS, MODES, PRECISION, SIZES
 from nagasim.core.schema import ModelValidationError
 from nagasim.twin import write_json, write_text
 
-from .core import (SLOTS, ToolError, _PROGRESS, _digest, _document_args, call, override_hint, report,
-                   reporting, run_failed, tool, workspace)
+from .core import (KEY_PARAMS, SLOTS, ToolError, _PROGRESS, _digest, _document_args, call, override_hint,
+                   report, reporting, run_failed, tool, workspace)
 
 # The study's closed sets as enums in the schema (D1219), from the constants the study checks.
 Mode = Literal[MODES]
@@ -885,44 +885,22 @@ def study_add_input(study: str, name: str, path: str | None = None, text: str | 
 @_linked
 def study_step(study: str, layout: dict | None = None, note: str | None = None, request_id: str | None = None, seed: int = 0,
                changes: dict | None = None, model: str | None = None, patch: list[dict] | None = None) -> dict:
-    """Test one model step: write the whole model, run it, check it, and store it as a new
-    version (or as a draft when it fails). Send the complete model file as `layout`, or `model`
-    (the name of a model open in the workspace), or `patch` (changes to the
-    last version), and a one-line note. A model that does not validate or run is stored as a
-    draft with its problems, not refused: read "problems", fix the model, step again.
+    """Test one model step: write the whole model, run it, check it, store it as a new version
+    (a failed one is a draft: read "problems", fix).
 
-    The replications come from a precision target, not from the model's own
-    simulation.replications: a first pass of 10, then, if a goal KPI's 95% confidence interval is
-    wider than its target, one rerun (same seed) with the count the widest needs, up to the size's
-    cap (quick 50, standard 200, deep 1000). The target is a relative half-width (quick 10%,
-    standard 5%, deep 2%; set another with study_update precision={"relative": 0.03}) or an
-    absolute one per goal ("precision": 0.5 in the KPI's unit). With no goal KPI the count is 10
-    and provisional. A cap reached makes the "precision" check partial, never failed.
+    Send the model as `layout` (the whole file), `model` (one open in the workspace) or
+    `patch` (changes to the last version) and a one-line `note`. `changes` (as study_update) is
+    recorded first.
 
-    The model's "scenarios" (a list of {"name", "overrides": [{"path":
-    "resources.<name>.capacity", "value": 2}]}) run with the step, with the same replications
-    and seed, up to the size's cap; their goal KPIs and goals met come back in "scenarios".
+    Replications follow a precision target, not simulation.replications: 10, then a rerun
+    with the count the widest goal KPI needs, up to the size cap (quick 50, standard 200,
+    deep 1000). The target is a relative half-width (quick 10%, standard 5%, deep 2%;
+    set with study_update precision) or an absolute one per goal.
 
-    `changes` (the same keys and shapes as study_update) is recorded first, in the same call, so
-    a step that also records the goals or a validation needs one call, not two. Scenario
-    overrides sent as {"resources.<name>.capacity": 2} are mapped to the list shape; a target
-    component without blocks whose name matches a block name is mapped to it. Both are listed in
-    "normalised". Example: study_step(study="naga-studies/cranes", layout={...the whole model...},
-    note="add the second crane", changes={"assumptions": [{"id": "a1", "text": "...", "source": "..."}]}).
-
-    A tail goal {"id", "text", "kpi": "<resource>/Time in Queue", "share_above": 15, "high": 0.05}
-    bounds the share of entities that waited over 15 at that resource (FIFO only), stored per
-    replication as the KPI "<resource>/Share waiting over 15"; "kpi": "Total Wait" sums each
-    entity's waits over every queue ("Share with total wait over 15"). Either is judged, sized and
-    compared like any KPI; when it cannot be computed it stays not_verified and "tail_note" says why.
-
-    A version has no report file by default (the answer is the light output); study_report
-    writes it on request. With scenarios: "scenarios": {name: {"kpis": {goal KPI: {mean,
-    ci_half_width}}, "goals": {goal id: met|not_met|not_verified}}}, and "scenario_error" or
-    "scenarios_skipped" when a run failed or the cap cut some; "normalised" when an input was
-    mapped. A scenario whose law checks warn carries "laws": {"passed", "partial"} and a partial
-    "scenario <name>" check says why. A partial law: not valid, goals not_verified, why in place
-    of its numbers. Censoring or initial bias only: a goal a low bias may flip is not_verified.
+    The model's "scenarios" run with the step (same replications, seed) and come back in
+    "scenarios" (goal KPIs, goals met, "laws"; "normalised" lists inputs mapped to the right
+    shape). A tail goal {"id", "text", "kpi": "<resource>/Time in Queue", "share_above": 15,
+    "high": 0.05} bounds the share waiting over 15 (FIFO only; see "tail_note").
     """
     started = time.monotonic()
     if sum(x is not None for x in (layout, model, patch)) != 1:
@@ -1176,11 +1154,6 @@ def study_package(study: str) -> dict:
                          "package/control-room.html is the modeller's page."}
 
 
-# The parameters that say what a block does, as get_model_summary keeps them (S2-11).
-_KEY_PARAMS = ("resource_name", "distribution", "dist_params", "mode", "probs", "conditions", "assignments",
-               "stat_name", "kind", "expr", "max_arrivals", "batch_size", "capacity", "schedule")
-
-
 def _parameters(layout: dict) -> str:
     """One line per block with its key parameters, per resource with its capacity, and per schedule
     (cut at 200 characters): what an assistant checks its model against, without get_model_json."""
@@ -1189,7 +1162,7 @@ def _parameters(layout: dict) -> str:
         return text if len(text) <= 200 else text[:200] + "..."
     lines = ["Parameters:"]
     for b in layout.get("blocks") or []:
-        keep = {k: v for k, v in (b.get("params") or {}).items() if k in _KEY_PARAMS}
+        keep = {k: v for k, v in (b.get("params") or {}).items() if k in KEY_PARAMS}
         if keep:
             lines.append(f"- {b.get('name')}: " + ", ".join(f"{k}={short(v)}" for k, v in keep.items()))
     for r in layout.get("resources") or []:

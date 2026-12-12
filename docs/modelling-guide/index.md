@@ -19,6 +19,7 @@ How a model behaves, topic by topic: what each part of the model file means when
 - [Motion cycles: robots, people and mechanisms](motion.md)
 - [Batteries and charging](batteries.md)
 - [Mobile cobots and machine tending](tending.md)
+- [Pick-and-place lines: flow belts, cells, tools and carriers](pick-and-place.md)
 - [Investment case](investment.md)
 
 For what each block type does and its exact parameters, see the generated

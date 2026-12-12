@@ -90,6 +90,7 @@ from nagasim.core.expressions import ExpressionError, ExpressionScope, compile_e
 from nagasim.core.problems import problem
 from nagasim.core.resource_manager import ENERGY_STATES, _Resource, capacity_controller
 from nagasim.core.seizing import QUEUEING_BLOCK_TYPES
+from nagasim.core.spacing import spacing_spec
 from nagasim.core.stats import TimeWeighted
 from nagasim.core.quantities import SECTION_FIELDS, field_factor, param, scaled
 from nagasim.core.timeunits import ModelUnits, conversion_factor
@@ -99,7 +100,18 @@ log = logging.getLogger(__name__)
 
 __all__ = ["Mover", "MoverFleet", "SegmentTraffic", "build_fleets", "DISPATCH_RULES", "SELECT_RULES",
            "validate_fleets_structured", "validate_workers_structured", "fleet_skills", "FLEET_KINDS",
-           "FLEET_MOTIONS", "free_held", "validate_vehicle_holds_structured"]
+           "FLEET_MOTIONS", "free_held", "validate_vehicle_holds_structured", "start_nodes"]
+
+def start_nodes(spec: dict, nodes) -> list[str]:
+    """Where each vehicle of fleet *spec* stands at time 0: its unit's `home`, else the
+    fleet's, else the network's first node (*nodes*, in the network's order). One rule for
+    the run and for a plant mapping that has not heard a vehicle move yet (#2118)."""
+    home = str(spec.get("home", "") or "").strip() or next(iter(nodes), "")
+    units = [u for u in spec.get("units") or [] if isinstance(u, dict)]
+    if units:
+        return [str(u.get("home") or "").strip() or home for u in units]
+    return [home] * max(int(spec.get("count", 1)), 1)
+
 
 DISPATCH_RULES = ("fifo", "nearest")
 SELECT_RULES = ("nearest", "longest_idle", "cyclic")
@@ -288,7 +300,7 @@ class Mover:
                  "distance_empty", "distance_loaded", "trips", "idle_since",
                  "homing", "trip", "name", "skills", "home", "pos",
                  "soc", "min_soc", "depleted", "drain_kwh", "charge_trips", "charger", "session",
-                 "leg", "until", "task", "watch")
+                 "leg", "until", "task", "watch", "driving", "stop_wanted")
 
     def __init__(self, fleet: "MoverFleet", unit: int, node: str, t: float,
                  name: str = "", skills=(), home: str = ""):
@@ -326,6 +338,9 @@ class Mover:
         # `task` is `(stage, job, unload time)` of the TRANSPORT trip it is on.
         self.leg = self.until = self.task = None
         self.watch = 0         # #679: the idle trigger armed last; an older one is stale
+        # D1731: a spaced drive is under way (`driving`); a dispatch asks it to stop at the
+        # next node (`stop_wanted`) instead of interrupting it mid-segment.
+        self.driving = self.stop_wanted = False
 
     def __repr__(self):
         return f"<Mover {self.fleet.name}#{self.unit} at {self.node} {self.state}>"
@@ -394,6 +409,8 @@ class Mover:
         self.state = state
         if state == "idle":
             self.idle_since = t
+            if getattr(self.fleet, "spacing", None) is not None:
+                self.fleet.spacing.went_idle()
 
     def settle(self, t: float) -> None:
         """Close the running interval: its time, and what the battery drained
@@ -489,10 +506,7 @@ class MoverFleet:
         # cobot; `exchange` is its second holding place (core/tending.py).
         self.arm = str(spec.get("arm") or "").strip()
         self.exchange = bool(spec.get("exchange", False))
-        home = str(spec.get("home", "") or "").strip()
-        if not home:
-            home = next(iter(network.nodes), "")
-        self.home = home
+        self.home = str(spec.get("home", "") or "").strip() or next(iter(network.nodes), "")
         # Battery (D164-D166). `capacity_kwh` <= 0 means the fleet has none
         # (D601, `battery_of`), and nothing below is read. Vehicles drain at the fleet's `power` kW per
         # state; the GRID sees the chargers instead, so a battery fleet's
@@ -540,12 +554,13 @@ class MoverFleet:
         self.resource.unit_owner = self      # a blocker takes a NAMED vehicle (T7)
 
         t = env.now
+        homes = start_nodes(spec, network.nodes)
         if units:
-            self.movers = [Mover(self, i, str(u.get("home") or "").strip() or self.home, t,
+            self.movers = [Mover(self, i, homes[i], t,
                                  name=str(u.get("name", "")), skills=u.get("skills") or ())
                            for i, u in enumerate(units)]
         else:
-            self.movers = [Mover(self, i, self.home, t) for i in range(self.count)]
+            self.movers = [Mover(self, i, homes[i], t) for i in range(self.count)]
         self._free = list(self.movers)
         self._down: list[Mover] = []
         self._wants_charge: set[Mover] = set()     # #679: a held idle plan found no slot
@@ -565,6 +580,9 @@ class MoverFleet:
         # D117: the network's shared SegmentTraffic, set by build_fleets only
         # when a segment declares a capacity; None keeps the one-timeout drive.
         self.traffic: SegmentTraffic | None = None
+        # D1731: the network's shared vehicle spacing, set by build_fleets only when the
+        # network's `traffic` turns it on; None keeps every drive as it was.
+        self.spacing = None
 
     def __repr__(self):
         return f"<MoverFleet {self.name} x{self.count} speed={self.speed:g}>"
@@ -732,7 +750,8 @@ class MoverFleet:
         `_drive_gantry`. *started*: a state found the drive under way since then (D384);
         it ends when it was due and is counted as the uninterrupted run counts it.
         """
-        if mover.node == to_node and mover.pos is None:
+        start = self.spacing.starts.get(mover) if self.spacing is not None else None
+        if mover.node == to_node and mover.pos is None and start is None:
             return 0.0
         if self.motion == "gantry":
             return (yield from self._drive_gantry(mover, to_node, loaded, block, interruptible))
@@ -740,12 +759,20 @@ class MoverFleet:
         # The route is the QUICKEST one at this speed where a segment caps one
         # (PHASE4 T7), and the shortest by length where none does.
         path = self.network.path(mover.node, to_node, speed)
+        if start is not None:
+            # D1746: placed part-way along a lane at the start, it drives on to its end first.
+            onward = self.network.path(start[1], to_node, speed) or []
+            path = [mover.node, *onward] if onward else []
         if not path:
             raise RuntimeError(
                 f"Fleet '{self.name}': no path from '{mover.node}' to '{to_node}'. "
                 f"Add a segment joining them, or check the network is connected.")
         mover.enter("loaded" if loaded else "empty", self.env.now)
         segments = self.network.path_segments(path, speed)
+        if start is not None:
+            segments = [start[0], *self.network.path_segments(path[1:], speed)]
+        if self.spacing is not None:
+            return (yield from self._drive_spaced(mover, path, segments, speed, loaded, block))
         if self.traffic is not None and self.traffic.limited(segments):
             return (yield from self._drive_zoned(mover, path, segments, speed, loaded, block,
                                                  interruptible))
@@ -824,6 +851,162 @@ class MoverFleet:
         traffic.release_all(mover)
         return env.now - started
 
+    def _drive_spaced(self, mover: Mover, path, segments, speed, loaded, block):
+        """Generator: *path* under vehicle spacing (D1731): slot by slot, holding room.
+
+        Along a segment the vehicle takes the longest free run of its interior slots short of
+        the end node's approach, then the approach together with the node (D1743, D1747); a
+        single-track run (and the approach that would block its entry) is taken whole
+        (`Spacing.run_from`). Each stretch is one `mover_moved` over the
+        segment with the fractions it starts and ends at (`x0`, `x1`), a slot passed is
+        released as the vehicle leaves it, and a wait is a stationary `mover_moved` where the
+        vehicle stands. `mover.node` is the last node reached; a dispatch (`stop_wanted`)
+        stops it at the next node."""
+        sp, env = self.spacing, self.env
+        state = "loaded" if loaded else "empty"
+        stops = sp.route(path, segments)
+        started = env.now
+        i = 0
+        if sp.starts.pop(mover, None) is not None:      # D1746: from its place on the lane
+            i = next(k for k, stop in enumerate(stops) if sp.holds(mover, stop.slot))
+
+        # A drive into a dead end whose spur has no slot clear of both its ends takes the room
+        # of the junction in front of it together with the spur and the bay: waiting there it
+        # would shut in a vehicle standing in the bay (D1747). `bay_from` is the first stop on
+        # that room; a vehicle already in it goes on.
+        bay_from = None
+        if len(stops) > 2 and sp.dead_end(stops[-1].node):
+            jn = max(m for m in range(len(stops) - 1) if stops[m].node is not None)
+            junction = ("n", stops[jn].node)
+            bay = ("n", stops[-1].node)
+            if not any(junction not in sp.conflicts[stops[m].slot]
+                       and bay not in sp.conflicts[stops[m].slot]
+                       for m in range(jn + 1, len(stops) - 1)):   # no place to wait on the spur
+                bay_from = next(m for m in range(jn + 1)
+                                if m == jn or junction in sp.conflicts[stops[m].slot])
+
+        def _beyond(end):
+            # A node passed through is taken with the stretch beyond it that still touches it:
+            # a vehicle never waits on a junction it would block (D1743). A stretch that ends on
+            # the next node's approach carries on through that node too (D1747).
+            out = []
+            while end < len(stops) - 1:
+                k = end + 1
+                while k < len(stops) - 1 and stops[end].slot in sp.conflicts[stops[k].slot]:
+                    k += 1
+                out += range(end + 1, k + 1)
+                if stops[k].node is not None:
+                    break
+                nxt = next(m for m in range(k, len(stops)) if stops[m].node is not None)
+                if not sp.approaches(stops[k].slot, stops[nxt].node):
+                    break
+                out += range(k + 1, nxt + 1)
+                end = nxt
+            return out
+
+        mover.driving = True
+        try:
+            while i < len(stops) - 1:
+                j = stops[i + 1].j
+                run = sp.run_from(stops, segments, i + 1)
+                if run is not None:
+                    targets, prefix = run, False
+                else:
+                    ahead = [k for k in range(i + 1, len(stops)) if stops[k].j == j]
+                    end = ahead[-1]
+                    # The stretch on the end node's approach is taken with the node, all or
+                    # none: two vehicles each holding the last slots of two merging lanes would
+                    # otherwise each wait for the node the other's slot blocks (D1733, D1747).
+                    zone = next((k for k in ahead if k == end
+                                 or sp.approaches(stops[k].slot, path[j + 1])), end)
+                    # Leaving a node, the stretch whose slots still touch it is passed in one go,
+                    # so a vehicle never stops where it keeps others off the node behind it.
+                    out = i if stops[i].node is None else next(
+                        (k for k in ahead if stops[i].slot not in sp.conflicts[stops[k].slot]),
+                        end)
+                    if out >= zone or i + 1 >= zone:
+                        targets, prefix = list(range(i + 1, end + 1)) + _beyond(end), False
+                    elif out > i:
+                        targets, prefix = list(range(i + 1, out + 1)), False
+                    else:
+                        targets, prefix = list(range(i + 1, zone)), True
+                if bay_from is not None and targets and i < bay_from <= targets[-1]:
+                    targets, prefix = list(range(i + 1, len(stops))), False
+                slots = [stops[k].slot for k in targets if not sp.holds(mover, stops[k].slot)]
+                if slots and not sp.grant(mover, slots, prefix):
+                    self._stand(block, mover, stops, segments, path, i, state)
+                    yield from sp.wait(mover, slots, prefix)
+                m = i
+                while m + 1 < len(stops) and stops[m + 1].j == j and sp.holds(mover, stops[m + 1].slot):
+                    m += 1
+                if m == i:
+                    raise RuntimeError(f"vehicle spacing: {mover.name} was granted no room ahead")
+                seg = segments[j]
+                limit = speed if seg.speed is None else min(speed, seg.speed)
+                base = sum(s.length for s in segments[:j])
+                if seg.length > 0:
+                    f0, f1 = (stops[i].d - base) / seg.length, (stops[m].d - base) / seg.length
+                else:                                   # two nodes drawn on one point
+                    f0, f1 = 0.0, 1.0
+                crossing = (stops[m].d - stops[i].d) / limit
+                # Always a span, a whole segment too: it marks the leg as a spaced one
+                # (a trip is many legs; `page3d.numbers` counts trips by it).
+                self._moved(block, mover, (path[j], path[j + 1]), crossing, state,
+                            span=(f0, f1), lane=sp.lane(seg))
+                for k in range(i, m):       # each slot is left as the next one is reached
+                    left = stops[k].slot
+                    env.timeout((stops[k + 1].d - stops[i].d) / limit).callbacks.append(
+                        lambda _e, slot=left: sp.release(mover, slot))
+                yield env.timeout(crossing)
+                distance = stops[m].d - stops[i].d
+                if loaded:
+                    mover.distance_loaded += distance
+                else:
+                    mover.distance_empty += distance
+                i = m
+                if stops[i].node is not None:
+                    mover.node = stops[i].node
+                    self._crossed((seg,))
+                    if mover.stop_wanted:
+                        break
+        finally:
+            mover.driving = False
+        sp.keep_only(mover, stops[i].slot)
+        return env.now - started
+
+    def _stand(self, block, mover, stops, segments, path, i, state) -> None:
+        """A spaced vehicle waits where it stands: at a node, or at a fraction of a segment."""
+        stop = stops[i]
+        if stop.node is not None:
+            self._moved(block, mover, (stop.node,), 0.0, state)
+            return
+        seg = segments[stop.j]
+        f = (stop.d - sum(s.length for s in segments[:stop.j])) / seg.length
+        self._moved(block, mover, (path[stop.j], path[stop.j + 1]), 0.0, state, span=(f, f),
+                    lane=self.spacing.lane(seg))
+
+    def parked(self, mover: Mover) -> bool:
+        """A FREE idle vehicle of this fleet, standing still with nothing to do (D1732)."""
+        return (mover.fleet is self and mover in self._free and mover.homing is None
+                and mover.state == "idle" and not mover.driving and mover.session is None)
+
+    def step_aside(self, mover: Mover, making_room_for=None) -> None:
+        """D1732: a FREE idle vehicle standing in another's way drives on to a neighbouring
+        node it may stand on, dispatchable on the way; one that may not stays."""
+        if not self.parked(mover):
+            return
+        target = self.spacing.yield_target(mover, making_room_for)
+        if target is not None:
+            mover.homing = self.env.process(self._step_aside(mover, target))
+
+    def _step_aside(self, mover: Mover, target: str):
+        yield from self.drive(mover, target, loaded=False, interruptible=True)
+        if mover.homing is not None:            # not dispatched on the way
+            mover.homing = None
+            mover.enter("idle", self.env.now)
+            self._moved(None, mover, (mover.node,), 0.0, "idle")
+            self._watch_idle(mover)
+
     def _drive_gantry(self, mover: Mover, to_node: str, loaded: bool, block, interruptible: bool):
         """Generator: one direct gantry hop (W3-M7, D118) -- node coordinates
         only, no path-finding and no segment traffic, since a gantry needs
@@ -893,14 +1076,23 @@ class MoverFleet:
             return self.leg(a, b, 0.0, pos)[1]
         return self.network.distance(a, b)
 
-    def _moved(self, block, mover: Mover, path, duration: float, state: str) -> None:
+    def _moved(self, block, mover: Mover, path, duration: float, state: str,
+               span: tuple | None = None, lane: tuple = (0.0, 0.0)) -> None:
         """`mover_moved` for playback: the leg *mover* starts now. *block* is
         the one that ordered it, or None for a drive the fleet decided itself
-        (a scheduled window's charge)."""
+        (a scheduled window's charge). *span* (D1731): the part of the path's
+        length the leg covers, `(from, to)` fractions, carried as `x0`, `x1`; *lane* (D1742), a
+        two-lane segment's `(offset, taper)` (`Lanes.lane`), as `y0`, `y1`."""
         bus = self.env.ctx.bus
         if bus.has_subscribers:
-            bus.emit("mover_moved", block=block, t=self.env.now, resource=self.name,
-                     unit=mover.unit, path=tuple(path), duration=duration, state=state)
+            if span is None:
+                bus.emit("mover_moved", block=block, t=self.env.now, resource=self.name,
+                         unit=mover.unit, path=tuple(path), duration=duration, state=state)
+            else:
+                bus.emit("mover_moved", block=block, t=self.env.now, resource=self.name,
+                         unit=mover.unit, path=tuple(path), duration=duration, state=state,
+                         x0=float(span[0]), x1=float(span[1]), y0=float(lane[0]),
+                         y1=float(lane[1]))
 
     def _crossed(self, segments) -> None:
         for segment in segments:
@@ -911,7 +1103,17 @@ class MoverFleet:
         will route from -- whichever end of its segment reaches *origin*
         soonest, and only the end a one-way segment allows (PHASE4 T7). A
         gantry (D118) has no segment to back off: `_settle_gantry_divert`
-        reads its exact position instead."""
+        reads its exact position instead. Under vehicle spacing (D1731) a
+        vehicle under way is never stopped mid-segment: it is asked to stop at
+        the next node, and the dispatch waits for it there."""
+        if self.spacing is not None and mover.driving:
+            process, mover.homing, mover.leg = mover.homing, None, None
+            mover.charger = None
+            mover.stop_wanted = True
+            if process.is_alive:
+                yield process
+            mover.stop_wanted = False
+            return
         mover.homing.interrupt()
         mover.homing = mover.leg = None
         if mover.session is not None:           # dispatched off an opportunity charge
@@ -1189,11 +1391,16 @@ class MoverFleet:
         the pack), and only then give the vehicle back. Waiting is idle time
         at idle power; the drive is empty travel."""
         env, charger = self.env, mover.charger
+        due = env.now + self.leg(mover.node, charger.node, self.speed_empty)[1]
         yield from self.drive(mover, charger.node, loaded=False, block=block, started=started)
         mover.charge_trips += 1
         mover.enter("idle", env.now)
         arrived = env.now
-        charger.queue_len.add(1, arrived)
+        if self.spacing is not None and started is None:
+            # Under spacing a full charger node keeps the vehicle waiting on the road: that wait
+            # is for a point too, so it counts from when the drive was due to end (#2147, D1921).
+            arrived = min(arrived, due)
+        charger.queue_len.add(1, env.now)       # Avg Queue counts vehicles on the node only (D1921)
         point = charger.points.request()
         point.mover = mover                 # D383: who waits for a point, for a state
         yield point
@@ -1535,7 +1742,65 @@ def build_fleets(env, layout: dict, network, resource_manager) -> dict[str, Move
         out[name].traffic = traffic
         log.info(f"Imported mover fleet: {name} ({out[name].count} vehicles, "
                  f"dispatch={out[name].dispatch})")
+    spec = spacing_spec(layout.get("network"))
+    if spec is not None:
+        _space(env, network, spec, out, layout)
     return out
+
+
+def _space(env, network, spec: dict, fleets: dict, layout: dict) -> None:
+    """D1731: one `Spacing` for every vehicle fleet on the network (not a gantry, not a
+    worker fleet), each vehicle placed on its own node at the start."""
+    from nagasim.core.spacing import DEFAULT_LENGTH_M, WIDTH_SHARE, Spacing
+
+    if any(seg.capacity for seg in network.segments):
+        raise RuntimeError("vehicle spacing and segment capacities are two traffic rules: give "
+                           "the network one of them (D1731).")
+    spaced = [f for f in fleets.values() if f.motion == "network" and f.kind == "vehicle"]
+    if not spaced:
+        return
+    specs = {str(s.get("name", "")).strip(): s for s in layout.get("fleets", []) or []
+             if isinstance(s, dict)}
+    sizes = []
+    for fleet in spaced:
+        # A library fleet runs as `<instance>/<name>`; its record keeps the bare name.
+        record = specs.get(fleet.name) or specs.get(fleet.name.rpartition("/")[2]) or {}
+        length = float(record.get("length_m") or DEFAULT_LENGTH_M)
+        sizes.append((length, float(record.get("width_m") or length * WIDTH_SHARE)))
+    capacity = {str(n.get("name", "")): int(n["capacity"])
+                for n in (layout.get("network") or {}).get("nodes") or []
+                if isinstance(n, dict) and n.get("capacity")}
+    for charger in layout.get("chargers", []) or []:      # built after the fleets
+        if isinstance(charger, dict) and charger.get("node"):
+            node = str(charger["node"])
+            capacity[node] = max(capacity.get(node, 1), int(charger.get("points") or 1))
+    spacing = Spacing(env, network, spec, sizes, capacity)
+    spacing.fleet_of = lambda mover: mover.fleet
+    for fleet in spaced:
+        fleet.spacing = spacing
+    for fleet in spaced:
+        for mover in spacing.place(fleet.movers):
+            start = spacing.starts.get(mover)
+            if start is None:
+                fleet._moved(None, mover, (mover.node,), 0.0, "idle")
+                continue
+            seg, end = start                    # D1746: idle part-way along a lane
+            (slot,) = spacing.held[mover]
+            k, n = slot[2], spacing.cuts[seg.index]
+            f = k / n if seg.a == mover.node else 1.0 - k / n
+            fleet._moved(None, mover, (mover.node, end), 0.0, "idle", span=(f, f),
+                         lane=spacing.lane(seg))
+    for fleet in spaced:
+        on_lane = [m.name for m in fleet.movers if m in spacing.starts]
+        if on_lane:
+            # D1832: kept as it is (D1746), and said, so the modeller gives them room to start.
+            from nagasim.core.conveyor_checks import keep_run_warning
+            named = ", ".join(on_lane[:3]) + (f" and {len(on_lane) - 3} more" if len(on_lane) > 3 else "")
+            text = (f"{len(on_lane)} of its {len(fleet.movers)} vehicles start on a lane, not a "
+                    f"node ({named}): the network's nodes ran out at the start (D1746)")
+            fleet.warn_once("W_NETWORK_START_ON_LANE", text)
+            keep_run_warning(env.ctx, "W_NETWORK_START_ON_LANE",
+                             f"Fleet '{fleet.name}': {text}", fleet.name)
 
 
 # -- validation --------------------------------------------------------------

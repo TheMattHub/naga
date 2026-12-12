@@ -112,6 +112,13 @@ def _floor_belt(**params):
                                          "spacing": 1.0, **params}))
 
 
+def _station(**on):
+    """process_1 a station (D1861) on an added belt `line` (length 10), placed by *on*."""
+    return _all(_add("blocks", {"name": "line", "type": "CONVEYOR", "position": [360.0, 480.0],
+                                "params": {"length": 10.0, "speed": 1.0, "spacing": 1.0}}),
+                _set("blocks.1.params.on", {"belt": "line", "at": 2.0, "length": 1.0, **on}))
+
+
 _FLOOR_PIECE = {"path": [{"straight": 2.0}], "speed": 1.0, "spacing": 1.0}
 
 
@@ -138,6 +145,12 @@ _TANK = {"name": "tank", "capacity": 10, "initial": 0}
 
 # code -> the edit that makes its check fire on BASE. Errors first; one line each.
 MUTANTS = {
+    # lanes of 1 m under spacing for a 2 m wide vehicle (D1832)
+    "W_NETWORK_LANE_NARROW": _all(
+        _set("network", {"nodes": [{"name": "A", "x": 0, "y": 0}, {"name": "B", "x": 40, "y": 0}],
+                         "segments": [{"from": "A", "to": "B", "lane_width_m": 1.0}],
+                         "traffic": {"spacing": True}}),
+        _add("fleets", {"name": "F", "count": 1, "speed": 1.0, "home": "A", "width_m": 2.0})),
     "E_ROBOT": _add("robots", {"name": "R", "structure": "arm9", "axes": []}),
     "E_ROBOT_UNKNOWN": _robot_cell(robot="Ghost"),
     "E_ROBOT_TARGET": _robot_cell(**{"segments.0.to": "nowhere"}),
@@ -276,6 +289,11 @@ MUTANTS = {
     "E_RECORD_STAT_NAME": _insert("RECORD", {"stat_name": ""}),
     "E_ARRIVAL_MODE": _set("blocks.0.params.arrival_mode", "Whenever"),
     "E_ARRIVAL_SCHEDULE": _set("blocks.0.params.arrival_mode", "Schedule"),
+    "E_ARRIVAL_LANES": _set("blocks.0.params.arrival_mode", "Lanes"),
+    "E_FLOWBELT": _add("blocks", {"name": "belt", "type": "FLOWBELT", "position": [0, 0],
+                                  "params": {"path": [{"straight": -1}]}}),
+    "E_PICKCELL": _add("blocks", {"name": "cell", "type": "PICKCELL", "position": [0, 0],
+                                  "params": {"pick_areas": [], "place_areas": []}}),
     "E_SEQUENCE_UNKNOWN": _set("blocks.0.params.sequence", "ghost"),
     "E_QUEUE_NO_LEAVE_LINK": _set("blocks.1.params.renege_after", 5),
     "E_ON_PREEMPT": _set("blocks.1.params.on_preempt", "ghost"),
@@ -285,6 +303,7 @@ MUTANTS = {
     "E_FIELD_RANGE": _set("resources.0.capacity", -1),
     "E_FIELD_TYPE": _set("resources.0.capacity", "two"),
     "W_UNKNOWN_KEY": _set("entities.0.cost", 1),
+    "W_ENTITY_COLOR": _set("entities.0.color", "GREENISH"),     # #2107
     "W_META": _set("blocks.0.meta", "from a plant log"),       # D1560
     "W_VIEW_SETTING": _set("view.queue_display", "huge"),     # checkpoint I3 (plan K1)
     "W_GRAPHIC": _add("annotations", {"id": "c", "kind": "counter", "position": [0, 0], "decimals": 7,
@@ -308,6 +327,7 @@ MUTANTS = {
     "E_AUX_NAME": _add("auxiliaries", {"name": "", "expr": "1"}),
     "E_AUX_UNKNOWN": _set("blocks.1.params.dist_params", {"rate": 'AUX("ghost")'}),
     "E_ASSET_3D": _set("blocks.1.asset_3d", "../x"),
+    "E_FILL": _set("blocks.1.fill", 1.5),
     "E_AUX_CYCLE": _add("auxiliaries", {"name": "a", "expr": 'AUX("b")'}, {"name": "b", "expr": 'AUX("a")'}),
     "E_DATA_SOURCE_NAME": _add("data_sources", {"name": "", "kind": "csv", "location": "data/x.csv"}),
     "E_DATA_SOURCE_KIND": _add("data_sources", {"name": "calls", "kind": "telepathy", "location": "data/x.csv"}),
@@ -347,6 +367,10 @@ MUTANTS = {
                               _set("links.1.source_port", "out"),
                               _add("links", {"source": "process_1", "target": "dispose_1",
                                              "source_port": "out"})),
+    "E_STATION_BLOCK": _station(mode="pass"),          # pass is for a carrier BATCH only
+    "E_STATION_BELT": _station(belt="ghost"),
+    "E_STATION_PLACE": _station(at=12.0),
+    "E_STATION_LINK": _station(),                      # process_1 keeps its link to dispose_1
 }
 
 
@@ -427,7 +451,9 @@ WITHOUT_A_MUTANT = {
 # R59: codes only a run raises, which the reach finds through a block class its checks read;
 # no model edit makes the panel show them, so a run test is their proof (named per code).
 RUN_ONLY = {
+    "W_NETWORK_START_ON_LANE": "tests/test_vehicle_spacing.py::test_vehicles_that_start_on_a_lane_are_warned_of_by_name",
     "W_LOG_TRUNCATED": "tests/test_log_history.py::test_log_history_caps_each_log_and_warns_once_naming_every_cut_one",
+    "W_CONTROLLER_SHARED": "tests/regressions/test_regressions_1600_up.py::test_2253_controller_state_is_collected_per_run_serial_and_pooled",
     "W_SAMPLES_NOTHING": "tests/test_log_levels.py::test_a_series_run_of_a_model_that_samples_nothing_says_so",
     "W_CONVEYOR_HANDED_TO_NOTHING": "tests/test_conveyor_checks.py::test_a_part_handed_to_nothing_holds_its_belt_blocked",
     "W_ROUTE_FORBIDDEN": "tests/test_conveyor_checks.py::test_a_part_leaving_by_an_exit_its_rule_would_not_choose_now_is_warned",

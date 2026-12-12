@@ -57,7 +57,7 @@ m.add_sequence(name='Part A', steps=[{'station': 'Lathe'}])
 
 ## Used in
 
-Bundled models: [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md), [Job shop (routed, per-product sequences)](../../gallery/manufacturing.md), [Job shop with MES digital twin](../../gallery/manufacturing.md), [Orders, due dates and tardiness](../../gallery/manufacturing.md) and 2 more.
+Bundled models: [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md), [Job shop (routed, per-product sequences)](../../gallery/manufacturing.md), [Job shop with MES digital twin](../../gallery/manufacturing.md), [Orders, due dates and tardiness](../../gallery/manufacturing.md) and 3 more.
 
 Guides: [A plant as a timeline](../../plant-timeline.md), [Coming from Arena](../../coming-from/arena.md), [Model file format](../../model-file-format.md), [Semantic diff](../../semantic-diff.md).
 

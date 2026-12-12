@@ -24,11 +24,12 @@ An entity type is named by the `e_type` of a CREATE block. A `holding_cost` char
 | Field | Type | Required | Default | Unit | Description |
 |---|---|---|---|---|---|
 | `name` | string | yes |  |  | The entity type's name, the `e_type` a CREATE block gives its entities. |
-| `shape` | string |  |  |  | The shape the editor draws for these entities, such as "circle". |
+| `shape` | string |  |  |  | The shape the editor draws for these entities, such as "circle". A solid ("cube", "sphere", "hemisphere", "cylinder", "cone", "capsule" or "torus") is also drawn as that solid in 3D, filling the type's size. |
 | `color` | string |  |  |  | The colour the editor draws these entities in, as a hex string such as "#1f77b4". |
 | `icon` | string |  |  |  | Path to an animation icon image. |
 | `graphic` | string |  |  |  | Inline SVG token (24 x 24 artboard), usually copied from a library's entity preset; checked by core/svgsafe before it is drawn. |
 | `size` | object |  |  |  | Item size on a conveyor, in the model's length unit (simulation.length_unit); on a typed belt an item takes ceil((length + gap) / cell) cells. |
+| `carrier` | object |  |  |  | Draw this type as a carrier: a tray, tote or crate at the row's size, with pockets at `slots` (none: an open carrier). Empty or absent: the type keeps its usual look. Optional: an `outline` given or sized from the slots, `wall` and `margin`, a `pocket` shape, and each slot's `capacity`, `type` and fill `priority`. |
 | `holding_cost` | number |  | `0.0` | rate (`holding_cost_time_unit`) | WIP cost per entity per base time unit. |
 | `holding_cost_time_unit` | choice |  | `"base"` |  | Unit `holding_cost` is per. One of `base`, `milliseconds`, `seconds`, `minutes`, `hours`, `days`, `weeks`, `months`, `years`. |
 
@@ -50,9 +51,9 @@ m.add_entity(name='Order', shape='square', color='#1f77b4')
 
 ## Used in
 
-Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md) and 33 more.
+Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md) and 37 more.
 
-Guides: [Digital twin](../../digital-twin.md), [Model file format](../../model-file-format.md), [Appearance](../../appearance.md), [Entities and attributes](../../modelling-guide/entities-attributes.md), [Semantic diff](../../semantic-diff.md).
+Guides: [Digital twin](../../digital-twin.md), [Model file format](../../model-file-format.md), [Entities and attributes](../../modelling-guide/entities-attributes.md), [Appearance](../../appearance.md), [Semantic diff](../../semantic-diff.md).
 
 ## See also
 

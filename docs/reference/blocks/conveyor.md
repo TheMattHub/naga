@@ -21,6 +21,14 @@ At the exit, a part leaves only when `exit_resource` (if set) is taken and any d
 
 With `accumulating` on, a blocked part stops at the end and the parts behind pack against it. With it off, the whole belt stops. Optional `stops` halt each part at a point, `diverts` send some parts out sideways on the links after the first, and `merges` let parts from another block join. The `conveyor_summary` frame reports occupancy, blocked time and transit time.
 
+A PROCESS, DELAY or carrier BATCH can sit on the belt as a station. Its own `on` parameter places it: `{"belt": <this conveyor>, "at": <where the station starts, in the unit of length>, "length": <how much belt it covers>, "mode"?: ...}`. The belt's parts reach the station without a link, and the station always gives the part back to the belt. A station holds one part at a time, in one of three modes:
+
+- `stop_belt` (the default): the whole belt halts while the station holds a part, accumulating or not. The belt is cut into sections at build time, and the results frames report them as `<belt>/1`, `<belt>/2` and so on; the trace and the 3D view show one belt.
+- `pass`: a carrier BATCH loads a carrier while it rides through the station at belt speed. The carrier leaves with what it got.
+- `side`: the part is taken off beside the belt onto the station's area. The belt keeps running, so parts behind ride past, and the part goes back on at the station's end when there is room. `"side": "left"` (the default) or `"right"` of travel.
+
+A station's floor place follows its belt (`at + length / 2`, a belt width off for `side`). A station lies strictly inside the belt, overlaps no other station or point, and has no outgoing link. `stop_belt` needs a belt with no diverts, merges, zones or release rule. `side` needs an accumulating belt with no zones. `pass` is for a carrier BATCH only. In the editor, drop or drag the block onto a belt in the floor plan to put it on, and drag it off (or hold Alt) to take it off.
+
 ## Ports
 
 - Inputs: any number of incoming links.
@@ -88,6 +96,7 @@ A check of the model reports these about this block:
 | `E_CONVEYOR_STOP` | A CONVEYOR stop is not {at, time, resource?}, its `at` is not between 0 and the belt's length, its time is not a number >= 0 or an expression, or its resource is not declared. |
 | `E_DECIDE_RULE` | A Rule-mode DECIDE's routing rule is not usable (an unknown kind, conditions that do not fit its exits, a limit that is not a whole number >= 0, no attribute name, a key it does not take), or it names a number of exits other than its outgoing links, or an exit names a target piece that is not a CONVEYOR its loads reach. |
 | `E_INITIAL_BELT` | A part on a belt in initial_state does not fit the model: not one entity at an accumulating CONVEYOR, a stage it does not have, a time on the wrong side of the clock, or more than one part at the belt's end. |
+| `E_STATION_BELT` | A station's on.belt names no CONVEYOR, or a reversible or one-load belt, or a belt its mode does not take: stop_belt one with diverts, merges, zones or a release rule, side one with zones or not accumulating. |
 | `W_CONVEYOR_HANDED_TO_NOTHING` | In the run, a part reached a CONVEYOR's end (or a reversible belt's start) with no next block; it stands there and the belt is blocked, so a run that drains ends with a deadlock naming it. Warned once per belt; an error that stops the run under simulation.strict_checks. |
 | `W_CONVEYOR_OPEN_PORT` | A conveyor piece on the floor (a CONVEYOR with a path, or a CONVEYOR_TRANSFER's exit) has a port no link joins: a belt's in, out or divert port d<k>, a transfer's exit port. An area link counts as a link. An error under simulation.strict_checks. |
 | `W_CONVEYOR_ROLLER_PITCH` | An item type with a size reaches a roller, mdr or pallet CONVEYOR as itself and is shorter than three of that piece's roller pitches, so fewer than three rollers carry it. Never an error, also under simulation.strict_checks. |
@@ -118,9 +127,9 @@ print(results["conveyor_summary"].round(2).to_string(index=False))
 
 Bundled models: [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Palletizing line](../../gallery/manufacturing.md).
 
-Guides: [Appearance](../../appearance.md), [Emulating PLC logic with Open Industry Project](../../emulating-plc-logic.md), [How do I move parts along a belt?](../../how-to/recipes/belt-transit.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md) and 3 more.
+Guides: [Pick-and-place lines](../../modelling-guide/pick-and-place.md), [Appearance](../../appearance.md), [Emulating PLC logic with Open Industry Project](../../emulating-plc-logic.md), [How do I move parts along a belt?](../../how-to/recipes/belt-transit.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md) and 4 more.
 
 ## See also
 
 - [All blocks](index.md), [KPI reference](../kpis.md), [Model file keys](../schema.md), [Model file format](../../model-file-format.md)
-- Same family (move): [BUFFER](buffer.md), [CONVEYOR_TRANSFER](conveyor-transfer.md), [STATION](station.md), [TRANSFER](transfer.md), [TRANSPORT](transport.md)
+- Same family (move): [BUFFER](buffer.md), [CONVEYOR_TRANSFER](conveyor-transfer.md), [FLOWBELT](flowbelt.md), [PICKCELL](pickcell.md), [STATION](station.md), [TRANSFER](transfer.md), [TRANSPORT](transport.md)

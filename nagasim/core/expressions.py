@@ -885,11 +885,14 @@ class Expression:
     """
 
     __slots__ = ("text", "names", "calls", "tables", "refs", "computed_refs", "bus_reads",
-                 "instants", "_eval_fn")
+                 "instants", "entity_reads", "_eval_fn")
 
     def __init__(self, text: str, eval_fn, names: frozenset, tables=(), refs=None, calls=(),
-                 bus_reads=None, computed_refs=frozenset(), instants=()):
+                 bus_reads=None, computed_refs=frozenset(), instants=(), entity_reads=frozenset()):
         self.text = text
+        # The `entity.<attribute>` names EVERY evaluation reads, a branch not taken never
+        # counted (#2117): what a warm start checks an entity carries before its draw.
+        self.entity_reads = entity_reads
         self.names = names      # referenced bare names, function names excluded
         # The FUNCTION names this expression calls. `core/levels.py` reads it to
         # tell a rate that can change within one re-evaluation (it reads the bus,
@@ -984,7 +987,32 @@ def _expression(text: str, tree, variables: frozenset | None) -> Expression:
     if places:
         refs["DISTANCE"] = places
     return Expression(text, _build(tree.body), frozenset(names), tables, refs, called,
-                      _bus_reads(tree), frozenset(computed), _instants(tree))
+                      _bus_reads(tree), frozenset(computed), _instants(tree),
+                      frozenset(_entity_reads(tree.body)))
+
+
+def _entity_reads(node) -> set:
+    """The `entity.<attribute>` names an evaluation of *node* always reads. What `_build`
+    evaluates lazily counts only where every way through reads it: an IfExp's or IF()'s
+    branches (both), a BoolOp's operands after the first and a Compare's comparators after
+    the first (never)."""
+    if isinstance(node, ast.Attribute):
+        return {node.attr} if isinstance(node.value, ast.Name) and node.value.id == "entity" \
+            else set()
+    if isinstance(node, ast.IfExp):
+        return _entity_reads(node.test) | (_entity_reads(node.body) & _entity_reads(node.orelse))
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "IF" \
+            and len(node.args) == 3:
+        test, body, orelse = node.args
+        return _entity_reads(test) | (_entity_reads(body) & _entity_reads(orelse))
+    if isinstance(node, ast.BoolOp):
+        return _entity_reads(node.values[0])
+    if isinstance(node, ast.Compare):
+        return _entity_reads(node.left) | _entity_reads(node.comparators[0])
+    found: set = set()
+    for child in ast.iter_child_nodes(node):
+        found |= _entity_reads(child)
+    return found
 
 
 def _instants(tree):

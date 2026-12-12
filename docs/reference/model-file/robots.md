@@ -59,9 +59,9 @@ m.add_robot(name='Gantry', structure='gantry', params={'mount_height': 2.5}, axe
 
 ## Used in
 
-Bundled models: [Palletizing line](../../gallery/manufacturing.md).
+Bundled models: [Flow-belt pick line with two delta cells](../../gallery/manufacturing.md), [Palletizing line](../../gallery/manufacturing.md), [Pick-and-place line with delta robots](../../gallery/manufacturing.md).
 
-Guides: [Motion cycles](../../modelling-guide/motion.md).
+Guides: [Motion cycles](../../modelling-guide/motion.md), [Pick-and-place lines](../../modelling-guide/pick-and-place.md).
 
 ## See also
 

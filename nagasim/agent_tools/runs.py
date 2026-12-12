@@ -118,32 +118,22 @@ def propose_plugin_folder(model: str, folder: str) -> dict:
 def run_model(model: str, replications: int | None = None, run_length: float | None = None,
               warmup: float | None = None, seed: int = 0, bind_data: bool = False,
               max_seconds: float | None = None, log_level: LogLevel | None = None) -> dict:
-    """Run (simulate) a model over its replications and return a COMPACT KPI digest -- never
-    the raw frames.
+    """Run (simulate) a model over its replications and return a COMPACT KPI digest, never the
+    raw frames.
 
-    Validate first: a model with errors will not run. Every KPI comes back as a
-    mean with the half-width of its 95% confidence interval over replications;
-    a half-width near the mean means you need more replications; `run_to_precision`
-    finds how many. One replication gives no interval (null).
+    Validate first: a model with errors will not run. Every KPI is a mean with the half-width
+    of its 95% confidence interval over replications (null with one replication); a half-width
+    near the mean needs more replications (`run_to_precision` finds how many). Page the full
+    frames with `get_kpi_table`; a lower `log_level` is faster.
 
-    `bind_data=true` resolves the model's `series:` (time-series input) and
-    `orders` data bindings at RUN TIME, as the UI/CLI's `--bind` does,
-    within this workspace's own network permission and file confinement --
-    there is no permission argument here, only whether to use it; a binding it
-    could not resolve is counted in "bindings" ({"problems", "first"}). Use
-    `resolve_data_bindings` first to preview what a binding would read.
+    `bind_data=true` resolves `series:` and `orders` data bindings at RUN TIME within this
+    workspace's permissions (no permission argument); unresolved ones are counted in
+    "bindings". Preview with `resolve_data_bindings`.
 
-    Page the full frames, kept in the workspace, with `get_kpi_table`; kpi `log_level` is
-    faster.
-
-    "laws" are the operational-law checks and guardrails (utilisation, offered load, Little, flow
-    conservation, censoring, initial bias) -- warnings, never failures; a partial one names why
-    its numbers cannot be read at face value. Only when the model has them: "entities" (per
-    entity type, when there are several: Avg Time, Total Completed), "levels" (Average, Final,
-    Time Empty %, Time Full %), "queues" (per block: Balked, Reneged) and "agents" (per
-    population/state: Avg Count), in the same {mean, ci_half_width} form. "problems" (only when
-    the run raised some: a part handed to nothing, an exit its rule would not choose, a hold open
-    at the end): code, message, hint, block. "log" lists what the run logged, repeats counted.
+    "laws" are the operational-law checks (utilisation, load, Little, flow, censoring, initial
+    bias): warnings, never failures. "entities", "levels", "queues" and "agents" appear when the
+    model has them, as {mean, ci_half_width}; "problems" (code, message, hint, block) only when
+    the run raised some; "log" lists what the run logged, repeats counted.
     """
     ws = workspace()
     doc = ws.document(model)
@@ -291,59 +281,101 @@ def _kpi_errors():
 
 
 _document_args("run_scenarios", model="Workspace model name.",
-               scenarios="Scenario names to run; omit for all of them plus Baseline.",
-               kpis="KPI keys to report, e.g. [\"system/Avg Throughput Time\"]; omit for the "
-                    "system KPIs.",
+               scenarios="Scenarios to run (default all), with the baseline.",
+               kpis="KPI keys, e.g. [\"system/Avg Throughput Time\"]; default the system KPIs.",
                replications="Replications per scenario.",
                run_length="Run length in base time units.",
                warmup="Warm-up time.",
-               seed="Base seed; with CRN every scenario uses the same seeds.",
-               crn="Common random numbers (default true): pairs the scenarios so the comparison "
-                   "uses the low-variance paired-t interval.",
-               max_seconds="Wall-clock budget for the whole sweep.")
+               seed="Base seed.",
+               crn="Common random numbers (default true): paired-t.",
+               max_seconds="Wall-clock budget for the whole sweep.",
+               policies="{scenario: {decision point: built-in name or workspace policy file}}.",
+               baseline="Scenario to compare against.")
 
 
-@tool(logged=True, returns={"model": str, "scenarios": list, "crn": bool, "comparison": list,
-                            "completed": bool, "laws": dict, "problems": dict})
+def _policy_controllers(policies: dict, seed: int) -> dict:
+    """{scenario: {decision point: Controller}} from the tool's names and workspace policy files
+    (D1915): a file only through `workspace().resolve` (netguard), read as data, never as code."""
+    from nagasim import rl
+    from nagasim.policyfile import PolicyFileError
+
+    builtins = ", ".join(rl._BUILTIN_CONTROLLERS)
+    out = {}
+    for scenario, points in policies.items():
+        if not isinstance(points, dict):
+            raise ToolError("E_BAD_ARGUMENT", f"policy '{scenario}' must map decision points to controllers",
+                            "give {scenario: {decision point: controller}}")
+        out[scenario] = {}
+        for point, spec in points.items():
+            if not isinstance(spec, str):
+                raise ToolError("E_BAD_ARGUMENT", f"policy '{scenario}': controller of '{point}' must be a "
+                                "name or a policy file path", f"built-ins: {builtins}, or a workspace path")
+            if spec in rl._BUILTIN_CONTROLLERS:
+                out[scenario][point] = rl._resolve_controller(spec, seed)
+                continue
+            if not any(c in spec for c in "/\\.:"):      # a bare word: a misspelt built-in, not a file
+                raise ToolError("E_BAD_ARGUMENT", f"policy '{scenario}': unknown built-in controller "
+                                f"'{spec}'; built-ins: {builtins}", "or give a workspace policy file")
+            path = workspace().resolve(spec, must_exist=True)
+            try:
+                out[scenario][point] = rl._resolve_controller(path, seed)
+            except (PolicyFileError, OSError) as exc:
+                raise ToolError("E_BAD_ARGUMENT", f"policy '{scenario}': {spec}: {exc}",
+                                "give a table or linear policy file (nagasim.policyfile)") from None
+    return out
+
+
+@tool(logged=True, returns={"model": str, "scenarios": list, "baseline": str, "crn": bool,
+                            "comparison": list, "completed": bool, "laws": dict, "problems": dict})
 def run_scenarios(model: str, scenarios: list[str] | None = None, kpis: list[str] | None = None,
                   replications: int | None = None, run_length: float | None = None,
                   warmup: float | None = None, seed: int = 0, crn: bool = True,
-                  max_seconds: float | None = None) -> dict:
-    """Run the model's scenarios (the options) and compare them against the baseline with
-    confidence intervals and a significance verdict: which option is better, and whether the
-    difference is significant.
+                  max_seconds: float | None = None, policies: dict | None = None,
+                  baseline: str | None = None) -> dict:
+    """Run the model's scenarios and compare them against the baseline with confidence
+    intervals: which option is better, and whether the difference is significant.
 
-    This is the consultancy answer: for each KPI and scenario you get the
-    scenario's own mean with its CI, the DIFFERENCE against the baseline with
-    its own CI, and whether that difference interval excludes zero
-    ("significant"). A non-significant difference means "not distinguishable at
-    this replication count", not "no difference".
+    Per KPI and scenario: its mean with its CI, the DIFFERENCE against the baseline with
+    its own CI, and whether that interval excludes zero. Not significant means "not
+    distinguishable at this replication count", not "no difference". "gap_pct": the
+    difference in % of the baseline's mean.
 
-    "laws" are each scenario's law checks, {scenario: {"passed", "partial"}}, as run_model gives
-    them for one run: a partial law makes it not valid, no result to compare; censoring or
-    initial bias alone may bias it low, so a difference is not verified. "problems" (per
-    scenario) and "log" as in run_model.
+    "laws": each scenario's law checks {scenario: {"passed", "partial"}}, as run_model's; a
+    partial law means no valid result to compare. "problems" and "log" as in run_model.
     """
     doc = workspace().document(model)
     stop = _budget(max_seconds)
+    controllers_of = None if policies is None else _policy_controllers(policies, seed)
     with _kpi_errors():
-        names = experiments.resolve_kpis(doc.to_layout(), kpis, scenarios, seed=seed, run_length=run_length,
+        # The probe learns the KPI keys on stored scenarios only: a policy-only name is no scenario there.
+        probe = None if scenarios is None else [n for n in scenarios if n not in (policies or {})]
+        names = experiments.resolve_kpis(doc.to_layout(), kpis, probe, seed=seed, run_length=run_length,
                                          warmup=warmup, should_stop=stop)
-    result = experiments.run_scenarios(doc.to_layout(), scenarios, replications=replications,
-                                       seed=seed, run_length=run_length, warmup=warmup, crn=crn,
-                                       should_stop=stop, on_progress=_progress)
-    table = result.comparison(kpis=None if names is None else list(names.values()))
-    if kpis is None:
-        table = table[table["KPI"].str.startswith("system/")]
-    rows = _records(table.head(MAX_ROWS), {
-        "kpi": "KPI", "scenario": "Scenario", "mean": ("Mean", _finite),
-        "lb": ("LB", _finite), "ub": ("UB", _finite),
-        "diff": ("Diff vs baseline", _finite), "diff_lb": ("Diff LB", _finite),
-        "diff_ub": ("Diff UB", _finite), "significant": ("Significant", bool),
-        "replications_needed": ("Replications Needed", _finite), "crn_ratio": ("CRN Ratio", _finite),
-    })
+    try:
+        result = experiments.run_scenarios(doc.to_layout(), scenarios, replications=replications,
+                                           seed=seed, run_length=run_length, warmup=warmup, crn=crn,
+                                           should_stop=stop, on_progress=_progress,
+                                           policies=controllers_of, baseline=baseline or True)
+    except ModelValidationError:
+        raise                       # E_INVALID_MODEL with its hint (an unknown scenario or baseline)
+    except ValueError as exc:       # a decision point the model does not have (#2230), checked before any run
+        raise ToolError("E_BAD_ARGUMENT", str(exc), "name the decision points of the model's "
+                        "Policy-mode DECIDE blocks") from None
+    rows = []       # a study its budget stopped before the benchmark finished compares nothing
+    if result.baseline in result.results:
+        table = result.comparison(kpis=None if names is None else list(names.values()))
+        if kpis is None:
+            table = table[table["KPI"].str.startswith("system/")]
+        rows = _records(table.head(MAX_ROWS), {
+            "kpi": "KPI", "scenario": "Scenario", "mean": ("Mean", _finite),
+            "lb": ("LB", _finite), "ub": ("UB", _finite),
+            "diff": ("Diff vs baseline", _finite), "diff_lb": ("Diff LB", _finite),
+            "diff_ub": ("Diff UB", _finite), "gap_pct": ("Gap %", _finite),
+            "significant": ("Significant", bool),
+            "replications_needed": ("Replications Needed", _finite), "crn_ratio": ("CRN Ratio", _finite),
+        })
     laws_of = {name: {"passed": c.passed, "partial": list(c.partial)} for name, c in result.checks().items()}
-    reply = {"model": model, "scenarios": result.scenarios, "crn": result.crn,
+    reply = {"model": model, "scenarios": result.scenarios, "baseline": result.baseline, "crn": result.crn,
              "completed": result.completed, "comparison": rows, "laws": laws_of}
     # D1521: each scenario's run-time warnings, as run_model's `problems`; only when some had any.
     found = {name: [p.as_dict() for p in res.run_problems] for name, res in result.results.items()
@@ -425,25 +457,19 @@ def explain_kpi(model: str, kpi: str, overrides: list[dict] | None = None, repli
                 cap: int = 50, run_length: float | None = None, warmup: float | None = None,
                 seed: int = 0, max_seconds: float | None = None,
                 sensitivity: dict | None = None) -> dict:
-    """What makes up a KPI, in one call: its contributors, ranked, each a measured number
-    with its 95% interval, plus one suggested what_if test of the top one (never run).
+    """What makes up a KPI, in one call: its contributors, ranked, each a measured number with
+    its 95% interval, plus one suggested what_if test of the top one (never run).
 
     Time KPIs (and WIP, by Little's law): per resource, the wait a completed entity spent
-    there, and the rest as "processing and moving"; "coverage" says how much of the KPI the
-    waits add up to. Throughput: per resource its bottleneck share (when the model collects
-    it, outputs.bottleneck) or else its usage, with down and blocked beside. A resource KPI:
-    that resource's usage, down, blocked and wait. With overrides: the same rows for the
-    baseline and the changed model, ranked by the paired difference, each with a verdict
-    ("higher", "lower", "not distinguishable", "unchanged").
+    there, and the rest as "processing and moving" ("coverage" says how much the waits add up
+    to). Throughput: per resource its bottleneck share (when outputs.bottleneck is collected)
+    or its usage, with down and blocked. A resource KPI: that resource's usage, down, blocked
+    and wait. With overrides: the same rows for the baseline and the changed model, ranked by
+    the paired difference with a verdict (higher, lower, not distinguishable, unchanged).
 
-    A ranking says how the KPI is made up, not why: every row is labelled "measured", and
-    the suggested test is how to check the top row -- pass its "arguments" to what_if to
-    spend that run.
-
-    "factors" is a hypothesis to search, not a finding: the capacities of the top resource
-    rows that hold 95% of the rows (integer, from one below to two above the current value),
-    then the sensitivity paths that change the answer, at most 4; pass it to optimize as
-    `factors` unchanged. "factors_from" says where each one came from.
+    A ranking says how the KPI is made up, not why: pass the suggested test's "arguments" to
+    what_if to spend that run. "factors" is a hypothesis to search, not a finding (top
+    resources' capacities, sensitivity paths, at most 4): pass it to optimize unchanged.
     """
     layout = workspace().document(model).to_layout()
     kpi = _explain_key(kpi)
@@ -685,19 +711,16 @@ def optimize(model: str, factors: list[dict], response: str, goal: Goal = "min",
     """Search model parameters for the setting that minimises or maximises one KPI within a
     replication budget, then confirm the winner statistically.
 
-    Every factor is an override path plus a range, exactly like a scenario
-    override but varying. The budget is a HARD cap on replications, so start
-    small (a few hundred) and raise it if `converged` is false. Constraints are
-    judged on confidence intervals, so a point may come back "unknown" rather
-    than feasible or infeasible. The best `confirm_top` points go through a
-    ranking-and-selection (KN) step; `confirmed` says whether the winner holds.
-    `method="optuna-nsga2"` with `objectives` returns the non-dominated set
-    under `pareto` instead of `confirmed`.
+    Every factor is an override path plus a range, like a scenario override but varying. The
+    budget is a HARD cap on replications, so start small (a few hundred) and raise it if
+    `converged` is false. Constraints are judged on confidence intervals, so a point may come
+    back "unknown". The best `confirm_top` points go through a ranking-and-selection (KN) step;
+    `confirmed` says whether the winner holds. `method="optuna-nsga2"` with `objectives`
+    returns the non-dominated set under `pareto` instead of `confirmed`.
 
-    "laws" are the law checks of the best point, from an extra batch of `replications_per_point`
-    replications on the search's own seeds (not in `budget_used`). A law warning annotates the
-    winner (censored, over-utilised, biased by the empty start); it never changes `best` or
-    `confirmed`, which are about means. Say the warning beside the answer.
+    "laws" are the law checks of the best point, from an extra batch of
+    `replications_per_point` replications (not in `budget_used`). A warning annotates the
+    winner; it never changes `best` or `confirmed`. Say it beside the answer.
     """
     doc = workspace().document(model)
     try:
@@ -978,23 +1001,19 @@ def fit_surrogate(model: str, factors: list[dict], response: str, design: str = 
                   kind: str = "quadratic", replications: int = 5, run_length: float | None = None,
                   seed: int = 0, max_seconds: float | None = None, confirm_top: int = 0,
                   goal: Goal = "min", log_level: LogLevel | None = None) -> dict:
-    """Run a design of experiments and fit a response-surface surrogate over it
-    -- a fast stand-in for the simulation, for optimisation or
-    what-if exploration without spending more replications.
+    """Run a design of experiments and fit a response-surface surrogate over it: a fast
+    stand-in for the simulation, for optimisation or what-if exploration without more
+    replications.
 
-    Every factor is swept per `design` and simulated `replications` times; the
-    surrogate is then fit on the point means, weighted by their precision.
-    Check `lack_of_fit` before trusting `suggest`-style extrapolation: it means
-    the model misses structure the replication noise does not explain, so
-    "quadratic" or "auto" (or "gp"/"forest" with scikit-learn) may do better
-    than "linear".
+    Every factor is swept per `design` and simulated `replications` times; the surrogate is
+    fit on the point means, weighted by their precision. Check `lack_of_fit` before trusting
+    extrapolation: it means the model misses structure the replication noise does not explain,
+    so "quadratic" or "auto" (or "gp"/"forest" with scikit-learn) may do better than "linear".
 
-    With `confirm_top` N, the surface's best N distinct points are simulated and compared
-    by KN (as `optimize` confirms its winner): the surface proposes, the runs decide. It is
-    refused when `lack_of_fit` is true ("confirm_refused" says why), since that surface's
-    ranking is not worth runs. The confirmed winner carries its "laws", as optimize's does.
-
-    With confirm_top, "confirmed" (or null) and "confirm_refused" (text or null) are added.
+    With `confirm_top` N, the surface's best N distinct points are simulated and compared by KN
+    (as `optimize` confirms its winner): the surface proposes, the runs decide. It is refused
+    when `lack_of_fit` is true. "confirmed" (or null) and "confirm_refused" (text or null) are
+    added, and the winner carries its "laws", as optimize's does.
     """
     from nagasim import surrogate as surrogate_mod
     from nagasim.optimize import build_design

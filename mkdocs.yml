@@ -114,6 +114,7 @@ nav:
       - From a SimPy script: simpy-script.md
       - Use from Python: python-api.md
       - Use with an agent: mcp.md
+      - "Check an MDP policy in simulation (DynaPlex)": dynaplex-policies.md
       - Run a study with an assistant: ai-study.md
       - Pick tools with a small model: tool-picker.md
       - Recipes (How do I...?):
@@ -198,10 +199,12 @@ nav:
           - DELAY: reference/blocks/delay.md
           - DISPOSE: reference/blocks/dispose.md
           - DUPLICATE: reference/blocks/duplicate.md
+          - FLOWBELT: reference/blocks/flowbelt.md
           - HOLD: reference/blocks/hold.md
           - LOGIC: reference/blocks/logic.md
           - MATCH: reference/blocks/match.md
           - MOTION: reference/blocks/motion.md
+          - PICKCELL: reference/blocks/pickcell.md
           - PROCESS: reference/blocks/process.md
           - RECORD: reference/blocks/record.md
           - RELEASE: reference/blocks/release.md
@@ -398,11 +401,13 @@ nav:
           - Costing: modelling-guide/costing.md
           - Continuous quantities: modelling-guide/continuous-quantities.md
           - Layout, paths and vehicles: modelling-guide/layout-paths-vehicles.md
+          - A readable layout: modelling-guide/readable-layout.md
           - Finite buffers and blocking: modelling-guide/finite-buffers.md
           - Planning and scheduling: modelling-guide/planning.md
           - Motion cycles: modelling-guide/motion.md
           - Batteries and charging: modelling-guide/batteries.md
           - Mobile cobots, machine tending: modelling-guide/tending.md
+          - Pick-and-place lines: modelling-guide/pick-and-place.md
           - Investment case: modelling-guide/investment.md
       - System dynamics: system-dynamics.md
       - Agent-based modelling: agent-based-modelling.md

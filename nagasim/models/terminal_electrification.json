@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "vessel_calls_1",
@@ -585,6 +585,8 @@
       "cost_per_use": 0.0,
       "power": {"busy": 250.0, "idle": 75.0},
       "battery": {"capacity_kwh": 0.0, "low": 0.25, "target": 0.9, "strategy": "threshold"},
+      "length_m": 9.6,
+      "width_m": 4.9,
       "speed_unit": "km/h",
       "time_unit": "seconds"
     }
@@ -592,7 +594,7 @@
   "chargers": [
     {
       "name": "Quay chargers",
-      "node": "quay",
+      "node": "carrier_park",
       "kind": "charge",
       "points": 4,
       "power_kw": 150.0,
@@ -611,7 +613,7 @@
   ],
   "network": {
     "nodes": [
-      {"name": "quay", "x": 0.0, "y": 0.0},
+      {"name": "quay", "x": 0.0, "y": 0.0, "capacity": 4},
       {"name": "block_a", "x": 700.0, "y": 0.0},
       {"name": "block_b", "x": 1000.0, "y": 0.0},
       {"name": "gate", "x": 1300.0, "y": 0.0},
@@ -677,7 +679,8 @@
       {"name": "yard_block_2/bay27", "x": 1175.5, "y": 48.0},
       {"name": "yard_block_2/bay28", "x": 1182.0, "y": 48.0},
       {"name": "yard_block_2/bay29", "x": 1188.5, "y": 48.0},
-      {"name": "yard_block_2/bay30", "x": 1195.0, "y": 48.0}
+      {"name": "yard_block_2/bay30", "x": 1195.0, "y": 48.0},
+      {"name": "carrier_park", "x": 40.0, "y": -40.0, "capacity": 12}
     ],
     "segments": [
       {"from": "quay", "to": "block_a", "length_unit": "meters", "speed_unit": "m/min"},
@@ -695,8 +698,10 @@
         "to": "yard_block_2/transfer",
         "length_unit": "meters",
         "speed_unit": "m/min"
-      }
-    ]
+      },
+      {"from": "quay", "to": "carrier_park", "length_unit": "meters", "speed_unit": "m/min"}
+    ],
+    "traffic": {"spacing": true, "gap_m": 1.0}
   },
   "submodels": {
     "Vessel calls": {

@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "sir_agents_1",
@@ -33,6 +33,99 @@
       "type": "SIR Person",
       "count": 2000,
       "initial": [{"state": "I", "count": 10}]
+    }
+  ],
+  "annotations": [
+    {
+      "id": "text_1",
+      "kind": "text",
+      "text": "SIR epidemic with agents: one person at a time",
+      "position": [-120, -205],
+      "font_size": 22
+    },
+    {
+      "id": "text_2",
+      "kind": "text",
+      "text": "2,000 people, 10 of them infected at the start. Each person is an\nagent with its own state: S, I or R. Time is in minutes.",
+      "position": [-120, -150],
+      "font_size": 14
+    },
+    {"id": "frame_1", "kind": "frame", "title": "", "rect": [-120, -80, 450, 260]},
+    {
+      "id": "text_3",
+      "kind": "text",
+      "text": "1. The model: one block",
+      "position": [-105, -77],
+      "font_size": 16
+    },
+    {
+      "id": "text_4",
+      "kind": "text",
+      "text": "Double-click the block to open its\nstatechart: S -> I -> R for one\nperson. Select it to edit beta and\ngamma, or the population.",
+      "position": [-100, 60],
+      "font_size": 14
+    },
+    {"id": "frame_2", "kind": "frame", "title": "", "rect": [350, -80, 450, 260]},
+    {
+      "id": "text_5",
+      "kind": "text",
+      "text": "2. Live values: press Run, then play",
+      "position": [365, -77],
+      "font_size": 16
+    },
+    {
+      "id": "counter_1",
+      "kind": "counter",
+      "position": [375, -35],
+      "label": "Susceptible (S)",
+      "source": {"of": "expr", "expr": "COUNT(\"sir_agents_1/SIR People\", \"S\")"},
+      "decimals": 0,
+      "unit": "people",
+      "font_size": 16
+    },
+    {
+      "id": "counter_2",
+      "kind": "counter",
+      "position": [375, 15],
+      "label": "Infected (I)",
+      "source": {"of": "expr", "expr": "COUNT(\"sir_agents_1/SIR People\", \"I\")"},
+      "decimals": 0,
+      "unit": "people",
+      "font_size": 16
+    },
+    {
+      "id": "counter_3",
+      "kind": "counter",
+      "position": [375, 65],
+      "label": "Recovered (R)",
+      "source": {"of": "expr", "expr": "COUNT(\"sir_agents_1/SIR People\", \"R\")"},
+      "decimals": 0,
+      "unit": "people",
+      "font_size": 16
+    },
+    {"id": "frame_3", "kind": "frame", "title": "", "rect": [-120, 200, 450, 170]},
+    {
+      "id": "text_6",
+      "kind": "text",
+      "text": "3. What to watch",
+      "position": [-105, 203],
+      "font_size": 16
+    },
+    {
+      "id": "text_7",
+      "kind": "text",
+      "text": "Infected peaks at about 500 people\nnear minute 33. Chance plays a part:\nanother seed gives another curve.\nCompare it with the SIR template.",
+      "position": [-100, 240],
+      "font_size": 14
+    },
+    {"id": "frame_4", "kind": "frame", "title": "", "rect": [350, 200, 450, 170]},
+    {"id": "text_8", "kind": "text", "text": "4. Try this", "position": [365, 203], "font_size": 16},
+    {
+      "id": "text_9",
+      "kind": "text",
+      "text": "beta 0.25 sets how fast it spreads.\ngamma 0.1: an illness lasts 10 min\non average. beta / gamma = 2.5 new\ncases per case at the start.",
+      "position": [370, 240],
+      "font_size": 14
     }
   ],
   "submodels": {
@@ -166,5 +259,16 @@
     "description": "The individual-based twin of the System dynamics library's SIR asset: 2000 Person agents, each a Susceptible/Infected/Recovered state machine. Infection is a SHARED rate beta * I / N (COUNT of the Infected state over the population) so every Susceptible agent's hazard tracks the current outbreak size; recovery is a per-agent EXPO(1/gamma) timeout. With beta=0.25, gamma=0.1 (R0=2.5) and 10 initial Infected, the final Recovered count converges to the classic final-size relation z = 1 - exp(-R0 z) as the population grows. Beta, gamma, the population and the initial Infected are this instance's own; the Outbreak preset fills beta and gamma from an illustrative catalogue."
   },
   "simulation": {"time_limit": 150.0, "warmup": 0, "replications": 1},
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "agents",
+        "series": ["SIR People"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

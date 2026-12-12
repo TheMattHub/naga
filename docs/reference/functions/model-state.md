@@ -51,7 +51,7 @@ the rate flow NAME moves right now, after saturation, per its rate_time_unit.
 
 Example: `FLOW("fill")` gives 2.
 
-Used in the bundled models Berth: shore power, Biogas digester, holder and CHP, Biogas plant (library assets), Depot: PV, EV charging and heat pump and 5 more.
+Used in the bundled models Berth: shore power, Biogas digester, holder and CHP, Biogas plant (library assets), Depot: PV, EV charging and heat pump and 7 more.
 
 ## FLOWSUM
 
@@ -81,7 +81,7 @@ the current value of level NAME.
 
 Example: `LEVEL("Tank")` gives 80.
 
-Used in the bundled models Biogas digester, holder and CHP, Biogas plant (library assets), Depot: PV, EV charging and heat pump, Supply line: order-rate management game and 7 more.
+Used in the bundled models Biogas digester, holder and CHP, Biogas plant (library assets), Depot: PV, EV charging and heat pump, Supply line: order-rate management game and 8 more.
 
 ## POWER
 

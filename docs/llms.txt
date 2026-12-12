@@ -60,6 +60,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 - [From a SimPy script](https://thematthub.github.io/naga/simpy-script.html): A SimPy model you already have can become a Naga model without a rewrite.
 - [Use from Python](https://thematthub.github.io/naga/python-api.html): The command line is a thin layer over a few functions.
 - [Use with an agent](https://thematthub.github.io/naga/mcp.html): The engine has a set of tools an LLM agent calls to build, validate, run, debug and analyse a model: Agent tools lists every one.
+- [Check an MDP policy in simulation (DynaPlex)](https://thematthub.github.io/naga/dynaplex-policies.html): nagasim/models/lost_sales_policy.json, examples/dynaplex/lost_sales_with_dynaplex.py.
 - [Run a study with an assistant](https://thematthub.github.io/naga/ai-study.html): The engine can keep a whole simulation study in a folder and test every model step, so any assistant that speaks to it (see Use with an agent) can run a study without remembering anything between calls.
 - [Pick tools with a small model](https://thematthub.github.io/naga/tool-picker.html): find_tool ranks the agent tools by plain word overlap, and a small re-ranking model can put the right tool first more often.
 
@@ -167,10 +168,12 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 - [DELAY](https://thematthub.github.io/naga/reference/blocks/delay.html): Pure waiting time (transit, curing, travel, a pause) that holds the entity for a sampled duration without using any machine, operator or other resource.
 - [DISPOSE](https://thematthub.github.io/naga/reference/blocks/dispose.html): End of the flow: parts, orders or customers leave the system here, and their throughput time and holding cost are recorded.
 - [DUPLICATE](https://thematthub.github.io/naga/reference/blocks/duplicate.html): Makes copies of an entity, for example to model one job spawning several; the original goes on unchanged.
+- [FLOWBELT](https://thematthub.github.io/naga/reference/blocks/flowbelt.html): Wide belt where products keep their place: each part rides at its own lateral offset and angle, parts never queue, and a part nobody takes falls off the end.
 - [HOLD](https://thematthub.github.io/naga/reference/blocks/hold.html): Holds entities waiting in a queue until a named signal fires, a condition becomes true (a buffer has room, a machine is idle), or for good.
 - [LOGIC](https://thematthub.github.io/naga/reference/blocks/logic.html): Custom routing written in Python: sends each entity to one of several outgoing links by your own rule when chance or a condition is not enough.
 - [MATCH](https://thematthub.github.io/naga/reference/blocks/match.html): Waits until one entity of each of several kinds is present (a part and its kit, an order and its customer), then releases them together.
 - [MOTION](https://thematthub.github.io/naga/reference/blocks/motion.html): Robot or cobot station whose service is a cycle of timed moves, picks, places and tool changes, so cycle time comes from motion data, not a distribution.
+- [PICKCELL](https://thematthub.github.io/naga/reference/blocks/pickcell.html): Robot that picks products off flow belts into carriers.
 - [PROCESS](https://thematthub.github.io/naga/reference/blocks/process.html): Machine, workstation or service step: a part, order or customer waits for a resource (machine, operator, server), is processed for a time, then frees it.
 - [RECORD](https://thematthub.github.io/naga/reference/blocks/record.html): Counts or measures something as entities pass (a count, a time between arrivals, a defect, a cost) in a user-named statistic, without delaying them.
 - [RELEASE](https://thematthub.github.io/naga/reference/blocks/release.html): Frees a machine, operator or other resource that an earlier SEIZE gave the entity, after an optional delay.
@@ -237,7 +240,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 ## Reference
 
 - [KPIs](https://thematthub.github.io/naga/reference/kpis.html): Every result frame nagasim.api.run_model / nagasim.experiments.run_scenarios return, and every column each one carries -- probed against nagasim/models/job_shop_jackson.json so a new KPI column fails this generation until it has a definition here.
-- [Model file keys](https://thematthub.github.io/naga/reference/schema.html): Current schema version: 32 (nagasim/core/schema/migrate.py).
+- [Model file keys](https://thematthub.github.io/naga/reference/schema.html): Current schema version: 33 (nagasim/core/schema/migrate.py).
 
 ## Model file sections
 
@@ -293,7 +296,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 
 ## Problem codes
 
-- [Problem codes](https://thematthub.github.io/naga/reference/problems/index.html): The 525 codes that a check of a model can report, from nagasim/core/problems.py.
+- [Problem codes](https://thematthub.github.io/naga/reference/problems/index.html): The 538 codes that a check of a model can report, from nagasim/core/problems.py.
 - [Agents](https://thematthub.github.io/naga/reference/problems/agents.html): Agent types, populations and their messages.
 - [Submodels and libraries](https://thematthub.github.io/naga/reference/problems/submodels-and-libraries.html): Submodel definitions and instances, asset libraries and catalogues.
 - [Data, live feeds and the twin](https://thematthub.github.io/naga/reference/problems/data-and-twin.html): Data sources and bindings, network access limits, live feeds, warm starts, saved states, plant mappings, the twin cycle and the MES.
@@ -307,7 +310,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 
 - [Model file format](https://thematthub.github.io/naga/model-file-format.html): A model is one JSON file with a schema_version.
 - [Appearance](https://thematthub.github.io/naga/appearance.html): This page is for a developer who wants to draw a Naga model in another tool, such as a game engine, a CAD viewer or a web renderer.
-- [Agent tools](https://thematthub.github.io/naga/reference/tools.html): The 106 tools of nagasim.agent_tools.TOOLS, which naga mcp publishes under the same names.
+- [Agent tools](https://thematthub.github.io/naga/reference/tools.html): The 108 tools of nagasim.agent_tools.TOOLS, which naga mcp publishes under the same names.
 
 ## Python API
 
@@ -360,12 +363,12 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 
 ## Gallery
 
-- [Gallery](https://thematthub.github.io/naga/gallery/index.html): The 64 models that ship in the package, by kind.
+- [Gallery](https://thematthub.github.io/naga/gallery/index.html): The 68 models that ship in the package, by kind.
 - [Teaching](https://thematthub.github.io/naga/gallery/teaching.html): 9 of the bundled models.
-- [Manufacturing](https://thematthub.github.io/naga/gallery/manufacturing.html): 13 of the bundled models.
+- [Manufacturing](https://thematthub.github.io/naga/gallery/manufacturing.html): 15 of the bundled models.
 - [Logistics](https://thematthub.github.io/naga/gallery/logistics.html): 8 of the bundled models.
-- [Services](https://thematthub.github.io/naga/gallery/services.html): 6 of the bundled models.
-- [Supply chain](https://thematthub.github.io/naga/gallery/supply-chain.html): 2 of the bundled models.
+- [Services](https://thematthub.github.io/naga/gallery/services.html): 7 of the bundled models.
+- [Supply chain](https://thematthub.github.io/naga/gallery/supply-chain.html): 3 of the bundled models.
 - [Energy](https://thematthub.github.io/naga/gallery/energy.html): 6 of the bundled models.
 - [System dynamics](https://thematthub.github.io/naga/gallery/system-dynamics.html): 6 of the bundled models.
 - [Agent-based](https://thematthub.github.io/naga/gallery/agent-based.html): 12 of the bundled models.
@@ -386,11 +389,13 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 - [Costing](https://thematthub.github.io/naga/modelling-guide/costing.html): Cost KPIs are computed at report time from the collectors every run already keeps -- costing adds no new simulation logic, only new columns on existing result frames.
 - [Continuous quantities](https://thematthub.github.io/naga/modelling-guide/continuous-quantities.html): Some things in a system are not entities.
 - [Layout, paths and vehicles](https://thematthub.github.io/naga/modelling-guide/layout-paths-vehicles.html): When distance matters -- a warehouse, a yard, a hospital corridor, an AGV aisle -- guessing a travel time is the weakest part of the model.
+- [A readable layout](https://thematthub.github.io/naga/modelling-guide/readable-layout.html): A model is read by people as well as run, so its process canvas must stay readable however large it grows.
 - [Finite buffers and blocking](https://thematthub.github.io/naga/modelling-guide/finite-buffers.html): A queue in front of a station is unlimited unless you say otherwise.
 - [Planning and scheduling](https://thematthub.github.io/naga/modelling-guide/planning.html): An order book (the bundled model order_due_dates) answers "what happens if this shop runs".
 - [Motion cycles](https://thematthub.github.io/naga/modelling-guide/motion.html): A MOTION block is a station whose service is a cycle of motions.
 - [Batteries and charging](https://thematthub.github.io/naga/modelling-guide/batteries.html): An electric fleet can carry a battery, so a fleet-sizing study counts the time vehicles lose to charging.
 - [Mobile cobots, machine tending](https://thematthub.github.io/naga/modelling-guide/tending.html): A mobile cobot is a vehicle with an arm: it carries a part to a machine, puts it in, and later takes it out and carries it on.
+- [Pick-and-place lines](https://thematthub.github.io/naga/modelling-guide/pick-and-place.html): A pick-and-place line has products riding a wide belt, robots that take them off on the move, and carriers (trays, totes, crates) riding a second belt to be filled.
 - [Investment case](https://thematthub.github.io/naga/modelling-guide/investment.html): An investment case compares each scenario with a baseline and reports whether the extra capital pays for itself: payback, net present value (NPV) and return on investment (ROI).
 
 ## Background

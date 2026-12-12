@@ -31,7 +31,7 @@ SHORT = {"run_length": 200, "replications": 2}
 # The declaring tools, by how they meet a level: they read the run stored by run_model, or they
 # make their own run (its level then has to cover what they declare). A new declaring tool goes
 # in one of the two, with a test below.
-READS_STORED_RUN = {"get_kpi_table"}
+READS_STORED_RUN = {"get_kpi_table", "list_chart_cards", "view_chart"}
 MAKES_OWN_RUN = {"forecast", "study_step", "calibrate"}
 
 
@@ -411,3 +411,10 @@ def test_a_mixed_sweep_is_labelled_by_its_lowest_level():
     result = experiments.run_scenarios(layout, replications=1, run_length=200, warmup=0)
     assert {r.log_level for r in result.results.values()} == {"full", "kpi"}
     assert result.log_level == "kpi"
+
+
+def test_the_chart_card_tools_say_a_kpi_run_left_the_series_out(ws):
+    T.call("run_model", model="m", log_level="kpi", **SHORT)
+    err = T.call("view_chart", model="m", card={"source": "timeseries", "series": ["system/WIP"]})["error"]
+    assert err["code"] == "E_NOT_RECORDED" and "log_level='series'" in err["hint"]
+    assert "not recorded" in T.call("list_chart_cards", model="m")["note"]

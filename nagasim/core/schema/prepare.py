@@ -7,14 +7,15 @@ import itertools
 import json
 from pathlib import Path
 
-from nagasim.core import itemlogic, queuerow, sd, submodels
+from nagasim.core import itemlogic, queuerow, sd, stations, submodels
+from nagasim.core.block_registry import BLOCK_REGISTRY
 from nagasim.core.conveyor_checks import static_checks
 from nagasim.core.orders import ORDERS_MODE
 from nagasim.core.problems import Problem, problem
 from nagasim.core.schema.graph import long_name_problem, validate_graph_structured
 from nagasim.core.schema.layout import validate_layout_structured
 from nagasim.core.schema.migrate import migrate
-from nagasim.core.schema.shape import asset_3d_problems, shape_problems, type_problems_unsaid
+from nagasim.core.schema.shape import asset_3d_problems, fill_problems, shape_problems, type_problems_unsaid
 from nagasim.core.schema.submodels import _library_clashes, validate_submodels_structured
 
 
@@ -52,6 +53,7 @@ def _prepare_structured(layout: dict) -> tuple[dict, list[Problem]]:
     # D1371: the conveyor floor checks read the top-level pieces as saved, where positions
     # are floor positions (a submodel definition's are not)
     problems += (queuerow.problems(layout) + override_problems(layout) + asset_3d_problems(layout)
+                 + fill_problems(layout)
                  + static_checks(layout))
     return flat, problems + type_problems_unsaid(_top_level_problems(layout), problems)
 
@@ -90,8 +92,8 @@ def _prepare_flat(layout: dict) -> tuple[dict, list[Problem]]:
     if not submodels.has_submodels(layout):
         # SD delays are validated EXPANDED (PHASE5 SD-2): the generated records
         # and hidden stages are what will run; identity for a non-SD layout.
-        flat = sd.expand(layout)
-        return flat, validate_layout_structured(flat) + validate_graph_structured(flat)
+        flat, found = _put_stations(sd.expand(layout))
+        return flat, found + validate_layout_structured(flat) + validate_graph_structured(flat)
     problems = validate_submodels_structured(layout) + _library_clashes(layout)
     if any(p.severity != "warning" for p in problems):
         return layout, problems     # flattening a broken section would only add noise
@@ -106,12 +108,25 @@ def _prepare_flat(layout: dict) -> tuple[dict, list[Problem]]:
                          hint="fix the submodel section, then validate again",
                          fields={"case": "a3_flatten"})
             for found in exc.items]
-    flat = sd.expand(flat)
+    flat, found = _put_stations(sd.expand(flat))
+    problems = problems + found
     # The flattened model has no instance block, only `instance/inner` ones, so an instance's own
     # name is checked here, on the top-level blocks as saved (#1025). The inner blocks keep their
     # check in validate_graph_structured; the two never name the same block.
     return flat, (problems + _long_instance_names(layout)
                   + validate_layout_structured(flat) + validate_graph_structured(flat))
+
+
+def _put_stations(flat: dict) -> tuple[dict, list[Problem]]:
+    """Stations on conveyors (D1861): checked on the layout as flattened, then put on their
+    belts; a layout with a fatal station problem is left as it is (expanding it would only add
+    noise). Identity for a model with no station."""
+    if not stations.has_stations(flat):
+        return flat, []
+    found = stations.problems(flat)
+    if any(p.severity != "warning" for p in found):
+        return flat, found
+    return stations.expand(flat), found
 
 
 def _long_instance_names(layout: dict) -> list[Problem]:
@@ -202,9 +217,17 @@ def requires_run_length(layout: dict) -> bool:
     for block in layout.get("blocks", []):
         # A CREATE in "Orders" mode always stops: the order book is finite and
         # `max_arrivals` means nothing to it (PHASE4 A3).
-        if (block.get("type", "").upper() == "CREATE"
-                and block.get("params", {}).get("arrival_mode") != ORDERS_MODE
-                and block.get("params", {}).get("max_arrivals", 0) == 0):
+        params = block.get("params", {})
+        kind = block.get("type", "").upper()
+        # Lanes (D1770): every lane with an `end` runs out on its own.
+        lanes_end = params.get("arrival_mode") == "Lanes" and all(
+            isinstance(lane, dict) and lane.get("end") is not None
+            for lane in params.get("lanes") or [{}])
+        if (kind == "CREATE" and params.get("arrival_mode") != ORDERS_MODE and not lanes_end
+                and params.get("max_arrivals", 0) == 0):
+            return True
+        # A block that never drains on its own (a FLOWBELT, D1766/D1775; D1935).
+        if getattr(BLOCK_REGISTRY.get(kind), "runs_to_limit", False):
             return True
     if layout.get("failures"):
         return True

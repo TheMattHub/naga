@@ -225,6 +225,7 @@ def test_generated_model_validates_conserves_and_never_goes_negative(layout):
 
 
 # ------------------------------------------------------------------- (e) -----
+@pytest.mark.slow
 @given(layout=_model_strategy(), seed=st.integers(min_value=0, max_value=1000))
 @_SETTINGS
 def test_same_seed_and_a_noop_override_reproduce_and_another_seed_keeps_the_schema(layout, seed):

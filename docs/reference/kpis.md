@@ -215,7 +215,7 @@ A run can also emit one WARNING row, absent from the probe above because a healt
 | `Points` | How many vehicles the charger serves at once. |
 | `Sessions` | Charges or swaps completed, an interrupted opportunity charge included. |
 | `Utilization %` | Share of the charger's point-time with a vehicle charging or swapping. |
-| `Avg Wait` | Mean time from a vehicle's arrival to the start of its charge or swap (a wait for a charged pack included), in the model's base unit. |
+| `Avg Wait` | Mean time from a vehicle's arrival to the start of its charge or swap (a wait for a charged pack included), in the model's base unit. Under vehicle spacing a held charge counts from when its drive was due to end, so a wait for room on the way is included. |
 | `Avg Queue` | Time-averaged number of vehicles waiting at the charger. |
 | `Grid kWh` | Energy drawn from the grid: battery kWh / efficiency, booked when a session (or a swapped pack's recharge) ends. Also a row of `energy_summary`. |
 | `Peak kW` | Highest total power of the batteries charging at once, the taper included. |

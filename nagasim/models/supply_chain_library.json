@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "customer_demand_1",
@@ -155,7 +155,7 @@
   ],
   "entities": [
     {"name": "CUSTOMER", "shape": "circle", "color": "BLUE", "holding_cost": 0.0},
-    {"name": "SCM_ORDER", "shape": "square", "color": "GREY", "holding_cost": 0.0}
+    {"name": "SCM_ORDER", "shape": "square", "color": "GRAY", "holding_cost": 0.0}
   ],
   "levels": [
     {
@@ -536,7 +536,8 @@
             "Fast mover, lost sales": "Illustrative starting point (Naga); not measured data.",
             "Slow mover, long lead time": "Illustrative starting point (Naga); not measured data."
           }
-        }
+        },
+        "graphics": {"fill_source": "Scm Stock"}
       },
       "parameters": [
         {"name": "initial_stock", "default": 100.0, "type": "number"},

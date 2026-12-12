@@ -437,6 +437,7 @@ PROBLEM_CODES: dict[str, str] = {
     "E_SET_EMPTY": "A resource set has no members.",
     "E_SET_MEMBER": "A resource set names a member that is not a declared resource.",
     "E_ENTITY_COST": "An entity type's holding_cost is not a number >= 0.",
+    "W_ENTITY_COLOR": "An entity type's colour is no palette name or #rrggbb, so it draws grey.",
     # -- schedules and failures ---------------------------------------------
     "E_SCHEDULE_NAME": "A schedule has an empty name.",
     "E_DUPLICATE_SCHEDULE": "Two schedules share a name.",
@@ -457,6 +458,11 @@ PROBLEM_CODES: dict[str, str] = {
     "E_FAILURE_RESOURCE_UNKNOWN": "A failure names a resource that does not exist.",
     "E_ARRIVAL_MODE": "A CREATE's arrival_mode is not a known one.",
     "E_ARRIVAL_SCHEDULE": "A CREATE in Schedule mode needs a declared arrival schedule.",
+    "E_ARRIVAL_LANES": "A CREATE in Lanes mode has a lane it cannot read.",
+    "E_FLOWBELT": "A FLOWBELT has a path piece it cannot read, no length, a line control or "
+                  "zones it cannot read, or a linked belt that is not a FLOWBELT.",
+    "E_PICKCELL": "A PICKCELL has a setting it cannot read, a belt that is not a FLOWBELT, an "
+                  "unknown robot, no clock, or a link.",
     # -- statistics ----------------------------------------------------------
     "E_RECORD_STAT_NAME": "A RECORD block has an empty stat_name.",
     "E_RECORD_KIND": "A RECORD block's kind is not a known user-statistic kind.",
@@ -552,6 +558,10 @@ PROBLEM_CODES: dict[str, str] = {
                        "(D1034); walls never change routing, so movers would walk through it.",
     "E_ASSET_3D": "A block's asset_3d is not \"library/asset\": lower-case letters, digits and "
                   "underscores on each side of one slash. It only picks the 3D view's mesh.",
+    "E_FILL": "A block's fill (D1652) is not stock, empty, a number from 0 to 1 or an object of "
+              "amount, item and from, or follows a block that is missing, itself or one with no "
+              "fill level, or names an item that is no entity type. It only sets how full the "
+              "3D view draws a rack.",
     # D1089: drawing only; neither changes a run.
     "E_QUEUE_ROW": "A block's queue_row is not {\"anchor\": [x, y], \"direction\": degrees}, "
                    "with x and y in -1..2 over the picture and 0 <= direction < 360, plus "
@@ -784,6 +794,11 @@ PROBLEM_CODES: dict[str, str] = {
     "E_NETWORK_UNREACHABLE": "Two places the model travels between are joined by no path.",
     "W_SEGMENT_DEADLOCK_RISK": "A two-way segment of capacity 1 on a network driven by more than "
                                "one vehicle: two meeting head-on can deadlock.",
+    "W_NETWORK_LANE_NARROW": "Under vehicle spacing, a two-lane segment's lanes (`lane_width_m`) "
+                             "are narrower than the widest vehicle plus the gap: vehicles still "
+                             "pass there and are drawn overlapping.",
+    "W_NETWORK_START_ON_LANE": "Under vehicle spacing, the network's nodes ran out at the start, so "
+                               "some vehicles start on a lane instead of a node.",
     "E_DISTANCE_UNKNOWN": "A DISTANCE(\"a\", \"b\") call names a place with no network node.",
     "E_FLEET_NAME": "A mover fleet has an empty or duplicate name, or one clashing with a "
                     "resource.",
@@ -959,6 +974,17 @@ PROBLEM_CODES: dict[str, str] = {
                         "or on another point, its `from` is not a block linking to the belt or "
                         "is named twice, its priority is not belt/merge, or the belt is not "
                         "accumulating.",
+    "E_STATION_BLOCK": "A block with `on` (a station on a belt, D1862) is not a PROCESS, DELAY or "
+                       "BATCH with a carrier_type, or its mode is not stop_belt, side or (a "
+                       "carrier BATCH only) pass.",
+    "E_STATION_BELT": "A station's on.belt names no CONVEYOR, or a reversible or one-load belt, or "
+                      "a belt its mode does not take: stop_belt one with diverts, merges, zones "
+                      "or a release rule, side one with zones or not accumulating.",
+    "E_STATION_PLACE": "A station is not strictly inside its belt (at > 0, length > 0, at + length "
+                       "below the belt's length), covers a stop, divert, merge or eye of it, "
+                       "overlaps another station, or the belt's stations have different modes.",
+    "E_STATION_LINK": "A station on a belt has an outgoing link (it gives its item back to the "
+                      "belt), or the belt links to it (its items reach it with no link).",
     "W_CONVEYOR_OPEN_PORT": "A conveyor piece on the floor (a CONVEYOR with a path, or a "
                             "CONVEYOR_TRANSFER's exit) has a port no link joins: a belt's in, "
                             "out or divert port d<k>, a transfer's exit port. An area link "
@@ -968,6 +994,17 @@ PROBLEM_CODES: dict[str, str] = {
                           "two pieces that meet at a joint (port to port, a divert, a merge or "
                           "one transfer) skip one belt width around it. The first 20 pairs are "
                           "listed, then a count. An error under simulation.strict_checks.",
+    # D1903: one code for the whole process canvas, never an error, and only where a layout is
+    # made or published (a cosmetic warning on every load of a shipped model is noise).
+    "W_LAYOUT_OVERLAP": "Two things on the process canvas (blocks, frames, frame titles, text "
+                        "notes, counters) overlap or sit closer than 20 units, one grid step. A "
+                        "block inside a frame keeps 20 units from its edges and from its title; a "
+                        "note or counter inside a frame may sit anywhere in it; frames do not "
+                        "nest. Sizes are estimated from the names, never smaller than the editor "
+                        "draws them; unplaced blocks (no position, or at 0, 0) are skipped. The "
+                        "first 20 pairs are listed, then a count. Always a warning, reported by "
+                        "naga validate --layout, check_layout, generate, discover and a player "
+                        "export, never on load or run.",
     "W_CONVEYOR_SNAP": "A link joins two CONVEYORs with a path whose ports are more than 0.05 m "
                        "or 5 degrees apart on the floor plan. An error under "
                        "simulation.strict_checks.",
@@ -975,6 +1012,9 @@ PROBLEM_CODES: dict[str, str] = {
                                "CONVEYOR as itself and is shorter than three of that piece's roller "
                                "pitches, so fewer than three rollers carry it. Never an error, "
                                "also under simulation.strict_checks.",
+    "W_PICKCELL_CARRIER": "A PICKCELL's place area is on a FLOWBELT whose chain pitch brings an "
+                          "entity type with no `carrier` description, so the cell has no pockets "
+                          "to fill: it runs, places nothing and every product is missed.",
     "W_CONVEYOR_HANDED_TO_NOTHING": "In the run, a part reached a CONVEYOR's end (or a "
                                     "reversible belt's start) with no next block; it stands "
                                     "there and the belt is blocked, so a run that drains ends "
@@ -987,6 +1027,10 @@ PROBLEM_CODES: dict[str, str] = {
                          "simulation.strict_checks.",
     "W_LOG_TRUNCATED": "A run cut a resource, resource set or store log at simulation.log_history "
                        "rows: its oldest rows were dropped, so it misses the start of the run.",
+    "W_CONTROLLER_SHARED": "A study ran on a worker pool with a controller object (not a factory) for "
+                           "a decision point: each replication ran on a pickled copy, so the "
+                           "object's own state was not updated and counts differ from a serial run "
+                           "(#2253, D1952).",
     "E_LOG_RESOURCES": "simulation.log_resources is not a non-empty list of names, or names no "
                        "resource, resource set or store of the model.",
     "W_SAMPLES_NOTHING": "A run at log level series samples nothing: the model's "
@@ -1035,7 +1079,7 @@ PROBLEM_CODES: dict[str, str] = {
     "E_ASSET_TEST": "An asset test entry is malformed.",
     "E_ASSET_MIGRATION": "An asset's \"migrations\" entry is malformed: a bad semver range, an "
                          "unknown step, or a step naming a parameter this version lacks.",
-    "E_ASSET_TEST_FAILED": "An asset test's KPI is outside its tolerance.",
+    # E_ASSET_TEST_FAILED: retired (D1930), never raised; the name stays reserved.
     # -- parameter catalogues (PHASE4 B4, ARCHITECTURE D58) -------------------
     "E_LIBRARY_CATALOGUE": "A catalogue's shape is wrong: no name, no columns, a duplicate name, "
                            "or a row that is not an object.",

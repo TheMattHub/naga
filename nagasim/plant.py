@@ -37,6 +37,7 @@ from pathlib import Path
 
 from nagasim.core import schema as model_schema, submodels
 from nagasim.core.initial_state_validation import OWN, geometry_of, occupied, typed_belts
+from nagasim.core.movers import start_nodes
 from nagasim.core.network import build_network
 from nagasim.core.problems import Problem, problem
 from nagasim.core.timeunits import UNITS, units_of
@@ -632,6 +633,7 @@ class Mapper:
         self._held: dict[tuple, int] = {}
         self._exit_occ: dict[str, float] = {}
         self._segments: dict[str, int] = {}         # MOTION block -> its segment count (a step's bound)
+        network = None
         if layout is not None:
             flat = flat_layout(layout)
             units = units_of(flat.get("simulation"))
@@ -695,6 +697,19 @@ class Mapper:
         self._orders: dict[str, dict] | None = {} if any(
             s.get("as") == "order" for s in mapping.get("signals", [])) else None
         self._levels: dict[str, tuple] = {}         # level -> (time, value) last said
+        self._assumed: set = set()                  # (fleet, unit) at its start node, unreported
+        if layout is not None and network is not None:
+            # #2118 (D1675): a vehicle the mapping observes stands where a run has it at time
+            # 0 until it reports a node, said as assumed; one the mapping does not observe
+            # stays unknown.
+            homes = {spec.get("name"): start_nodes(spec, network.nodes)
+                     for spec in flat.get("fleets") or []}
+            for signal in mapping.get("signals", []):
+                home = homes.get(signal["fleet"], []) if signal.get("as") == "vehicle" else []
+                if 0 <= signal.get("unit", 0) < len(home) and home[signal.get("unit", 0)]:
+                    self._vehicles.setdefault((signal["fleet"], signal.get("unit", 0)),
+                                              [home[signal.get("unit", 0)], None])
+                    self._assumed.add((signal["fleet"], signal.get("unit", 0)))
         # block -> [last value, total, since, resets, when it last spoke]
         self._counters: dict[str, list] = {}
         self._carried: dict[str, list] = {}         # the same, of a mapper before this one
@@ -1090,7 +1105,9 @@ class Mapper:
         if node is None:
             return self._drop("value")
         seen = self._vehicles.setdefault(which, [None, None])
-        if seen[0] != node:
+        assumed = which in self._assumed            # an assumption is no observation (D1675)
+        self._assumed.discard(which)
+        if seen[0] != node or assumed:
             seen[0] = node
             out.append(_event(t, "mover_moved", which[1], target=which[0], resource=which[0],
                               state="idle" if seen[1] is None else "loaded", path=(node,)))
@@ -1288,7 +1305,9 @@ class Mapper:
             node, entity = self._vehicles.get((fleet, unit), (None, None))
             # `load`: True with an item on it; "unseen" when that item is nowhere to be found
             vehicles.setdefault(fleet, []).append({
-                "unit": unit, "node": node, "load": entity is not None and (
+                "unit": unit, "node": node, **({"assumed": True} if (fleet, unit) in self._assumed
+                                               else {}),
+                "load": entity is not None and (
                     True if entity in self._entities and self._entities[entity].present
                     else "unseen"),
                 **({"cycle": list(self._cycles[fleet, unit])} if (fleet, unit) in self._cycles
@@ -1662,10 +1681,12 @@ def log_of(events, mapping, source: str = "plant", attributes=None) -> list[dict
             if arriving is not None and e.t < arriving[1]:
                 steps[arriving[0]] = None
             travel = e.travel or e.duration
-            if len(e.path) > 1:
+            # D1731: a spaced leg ending short of its far node (`x1` < 1) arrives nowhere.
+            arrives = len(e.path) > 1 and not 0.0 < e.x1 < 1.0
+            if arrives:
                 driving[which] = (len(steps) + 1, e.t + travel)
             steps.append((e.t, True, n, ("vehicle", *which, e.path[0])))
-            if len(e.path) > 1:
+            if arrives:
                 steps.append((e.t + travel, False, n, ("vehicle", *which, e.path[-1])))
             if ride_of is not None and ride_of[:2] == (e.block, e.t):
                 steps.append((e.t, True, n, ("load", *which, str(ride_of[2]))))

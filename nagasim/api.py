@@ -25,12 +25,15 @@ from types import ModuleType
 from typing import Any, Callable, overload
 
 from nagasim import __version__
-from nagasim._cli import add_controllers_argument, add_model_argument, load_controllers, setup_cli
-from nagasim.core import initial_state, logic_authoring, schema
+from nagasim._cli import (add_controllers_argument, add_max_events_argument, add_model_argument,
+                          add_window_arguments, cap_before_window, load_controllers, player_recorder,
+                          recording_line, setup_cli, window_of)
+from nagasim.core import initial_state, layout_checks, logic_authoring, schema
 from nagasim.core.calendar import CalendarError, model_calendar, run_horizon
 from nagasim.core import loglevels
 from nagasim.core.errors import ModelRunError
-from nagasim.core.export import ARTIFACTS_KEY, LIVE_KEY, PROBLEMS_KEY, concat_runs
+from nagasim.core.control import is_factory
+from nagasim.core.export import ARTIFACTS_KEY, CONTROLLER_STATE_KEY, LIVE_KEY, PROBLEMS_KEY, concat_runs
 from nagasim.core.itemlogic import ItemCodeUntrusted
 from nagasim.core.schema import ModelValidationError
 from nagasim.core.sim_runner import Pacer, run_single_simulation
@@ -457,7 +460,8 @@ def scenario_pool(workers: int | str):
 
 def run_jobs(jobs, *, pool=None, workers: int = 1, on_progress=None, should_stop=None,
              done: int = 0, total: int | None = None, controllers=None,
-             logic: str | None = None, name_stops: bool = False) -> dict[object, list]:
+             logic: str | None = None, name_stops: bool = False,
+             controllers_of: dict | None = None) -> dict[object, list]:
     """Run many `(tag, layout, seed, run_length, warmup)` TASKS on one pool.
 
     The seam the whole studies layer parallelises through (PHASE4 T3). A task
@@ -482,11 +486,16 @@ def run_jobs(jobs, *, pool=None, workers: int = 1, on_progress=None, should_stop
     *logic*: the dotted name of the caller's LOGIC module (see `run_model`); serial, the
     module itself will do. *name_stops*: a run that stops on E_QUEUE_LIMIT is re-raised with
     "scenario '<tag>': " in front of its message (the tags are scenario names).
+    *controllers_of* `{tag: controllers}` (D1910): a tag's own controllers, beating *controllers*;
+    serial, one dict per tag serves all its replications, as *controllers* does.
     """
     def named(exc, tag):
         if name_stops and getattr(exc, "code", None) == "E_QUEUE_LIMIT" and not str(exc).startswith("scenario "):
             exc.args = (f"scenario '{tag}': {exc}",) + exc.args[1:]
         return exc
+
+    def controllers_for(tag):
+        return controllers_of[tag] if controllers_of and tag in controllers_of else controllers
 
     jobs = iter(jobs)
     collected: dict[object, list] = {}
@@ -501,7 +510,7 @@ def run_jobs(jobs, *, pool=None, workers: int = 1, on_progress=None, should_stop
             collected.setdefault(tag, [])
             try:
                 kpi = run_single_simulation(layout, seed=seed, run_len=run_len, warmup=warm,
-                                            should_stop=should_stop, controllers=controllers,
+                                            should_stop=should_stop, controllers=controllers_for(tag),
                                             logic_module=logic_module)
             except ModelRunError as exc:
                 raise named(exc, tag)
@@ -531,7 +540,7 @@ def run_jobs(jobs, *, pool=None, workers: int = 1, on_progress=None, should_stop
                     tag, layout, seed, run_len, warm = task
                     collected.setdefault(tag, [])
                     try:
-                        future = _submit(pool, _PoolTask(layout, seed, run_len, warm, controllers, logic),
+                        future = _submit(pool, _PoolTask(layout, seed, run_len, warm, controllers_for(tag), logic),
                                          watchdog)
                     except RuntimeError:
                         for future in pending:      # so leaving the pool's `with` does not run them
@@ -607,11 +616,13 @@ def _run_pool(path, seeds, run_length, warmup, workers, on_progress, should_stop
     return out.get(None, [])
 
 
-def _check_controllers(controllers, workers, pool=None) -> None:
+def _check_controllers(controllers, workers, pool=None, *, warn: bool = True):
     """Refuse, before any run, a controller that cannot travel to a worker process: with
     *workers* not 1, or a caller's *pool* (used whatever *workers* says, #1706), each pooled
     replication needs its own pickled copy. Shared by `run_model` and the studies
-    (`run_scenarios`, `optimize`, ...), so one rule holds for all of them."""
+    (`run_scenarios`, `optimize`, ...), so one rule holds for all of them. A controller object
+    (not a factory) is also warned about (#2253, `_warn_pooled_objects`), unless *warn* is False
+    (a caller that checks several dicts and warns once itself)."""
     if controllers and (workers != 1 or pool is not None):
         import pickle
         for name, controller in controllers.items():
@@ -621,7 +632,66 @@ def _check_controllers(controllers, workers, pool=None) -> None:
                 raise ValueError(
                     f"controller '{name}' is not picklable, but workers={workers!r} may spread "
                     f"replications across processes (each needs its own copy): run with "
-                    f"workers=1, or make the controller picklable ({exc})") from exc
+                    f"workers=1, or make the controller (or its factory: a module-level class or "
+                    f"function) picklable ({exc})") from exc
+        if warn:
+            return _warn_pooled_objects(controllers, workers)
+    return None
+
+
+def shared_controller_problem(controllers, workers):
+    """#2253, D1952: the `W_CONTROLLER_SHARED` Problem for the caller's controller objects (not
+    factories) among *controllers*, or None. A worker pool runs a pickled copy of such an object,
+    so what it counts stays on the copies and the caller's object is not updated."""
+    from nagasim.core.conveyor_checks import RUN_HINTS
+    from nagasim.core.problems import Problem
+    objects = sorted(name for name, value in (controllers or {}).items() if not is_factory(value))
+    if not objects:
+        return None
+    names = ", ".join(repr(n) for n in objects)
+    return Problem(code="W_CONTROLLER_SHARED", severity="warning", block="",
+                   message=f"controller {names}: workers={workers!r} may run each replication on a "
+                           f"pickled copy, so its state stays on the copies and this object is not "
+                           f"updated",
+                   hint=RUN_HINTS["W_CONTROLLER_SHARED"], fields={"names": names, "workers": repr(workers)})
+
+
+def _warn_pooled_objects(controllers, workers):
+    """#2253, D1952: log `shared_controller_problem` once per study and return it, so the caller
+    can put it in the results' run problems (a factory builds each run's own: no warning)."""
+    problem = shared_controller_problem(controllers, workers)
+    if problem is not None:
+        log.warning("%s; give a factory (a class or zero-argument function) and a collect() method "
+                    "to get each run's state back (W_CONTROLLER_SHARED)", problem.message)
+    return problem
+
+
+def decision_points(layout) -> set[str]:
+    """The policy names of the model's Policy-mode DECIDE blocks: the keys a controllers dict may
+    use. Read from the flattened model (`schema.prepare`), as `SimSession` reads them, so a Policy
+    DECIDE inside a submodel counts."""
+    flat, _problems = schema.prepare(layout)
+    return {(b.get("params") or {}).get("policy") or "" for b in flat.get("blocks", [])
+            if b.get("type", "").upper() == "DECIDE" and (b.get("params") or {}).get("mode") == "Policy"}
+
+
+def check_decision_points(layout, controllers, *, where: str = "", known: set | None = None) -> None:
+    """Refuse, before any run, a *controllers* key no Policy-mode DECIDE of *layout* decides (#2230):
+    the DECIDE would fall back to its rule and the run would look driven when it was not. *where*
+    goes in front of the message (a scenario's name). *known*, when given, are the decision points
+    to accept instead of *layout*'s (a study's, over all its scenarios)."""
+    if not controllers:
+        return
+    import difflib
+
+    known = decision_points(layout) if known is None else known
+    unknown = sorted(k for k in controllers if k not in known)
+    if not unknown:
+        return
+    near = difflib.get_close_matches(unknown[0], sorted(known), n=1)
+    raise ValueError(f"{where}controllers name {', '.join(repr(k) for k in unknown)}, which no Policy-mode "
+                     f"DECIDE of this model decides (decision points: {', '.join(sorted(known)) or 'none'})"
+                     + (f"; did you mean '{near[0]}'?" if near else ""))
 
 
 def _logic_module(logic, workers):
@@ -855,7 +925,8 @@ def run_model(path, *, replications: int | None = None, seed: int = 0, warmup: f
         unit = units_of((path if isinstance(path, dict) else load_layout(path)).get("simulation")).time
         pacer = Pacer(pace, UNITS.get(unit, 1))
 
-    _check_controllers(controllers, workers)
+    shared = _check_controllers(controllers, workers)
+    check_decision_points(path, controllers)
     logic_module, logic_name = _logic_module(logic, workers)
 
     if log_level is not None:
@@ -959,6 +1030,11 @@ def run_model(path, *, replications: int | None = None, seed: int = 0, warmup: f
     # D1389: the run-time warnings, unioned over the replications by (code, block).
     results._run_problems = _union_problems(kpi[PROBLEMS_KEY][1] for _, kpi in collected
                                             if PROBLEMS_KEY in kpi)
+    if shared is not None:         # #2253, D1952: said once for the study, not by a replication
+        results._run_problems = (*results._run_problems, shared)
+    # #2253: each replication's collected controller state, in seed order, when any controller collects.
+    if any(CONTROLLER_STATE_KEY in kpi for _, kpi in collected):
+        results.controller_state = [kpi.get(CONTROLLER_STATE_KEY, (None, {}))[1] for _, kpi in collected]
     # D906: what `Results.checks()` judges the run by; read_layout returns a
     # dict as given and re-reads a file path (already read once above).
     results._layout = schema.read_layout(path)
@@ -1157,6 +1233,8 @@ def main(argv=None) -> int:
                         help="write a shareable HTML player of the first replication here: one "
                              "self-contained file that replays the run in a browser, with no "
                              "server (the same as --export player:PATH)")
+    add_max_events_argument(parser)
+    add_window_arguments(parser)
     parser.add_argument("--asked", metavar="FILE",
                         help="with --player or --export player:PATH: " + ASKED_HELP)
     parser.add_argument("--lang", choices=("en", "it"), default="en",
@@ -1205,7 +1283,7 @@ def main(argv=None) -> int:
         return 2
 
     try:        # imported before the run, so a bad module costs no run (as `naga doe` does)
-        controllers = load_controllers(args.controllers)
+        controllers = load_controllers(args.controllers, args.model)
     except ValueError as exc:
         print(f"--controllers: {exc}")
         return 2
@@ -1231,6 +1309,23 @@ def main(argv=None) -> int:
     if unknown:
         print(unknown)
         return 2
+    players = [spec.partition(":")[2] for spec in exports if spec.startswith("player:")]
+    for flag, value in (("--max-events", args.max_events), ("--from", args.window_from),
+                        ("--to", args.window_to)):
+        if value is not None and not players:
+            print(f"{flag}: it sets the player's recording: pass --player PATH too")
+            return 2
+    window = None
+    if args.window_from is not None or args.window_to is not None:
+        try:
+            run_end = float(run_settings(model, None, args.warmup, args.run_length)[2] or 0) or None
+        except (ValueError, ModelValidationError):
+            run_end = None          # the run itself refuses it, in its own words
+        try:
+            window = window_of(args, run_end)
+        except ValueError as exc:
+            print(exc)
+            return 2
     asked = None
     if args.asked:
         if not any(spec.startswith("player:") for spec in exports):
@@ -1243,7 +1338,10 @@ def main(argv=None) -> int:
             return 2
     # D201: an exporter drawn from the run's trace needs the first replication recorded; the
     # replay profile records it whatever the exports (D1395, O2).
-    recorder = TraceRecorder() if _needs_trace(exports) or level == "replay" else None
+    recorder = None
+    if _needs_trace(exports) or level == "replay":
+        # D1888, D1900: today's recorder unless the person chose a cap or a window.
+        recorder = player_recorder(model, args.max_events, window)
     try:
         results = run_model(model, replications=args.replications, seed=args.seed,
                             warmup=args.warmup, run_length=args.run_length, workers=args.workers,
@@ -1304,14 +1402,27 @@ def main(argv=None) -> int:
         out = "the per-event logs" + (" and the time series" if "timeseries" in results._not_recorded else "")
         print(f"recorded at level {results.log_level}: {out} left out (--log-level full records them)")
     layout = model if isinstance(model, dict) else None
+    refused = cap_before_window({"run": recorder}, window) if recorder is not None else None
+    if refused:         # a page of the window would show nothing of it
+        print(refused, file=sys.stderr if args.as_json else sys.stdout)
+        return 2
     for spec in exports:
         try:
             # "<fmt> written to" must not land inside the --json document
             with redirect_stdout(sys.stderr) if args.as_json else ExitStack():
-                _run_export(spec, results, args.model, layout, recorder, asked, args.lang, args.loop)
+                _run_export(spec, results, args.model, layout, recorder, asked, args.lang, args.loop,
+                            window)
         except ValueError as exc:       # e.g. a player over its size limit
             print(f"--export: {exc}")
             return 1
+    if players and recorder is not None and Path(players[-1]).exists():
+        unit = units_of((_layout(layout, args.model).get("simulation"))).time
+        with redirect_stdout(sys.stderr) if args.as_json else ExitStack():
+            print(recording_line({"run": recorder}, players[-1], unit))
+            # D1905: a published page gets the summary and guideline only; check_layout lists
+            # the pairs (a run never checks the canvas, so a shipped model stays quiet).
+            for line in layout_checks.report_lines(_layout(layout, args.model), limit=0):
+                print(line)
     return 0
 
 
@@ -1368,7 +1479,7 @@ def _needs_trace(specs) -> bool:
 
 
 def _run_export(spec: str, results, model_path: str, layout=None, trace=None, asked=None,
-                language=None, loop: bool = False) -> None:
+                language=None, loop: bool = False, window=None) -> None:
     """One `--export FORMAT:PATH` entry (ROADMAP 2.4 C): FORMAT is a key in
     `nagasim.exporters.EXPORTER_REGISTRY` (built-in or plugin-added). *asked* (`--asked`)
     reaches the player only, and so do *language* (`--lang`, D1056) and *loop* (`--loop`, D1542)."""
@@ -1393,6 +1504,8 @@ def _run_export(spec: str, results, model_path: str, layout=None, trace=None, as
             extra["language"] = language
         if loop:
             extra["loop"] = True
+        if window is not None:
+            extra["window"] = window
     exporter.write(results, out_path, layout=layout,
                    title=Path(model_path).stem, **extra)
     print(f"{exporter.name} written to {out_path}")

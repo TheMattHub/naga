@@ -102,20 +102,18 @@ _document_args("list_records", **_RECORD_DOC)
 def list_records(model: str, section: str) -> dict:
     """List every record of one section of the model, as stored.
 
-    Record sections: resources, resource_sets, schedules, failures, tables,
-    sequences, variables, entities, timeseries_inputs, levels, flows,
-    conversions, fixed_costs, fleets, motion_profiles, robots, pallet_patterns, zones,
-    chargers, auxiliaries, delays, subscripts, agent_types, populations, reality_checks, orders and annotations
-    (keyed by "id"; every other section by "name"). Record shape: schema
-    $defs/<item>, see get_record_schema.
+    Record sections: resources, resource_sets, schedules, failures, tables, sequences,
+    variables, entities, timeseries_inputs, levels, flows, conversions, fixed_costs, fleets,
+    motion_profiles, robots, pallet_patterns, zones, chargers, auxiliaries, delays, subscripts,
+    agent_types, populations, reality_checks, orders and annotations (keyed by "id"; every
+    other section by "name"). Record shape: schema $defs/<item>, see get_record_schema.
 
-    Sequences are the routings: the operation order a product follows through the
-    stations (a ROUTE block sends an entity whose `sequence` attribute names one to
-    each step's STATION); the answer adds "stations", the model's STATION blocks.
-    Orders are released jobs with a due date ("make `quantity` of `entity_type` on
-    routing `sequence`, released at `release`, due at `due`", base time unit); the
-    answer adds "releases", the CREATE blocks in Orders mode. Read them before
-    naming a sequence or an order elsewhere.
+    Sequences are the routings: the operation order a product follows through the stations (a
+    ROUTE block sends an entity whose `sequence` attribute names one to each step's STATION);
+    the answer adds "stations", the model's STATION blocks. Orders are released jobs with a due
+    date ("make `quantity` of `entity_type` on routing `sequence`, released at `release`, due at
+    `due`", base time unit); the answer adds "releases", the CREATE blocks in Orders mode.
+    Read them before naming either elsewhere.
     """
     key = _record_section(section)
     doc = workspace().document(model)

@@ -20,6 +20,7 @@ import numpy as np
 
 from nagasim.core.distributions import distribution_mean
 from nagasim.core.stats import ci95
+from nagasim.core.block_registry import BLOCK_REGISTRY
 from nagasim.core.block_spec import DIST_PARAMS
 from nagasim.core.quantities import field_factor
 from nagasim.core.schema import prepare
@@ -31,7 +32,6 @@ REL = 0.05          # relative band, and the whole band for one replication
 FLOOR = 0.01        # absolute floor, in the law's own unit (a fraction, entities)
 CENSORED_SHARE = 0.05
 BIAS_SHARE = 0.05
-_COUNT_CHANGERS = {"BATCH", "MATCH", "SEPARATE", "DUPLICATE"}
 
 
 def _check(name: str, verdict: str, why: str, law: str) -> dict:
@@ -267,7 +267,9 @@ def checks(layout: dict, results: dict, *, warmup: float | None = None) -> list[
                       f"{100 * share:.1f}% of created entities still inside at the end", "censoring"))
 
     kinds = {b.get("type") for b in layout.get("blocks") or []}
-    if (not censored and not kinds & _COUNT_CHANGERS and "Avg WIP" in system and completed.sum() > 0
+    # BATCH, MATCH, SEPARATE, DUPLICATE, PICKCELL (#2191): what leaves is not what came in.
+    changes = any(getattr(BLOCK_REGISTRY.get(kind), "changes_count", False) for kind in kinds)
+    if (not censored and not changes and "Avg WIP" in system and completed.sum() > 0
             and _numbers(system["Avg WIP (Little)"]).mean() > 0):   # #763: nothing spends time inside
         ok, m, p, tol = _close(_numbers(system["Avg WIP"]), _numbers(system["Avg WIP (Little)"]))
         out.append(_check("little (system)", "passed" if ok else "partial",

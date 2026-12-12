@@ -27,7 +27,8 @@ from dataclasses import dataclass
 import numpy as np
 
 __all__ = ["DecisionRequest", "Controller", "RandomPolicy", "ShortestQueuePolicy",
-           "RoundRobinPolicy", "CallablePolicy", "PausingController"]
+           "RoundRobinPolicy", "CallablePolicy", "PausingController", "is_factory",
+           "build_controllers", "collect_state"]
 
 
 @dataclass(frozen=True)
@@ -134,3 +135,26 @@ class PausingController(Controller):
             raise RuntimeError(f"no pending decision request {request_id} to resolve")
         _id, _req, event = self.requests.pop(index)
         event.succeed(int(action))
+
+
+def is_factory(value) -> bool:
+    """A controllers dict value that builds a fresh controller per run (#2253, D1950): a class, or a
+    callable with no `decide` (a module-level function, a `functools.partial`). A controller always
+    has `decide`, so the two never mix up."""
+    return isinstance(value, type) or (callable(value) and not hasattr(value, "decide"))
+
+
+def build_controllers(controllers: dict) -> dict:
+    """{policy: controller} for one run: each factory called once, each object passed as is."""
+    return {name: value() if is_factory(value) else value for name, value in controllers.items()}
+
+
+def collect_state(controllers: dict) -> dict:
+    """{policy: dict} from the controllers that define `collect()` (D1951), after a run; the run
+    keeps it with its KPIs, so a pooled run hands back its copy's state, not the copy."""
+    out = {}
+    for name, controller in (controllers or {}).items():
+        collect = getattr(controller, "collect", None)
+        if callable(collect):
+            out[name] = dict(collect())
+    return out

@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "bass_agents",
@@ -123,5 +123,16 @@
     "description": "The individual-based twin of the System dynamics library's Bass diffusion asset: 2000 Prospect agents, each moving from Potential to Adopter at the SHARED hazard p + q * Adopters/m (innovation p plus imitation q proportional to the fraction already adopted) -- no self term, so this is exactly the mean-field Bass rate applied per agent. With p=0.03, q=0.4, the SD closed form puts the inflection at t*=ln(q/p)/(p+q) and the adopted fraction there at (q-p)/(2q); the agent run matches it within Monte Carlo noise. p, q and the market size m are this instance's own; the Product preset fills p and q from an illustrative catalogue."
   },
   "simulation": {"time_limit": 6.0238771289437825, "warmup": 0, "replications": 1},
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "agents",
+        "series": ["Market"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

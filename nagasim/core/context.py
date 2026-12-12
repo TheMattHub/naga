@@ -191,6 +191,18 @@ class SimulationContext:
     # as cobots tend; empty for a model with no arm fleet or tending station.
     tending: dict = field(default_factory=dict)
     conveyors: dict = field(default_factory=dict)
+    # D1784: what every PICKCELL of the run sees (claimed products, pocket counts), made by
+    # the first cell; None for a model with none.
+    pick_cells: object = None
+    # D1784, D1935: the pocket counts of every carrier a cell loads ({carrier id: [count per
+    # slot]}) and what runs after every place (line control's fill rules), shared by the cells
+    # that fill carriers and the belts that read them.
+    carrier_fill: dict = field(default_factory=dict)
+    fill_listeners: list = field(default_factory=list)
+    # D1795: the FLOWBELT blocks keyed by name, registered when wired, for the KPI frames.
+    flow_belts: dict = field(default_factory=dict)
+    # D1798 (#2180): the run ends at its run length even if its event queue drains first.
+    run_to_limit: bool = False
     # Blocking after service (PHASE4 T5, ARCHITECTURE D78): the blocks that own
     # a finite space or hold a resource until their part is accepted, keyed by
     # name, and the loops of them a deadlock could close. Both are EMPTY for a

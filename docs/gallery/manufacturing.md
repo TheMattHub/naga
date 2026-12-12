@@ -3,7 +3,7 @@
 
 # Manufacturing
 
-13 of the bundled models. The numbers are from a run made when this page was generated: see [how](index.md#how-the-numbers-are-made).
+15 of the bundled models. The numbers are from a run made when this page was generated: see [how](index.md#how-the-numbers-are-made).
 
 ## Robot cell against manual assembly
 
@@ -83,10 +83,39 @@ flowchart LR
 | KPI | Mean | 95% half-width |
 |---|---|---|
 | `system/Total Entities Completed` | 30 | 0 |
-| `system/Avg Throughput Time` | 59.3 | 0 |
+| `system/Avg Throughput Time` | 59.2 | 0 |
 | `system/Avg Queue Length` | 3.42 | 0 |
 | `system/Avg Resource Usage %` | 45.8 | 0 |
 | `system/Total Cost` | 380,000 | 0 |
+
+## Flow-belt pick line with two delta cells
+
+Products arrive in three lanes on an infeed flow belt, unevenly spaced and turned, and ride under two delta cells. Each cell meets the products on the moving belt with a two-cup tool, picks one product per cup and places each in a free pocket of a tray of 2 x 3 pockets riding a second flow belt beside the infeed, one tray every 0.4 m of chain. A tray that reaches the last cell's area not full slows the tray line to half speed until it is full or gone. The KPI tables give each cell's cycle times and manoeuvres per minute, the products missed (also by lane zone) and the trays leaving full, part-filled or empty. Scenario "Three-cup tools" gives each cell three cups; "Plan first" makes each cell wait for a free pocket before it picks. Generic, illustrative figures; the timing table is synthetic.
+
+```console
+naga run flow_pick_line
+```
+
+```mermaid
+flowchart LR
+    b0["products (CREATE)"]
+    b1["infeed (FLOWBELT)"]
+    b2["missed (DISPOSE)"]
+    b3["trays (FLOWBELT)"]
+    b4["packed (DISPOSE)"]
+    b5["cell_1 (PICKCELL)"]
+    b6["cell_2 (PICKCELL)"]
+    b0 --> b1
+    b1 --> b2
+    b3 --> b4
+```
+
+1 replication, seed 0:
+
+| KPI | Mean | 95% half-width |
+|---|---|---|
+| `system/Total Entities Completed` | 151 |  |
+| `system/Avg Throughput Time` | 29 |  |
 
 ## Job shop (Jackson network)
 
@@ -448,6 +477,37 @@ flowchart LR
 | `system/Avg Throughput Time` | 31 |  |
 | `system/Avg Queue Length` | 1.35 |  |
 | `system/Avg Resource Usage %` | 28.9 |  |
+
+## Pick-and-place line with delta robots
+
+Products ride an infeed flow belt in three lanes across it, each lane on its own uneven cycle with one product in ten missing at random (about 4.5 products a second in all), under two pairs of delta robots. Each delta picks three products one after another with a tool of three cups (each meeting tracked on the moving belt, the cup within 20 mm of its product, a short lift between picks), then turns the tool along the tray belt beside the infeed and places all three in one move into one row of a tray of 2 x 3 pockets, again following the moving tray. The trays never stop. The first pair lays the first row of each tray and the second pair completes it, so all four deltas share the work; there are slightly more pockets than products. Trays are drawn by their fill (part-filled amber, full green); a product no delta takes is counted as missed at the end of the infeed. Each cell checks every meeting against the delta's reach from its base. Scenario "Single-cup tools" gives each delta one cup; "Concurrent picks" brings the products in whole rows of three (about 6 a second, faster belts) and picks a row in one move. Generic, illustrative figures; the timing table is synthetic.
+
+```console
+naga run pick_and_place_line
+```
+
+```mermaid
+flowchart LR
+    b0["products (CREATE)"]
+    b1["infeed (FLOWBELT)"]
+    b2["missed (DISPOSE)"]
+    b3["tray_belt (FLOWBELT)"]
+    b4["trays_out (DISPOSE)"]
+    b5["delta_1 (PICKCELL)"]
+    b6["delta_2 (PICKCELL)"]
+    b7["delta_3 (PICKCELL)"]
+    b8["delta_4 (PICKCELL)"]
+    b0 --> b1
+    b1 --> b2
+    b3 --> b4
+```
+
+1 replication, seed 0:
+
+| KPI | Mean | 95% half-width |
+|---|---|---|
+| `system/Total Entities Completed` | 490 |  |
+| `system/Avg Throughput Time` | 27.1 |  |
 
 ## Priority jobs with rework
 

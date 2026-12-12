@@ -61,6 +61,12 @@ RUN_HINTS = {
     # D1395, not a conveyor code: the one run notice of a log level, kept by the same channel.
     "W_SAMPLES_NOTHING": "give the model a run length or simulation.timeseries_points, or run at "
                          "level kpi",
+    # D1832, not a conveyor code: vehicles placed on lane slots at the start (D1746).
+    "W_NETWORK_START_ON_LANE": "give them room to start on: a park node with a capacity for the fleet, "
+                               "or more nodes on the network",
+    # #2253, D1952: the one study-level warning, built by `api.shared_controller_problem`.
+    "W_CONTROLLER_SHARED": "give the decision point a factory (a class or a zero-argument function) "
+                           "with a collect() method, or run with workers=1",
     # #2105, D1626: a snapshot log that dropped its oldest rows.
     "W_LOG_TRUNCATED": "raise simulation.log_history; to keep the run small, name the resources "
                        "whose log you read in simulation.log_resources",

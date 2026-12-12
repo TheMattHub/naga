@@ -221,6 +221,14 @@ def calc_kpis(env, *, warmup: float = 0.0, run_id: Optional[int] = None) -> dict
            if routed(env.ctx) else {}),
         **({"link_flow": summarize_links(env, warmup=warmup, run_id=run_id)}
            if getattr(env.ctx, "area_links", None) else {}),
+        # D1795, the D732 rule: only a model with a PICKCELL, a
+        # FLOWBELT, or a belt with `zones` has each frame, so every other model keeps its keys.
+        **({"pickcell_summary": summarize_pick_cells(env, warmup=warmup, run_id=run_id)}
+           if getattr(env.ctx.pick_cells, "cells", None) else {}),
+        **({"flowbelt_summary": summarize_flow_belts(env, warmup=warmup, run_id=run_id)}
+           if env.ctx.flow_belts else {}),
+        **({"flowbelt_zones": summarize_flow_zones(env, warmup=warmup, run_id=run_id)}
+           if any(b.zones for b in env.ctx.flow_belts.values()) else {}),
         # Automation sub-project 2 (D164-D165), the same rule: EMPTY with their
         # fixed columns for a model with no charger and no battery fleet.
         "charging_summary": summarize_charging(env, warmup=warmup, run_id=run_id),
@@ -1283,6 +1291,62 @@ def summarize_batteries(env, *, warmup: float = 0.0, run_id: Optional[int] = Non
 _TENDING_SUMMARY_COLS = ["Run", "Station", "Fleet", "Picks", "Places", "Exchanges",
                          "Avg Pick Time", "Avg Place Time", "Avg Loaded Wait",
                          "Avg Blocked For Pick", "Avg Stay"]
+
+
+_PICKCELL_COLS = ["Run", "Cell", "Moves", "Cycles", "Min Cycle", "Avg Cycle", "Max Cycle",
+                  "Avg Cycle Path", "Max Cycle Path", "Manoeuvres Per Min",
+                  "Max Manoeuvres Per Min", "Min Manoeuvres Per Min", "First Move"]
+_FLOWBELT_COLS = ["Run", "Belt", "Missed", "Rejected", "Missed Per Min", "Full Carriers",
+                  "Partial Carriers", "Empty Carriers", "Min Missed Travel", "Avg Missed Travel",
+                  "Max Missed Travel", "Min Placed Travel", "Avg Placed Travel",
+                  "Max Placed Travel"]
+_FLOWBELT_ZONE_COLS = ["Run", "Belt", "Zone", "From", "To", "Missed"]
+
+
+def _seconds_per_unit(env) -> float:
+    from nagasim.core.timeunits import conversion_factor
+    return conversion_factor("time", env.ctx.time_unit, "seconds")
+
+
+def summarize_pick_cells(env, *, warmup: float = 0.0,
+                         run_id: Optional[int] = None) -> pd.DataFrame:
+    """The "pickcell_summary" frame (D1795): one row per PICKCELL, `pickplace.cell_kpis`
+    over its moves in the window. Times in the model's unit, paths in metres."""
+    from nagasim.core.pickplace import cell_kpis
+    t0, t1 = observed_window(env, warmup)
+    sec = _seconds_per_unit(env)
+    rows = [{"Run": run_id, "Cell": c.name, **cell_kpis(c.log, c.first_move, t0, t1, sec)}
+            for c in env.ctx.pick_cells.cells]
+    return _frame(rows, _PICKCELL_COLS)
+
+
+def summarize_flow_belts(env, *, warmup: float = 0.0,
+                         run_id: Optional[int] = None) -> pd.DataFrame:
+    """The "flowbelt_summary" frame (D1795): one row per FLOWBELT, `pickplace.belt_kpis`
+    over what fell off its end in the window."""
+    from nagasim.core.pickplace import belt_kpis
+    t0, t1 = observed_window(env, warmup)
+    sec = _seconds_per_unit(env)
+    rows = [{"Run": run_id, "Belt": name,
+             **belt_kpis(b.missed, b.rejected, b.carriers_out, b.placed, t0, t1, sec)}
+            for name, b in env.ctx.flow_belts.items()]
+    return _frame(rows, _FLOWBELT_COLS)
+
+
+def summarize_flow_zones(env, *, warmup: float = 0.0,
+                         run_id: Optional[int] = None) -> pd.DataFrame:
+    """The "flowbelt_zones" frame (D1796): missed products by lateral zone, one row per zone
+    of each FLOWBELT with `zones`; From and To in metres from the belt's line, left positive."""
+    from nagasim.core.pickplace import zone_counts
+    t0, _t1 = observed_window(env, warmup)
+    rows = []
+    for name, b in env.ctx.flow_belts.items():
+        if not b.zones:
+            continue
+        laterals = [lat for t, lat, _travel in b.missed if t >= t0]
+        rows.extend({"Run": run_id, "Belt": name, "Zone": k, "From": lo, "To": hi, "Missed": n}
+                    for k, lo, hi, n in zone_counts(laterals, *b.zones))
+    return _frame(rows, _FLOWBELT_ZONE_COLS)
 
 
 def summarize_tending(env, *, run_id: Optional[int] = None) -> pd.DataFrame:

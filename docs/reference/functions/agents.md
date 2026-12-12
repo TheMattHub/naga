@@ -47,7 +47,7 @@ a population's live agents, those in a state (O(1)), or those whose categorical 
 
 Example: `COUNT("Pop", "Red")` gives 4.
 
-Used in the bundled models Nagel-Schreckenberg traffic (ring), Bass diffusion (agents), Machine agent with repair, SIR epidemic (agents) and 1 more.
+Used in the bundled models Nagel-Schreckenberg traffic (ring), Wolf-Sheep predation with grass (grid), Bass diffusion (agents), Machine agent with repair and 2 more.
 
 ## IS_LINKED
 

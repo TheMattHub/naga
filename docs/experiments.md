@@ -115,6 +115,28 @@ narrower than an independent comparison, because the shared sampling noise cance
 uses disjoint seed blocks per scenario and **Welch's** interval instead. "Significant" means the
 difference interval excludes 0.
 
+### Compare policies
+
+A decision policy can be a scenario of its own, so policies are compared like any other options: on paired seeds, against one of them as the benchmark. `--policies MODULE[:NAME]` names a dict `{scenario name: {decision point: controller}}` (NAME defaults to `POLICIES`) in an importable module, and `--baseline NAME` picks the scenario every difference is taken against. A key that is a stored scenario gets its controllers on top of its overrides; any other key runs as a scenario with no overrides. With `--baseline` the model as saved ("Baseline") runs only when it is named, and the benchmark runs first, so a study stopped early still has it. A policy file (`nagasim.policyfile`) is loaded inside the module with `load_policy_file`.
+
+<!-- no-run: needs a module of your own with a POLICIES dict on PYTHONPATH -->
+```console
+naga scenarios lost_sales_policy --policies my_policies --baseline "base stock 28" --kpi user/period_cost --report policies.html
+```
+
+The comparison then has, for every KPI and policy, Mean, LB, UB, Diff vs baseline, Diff LB, Diff UB, **Gap %** and Significant. Gap % is the difference as a percentage of the baseline's mean (empty when that mean is 0), so a positive gap means higher than the benchmark, which is worse for a cost. Its interval is the difference's interval scaled by the same number; it treats the benchmark's mean as fixed, so with few replications the true interval is wider. The report draws one "Gap to" bar chart per KPI (the `--kpi` list, else the model's own statistics), with that interval as the error bar. The Python call is `experiments.run_scenarios(model, policies={...}, baseline="base stock 28")`, and the agent tool `run_scenarios` takes `policies` and `baseline` too. Two rules keep the comparison honest. A controller key that names no Policy-mode DECIDE of its scenario (for `--controllers`, of any scenario) is refused before any run, and `--policies` with `--controllers` is refused. A controller is one object per scenario in a serial run and a pickled copy per replication in a worker pool, so a controller that keeps state across runs can differ between the two, and a pool says so in a warning. The built-in `roundrobin` and `random` keep state across the replications of a serial run.
+
+A controller that counts or learns is given as a factory, so each run gets its own. A factory is a class or a zero-argument function (a `functools.partial` will do) where a controller would go, and it is called once per run, serial or pooled. When the controller defines `collect()` returning a dict, each run's dict is kept with that run's results: `study.controller_state[scenario]` is a list aligned with `study.seeds[scenario]`, and `run_model` puts the same list on `results.controller_state`. With a factory the numbers are identical serial and pooled, because a pooled run sends back its copy's dict rather than the copy; one object shared by a serial run's replications gives cumulative dicts. A worker pool that runs a controller object, not a factory, works on pickled copies, so the object itself is not updated: the study logs a warning and the results carry the problem `W_CONTROLLER_SHARED` in `run_problems`.
+
+<!-- no-run: needs a controller class of your own in an importable module -->
+```python
+policies = {"base stock 28": {"replenish": functools.partial(CountingOrderUpTo, 28)}}
+study = experiments.run_scenarios(model, policies=policies, baseline="base stock 28", workers=2)
+study.controller_state["base stock 28"]     # [{"replenish": {"decisions": 41}}, ...], one per replication
+```
+
+This keeps the per-run state as reliable as the KPIs it explains.
+
 ## Parallel workers, and when they help
 
 `--workers N` spreads work over a `ProcessPoolExecutor`. The unit of work is one replication of one

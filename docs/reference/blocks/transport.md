@@ -83,11 +83,11 @@ print(results["fleet_summary"].round(2).to_string(index=False))
 
 ## Used in
 
-Bundled models: [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md).
+Bundled models: [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md), [Emergency department: diagnostic pathway in 3D](../../gallery/services.md).
 
 Guides: [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Time units and transfer delays](../../modelling-guide/time-units.md), [A plant as a timeline](../../plant-timeline.md).
 
 ## See also
 
 - [All blocks](index.md), [KPI reference](../kpis.md), [Model file keys](../schema.md), [Model file format](../../model-file-format.md)
-- Same family (move): [BUFFER](buffer.md), [CONVEYOR](conveyor.md), [CONVEYOR_TRANSFER](conveyor-transfer.md), [STATION](station.md), [TRANSFER](transfer.md)
+- Same family (move): [BUFFER](buffer.md), [CONVEYOR](conveyor.md), [CONVEYOR_TRANSFER](conveyor-transfer.md), [FLOWBELT](flowbelt.md), [PICKCELL](pickcell.md), [STATION](station.md), [TRANSFER](transfer.md)

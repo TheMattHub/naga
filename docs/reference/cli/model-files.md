@@ -20,7 +20,7 @@ options:
 ## naga validate
 
 ```text
-usage: naga validate [-h] [--json] model
+usage: naga validate [-h] [--json] [--layout] model
 
 Validate a model file and report structured problems (code, severity, path,
 hint).
@@ -32,6 +32,8 @@ positional arguments:
 options:
   -h, --help  show this help message and exit
   --json      emit the problems as a JSON array instead of one line each
+  --layout    also check the process canvas: things closer than 20 units
+              (W_LAYOUT_OVERLAP, a warning)
 ```
 
 ## naga fmt

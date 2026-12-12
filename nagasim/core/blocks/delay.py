@@ -1,7 +1,7 @@
 import logging
 
 from nagasim.core.base_process import BaseProcess
-from nagasim.core.block_spec import BlockSpec, DIST_PARAMS
+from nagasim.core.block_spec import BlockSpec, DIST_PARAMS, STATION_PARAM
 from nagasim.core.distributions import StochasticDistribution
 
 log = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ class Delay(BaseProcess):
 
 SPEC = BlockSpec(
     type_name="DELAY", cls=Delay,
-    params=DIST_PARAMS,
+    params=(*DIST_PARAMS, STATION_PARAM),
     factory=lambda env, block: Delay(env, block, delay=1),
     family="work",
     duration=True, holding=True, service=True,

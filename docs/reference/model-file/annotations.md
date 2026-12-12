@@ -35,6 +35,7 @@ A crane's lift is any traced move with a duration between two blocks it serves. 
 | `opacity` | number |  |  |  | How opaque the item is, from 0 (clear) to 1 (solid). |
 | `label` | string |  |  |  | The words before a counter's value. |
 | `unit` | string |  |  |  | The words after a counter's value. |
+| `empty` | string |  |  |  | The words a counter shows after its label while it has no value, such as free (default: -- and its unit). |
 | `decimals` | integer |  |  |  | The decimals a counter shows, 0 to 4 (default 0). |
 | `source` | object |  |  |  | What a counter shows. |
 | `image` | object |  |  |  | The picture of an image item, embedded: svg text or a png data URI. |
@@ -56,6 +57,8 @@ m = nb.Model(annotations=[{'id': 'note_1', 'kind': 'text', 'position': [0, 100],
 ```
 
 ## Used in
+
+Bundled models: [Wolf-Sheep predation with grass (grid)](../../gallery/agent-based.md), [SIR epidemic (agents)](../../gallery/agent-based.md), [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Lost-sales inventory with a replenishment policy](../../gallery/supply-chain.md), [Bass diffusion](../../gallery/system-dynamics.md) and 1 more.
 
 Guides: [Model file format](../../model-file-format.md), [Submodels](../../modelling-guide/submodels.md), [Semantic diff](../../semantic-diff.md).
 

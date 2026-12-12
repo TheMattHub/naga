@@ -67,7 +67,7 @@ same file gives the same answer from the command line, Python or an agent.
   `naga export --python` to turn any model into that code.
 - **Outputs**: pandas frames, Excel, CSV, JSON, a self-contained HTML report, a recorded run to
   replay, and a viewer in which the engine itself runs in a browser.
-- **Agent tools**: 106 tools over MCP to build, validate, run, debug and analyse a model.
+- **Agent tools**: 108 tools over MCP to build, validate, run, debug and analyse a model.
 
 ## Quick start
 
@@ -117,8 +117,8 @@ hand; the `$schema` line gives completion in an editor that reads JSON Schema:
 
 ```json
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "create_1",
@@ -166,7 +166,7 @@ again. They are what you hand to the people who asked the question.
 
 ## Example models
 
-The package holds about sixty models: queues with a known analytical answer, job shops,
+The package holds more than sixty models: queues with a known analytical answer, job shops,
 warehouses with forklifts, an energy site, a biogas plant, a supply chain, system-dynamics
 classics, agent-based classics. Each runs as it is, and the documentation has a gallery of them
 with numbers from a run:
@@ -180,7 +180,7 @@ runs the submodels, the product's artwork is not included here.
 
 ## Use with an agent
 
-The engine ships 106 tools an agent can call to build, validate, run, debug and analyse a model, and two
+The engine ships 108 tools an agent can call to build, validate, run, debug and analyse a model, and two
 ways to offer them. An assistant's first step is the same on both: `naga skill` prints where the
 study guide is, and the guide's protocol starts with `study_start`.
 

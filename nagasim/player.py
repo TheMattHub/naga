@@ -508,8 +508,8 @@ function own(table, key) {
 
 function sampleIndex(times, t) {
   var last = times.length - 1, k;
-  if (last < 1 || !(times[last] > 0)) { return 0; }
-  k = Math.min(last, Math.max(0, Math.floor(t / times[last] * last)));
+  if (last < 1 || !(times[last] > times[0])) { return 0; }
+  k = Math.min(last, Math.max(0, Math.floor((t - times[0]) / (times[last] - times[0]) * last)));
   while (k < last && times[k + 1] <= t) { k += 1; }
   while (k > 0 && times[k] > t) { k -= 1; }
   return k;
@@ -709,7 +709,7 @@ function utilisation(run) {
     for (i = 0; i < count; i += 1) {
       if (lamps[i]) { lit[i] = true; }
       if (kindOf(lamps[i]) === "run") { busy[i] += times[k] - times[k - 1]; }
-      out[i].push(times[k] > 0 ? busy[i] / times[k] : 0);
+      out[i].push(times[k] > times[0] ? busy[i] / (times[k] - times[0]) : 0);
     }
   }
   return out.map(function (shares, index) { return lit[index] ? shares : null; });
@@ -886,6 +886,8 @@ function boot() {
 
   function run() { return own(data.runs, state.name); }
   function duration() { var times = run().t; return times[times.length - 1]; }
+  /* Where the tape starts: 0, or a window's start (D1900). */
+  function begin() { return run().t[0] || 0; }
   function ready(index) {
     var image = pics[index];
     return image && image.complete && image.naturalWidth > 0 ? image : null;
@@ -926,6 +928,38 @@ function boot() {
     ctx.fillText(text, x, y, w);
   }
 
+  /* D1850: a solid type as it is seen from the side, the editor's `animation.token_path`. */
+  var SOLID_2D = {
+    cube: function (x, y, r) {
+      var c = 0.866 * r, s = 0.5 * r;
+      ctx.moveTo(x, y - r); ctx.lineTo(x + c, y - s); ctx.lineTo(x + c, y + s); ctx.lineTo(x, y + r);
+      ctx.lineTo(x - c, y + s); ctx.lineTo(x - c, y - s); ctx.closePath();
+    },
+    sphere: function (x, y, r) {     /* D1854: the highlight wound the other way, left empty as the torus's hole */
+      ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.moveTo(x - 0.13 * r, y - 0.35 * r);
+      ctx.ellipse(x - 0.35 * r, y - 0.35 * r, 0.22 * r, 0.15 * r, 0, 0, 2 * Math.PI, true);
+    },
+    hemisphere: function (x, y, r) { ctx.arc(x, y + 0.45 * r, r, Math.PI, 2 * Math.PI); ctx.closePath(); },
+    cylinder: function (x, y, r) {
+      var w = 0.75 * r, e = 0.3 * r;
+      ctx.ellipse(x, y - r + e, w, e, 0, Math.PI, 2 * Math.PI);
+      ctx.lineTo(x + w, y + r - e); ctx.ellipse(x, y + r - e, w, e, 0, 0, Math.PI); ctx.closePath();
+    },
+    cone: function (x, y, r) {
+      var e = 0.3 * r;
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r - e); ctx.ellipse(x, y + r - e, r, e, 0, 0, Math.PI);
+      ctx.closePath();
+    },
+    capsule: function (x, y, r) {
+      var h = 0.55 * r;
+      ctx.arc(x - r + h, y, h, 0.5 * Math.PI, 1.5 * Math.PI); ctx.arc(x + r - h, y, h, 1.5 * Math.PI, 0.5 * Math.PI);
+      ctx.closePath();
+    },
+    torus: function (x, y, r) {      /* the hole wound the other way: a nonzero fill keeps it empty */
+      ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.moveTo(x + 0.45 * r, y); ctx.arc(x, y, 0.45 * r, 0, 2 * Math.PI, true);
+    }
+  };
+
   function token(x, y, type, radius) {
     var image = type ? ready(own(art.types, type.name)) : null;
     if (image) { ctx.drawImage(image, x - radius * 1.6, y - radius * 1.6, radius * 3.2, radius * 3.2); return; }
@@ -935,6 +969,8 @@ function boot() {
     } else if (type && type.shape === "triangle") {
       ctx.moveTo(x, y - radius); ctx.lineTo(x + radius, y + radius); ctx.lineTo(x - radius, y + radius);
       ctx.closePath();
+    } else if (type && own(SOLID_2D, type.shape)) {
+      own(SOLID_2D, type.shape)(x, y, radius);
     } else {
       ctx.arc(x, y, radius, 0, 2 * Math.PI);
     }
@@ -1423,7 +1459,8 @@ function boot() {
   function drawLanes() {
     var size = sized(strip), w = size.w, end = duration(), right = w - 8, shown = state.lanes.slice(0, MAX_LANES);
     var top = 6 + shown.length * ROW, peak = 0;
-    function tx(t) { return LEFT + (right - LEFT) * (end > 0 ? Math.min(1, t / end) : 0); }
+    var lo = begin();
+    function tx(t) { return LEFT + (right - LEFT) * (end > lo ? Math.min(1, Math.max(0, (t - lo) / (end - lo))) : 0); }
     pen.font = "11px " + FONT;
     pen.textBaseline = "middle";
     pen.textAlign = "left";
@@ -1478,7 +1515,7 @@ function boot() {
     if (frame.skipped) { text += tr("player.not_animated", {n: frame.skipped}); }
     el("clock").title = text;
     if (document.activeElement !== el("seek")) {
-      el("seek").value = duration() > 0 ? Math.round(1000 * t / duration()) : 0;
+      el("seek").value = duration() > begin() ? Math.round(1000 * (t - begin()) / (duration() - begin())) : 0;
     }
     el("now-t").textContent = fmt(t);
     el("now-wip").textContent = String(frame.kpi[0] - frame.kpi[1]);
@@ -1512,7 +1549,7 @@ function boot() {
   /* What does not move while a run plays: built when the run is chosen. */
   function chosen() {
     var current = run(), scene = current.scene, times = current.t, text, neck = current.neck, base, match;
-    state.t = Math.min(state.t, duration());
+    state.t = Math.min(Math.max(state.t, begin()), duration());
     state.shown = -1; state.slides = [];
     state.roles = roles(scene.blocks, scene.links);
     state.use = utilisation(current);
@@ -1553,8 +1590,9 @@ function boot() {
     el("neck").hidden = !neck && times.length < 2;
     state.queues = [];
     /* S4-15: a recording cut at its event limit says so beside the clock, not only in a fold. */
-    el("cut").hidden = !current.truncated;
-    el("cut").textContent = current.truncated ? tr("player.cut", {t: fmt(duration())}) : "";
+    el("cut").hidden = !current.truncated && !current.window;
+    el("cut").textContent = current.truncated ? tr("player.cut", {t: fmt(duration())}) :
+      current.window ? tr("player.window", {a: fmt(current.window[0]), b: fmt(current.window[1])}) : "";
     if (!neck && times.length > 1) { add("span", el("neck"), tr("player.no_neck")); }
     if (neck) {
       add("span", el("neck"), tr("player.neck", {name: scene.blocks[neck.block].label}), "callout-head");
@@ -1671,7 +1709,7 @@ function boot() {
     wake();
   });
   el("play").addEventListener("click", function () {
-    if (!state.playing && state.t >= duration()) { state.t = 0; }
+    if (!state.playing && state.t >= duration()) { state.t = begin(); }
     state.playing = !state.playing;
     el("play").textContent = tr(state.playing ? "player.pause" : "player.play");
     wake();
@@ -1686,17 +1724,17 @@ function boot() {
   el("back").addEventListener("click", function () { step(-1); });
   el("step").addEventListener("click", function () { step(1); });
   function seek(t) {
-    state.t = Math.min(duration(), Math.max(0, t));
+    state.t = Math.min(duration(), Math.max(begin(), t));
     state.slides = [];
     wake();
   }
-  el("seek").addEventListener("input", function () { seek(duration() * el("seek").value / 1000); });
+  el("seek").addEventListener("input", function () { seek(begin() + (duration() - begin()) * el("seek").value / 1000); });
   /* Dragging on the lanes seeks: x is time. Over a lane's label, its full name shows. */
   function drag(event) {
     var w = strip.clientWidth - 8 - LEFT;
     var lane = event.offsetX < LEFT ? state.lanes.slice(0, MAX_LANES)[Math.floor((event.offsetY - 6) / ROW)] : null;
     strip.title = lane ? lane.name : "";
-    if (state.seeking && w > 0) { seek(duration() * (event.offsetX - LEFT) / w); }
+    if (state.seeking && w > 0) { seek(begin() + (duration() - begin()) * (event.offsetX - LEFT) / w); }
   }
   strip.addEventListener("pointerdown", function (event) {
     state.seeking = true;
@@ -1706,7 +1744,7 @@ function boot() {
   strip.addEventListener("pointermove", drag);
   strip.addEventListener("pointerup", function () { state.seeking = false; });
   SPEEDS.forEach(function (speed) { add("option", el("speed"), speedLabel(speed)).value = String(speed); });
-  state.speed = defaultSpeed(duration() * unitS);
+  state.speed = defaultSpeed((duration() - begin()) * unitS);
   el("speed").value = String(state.speed);
   el("speed").addEventListener("change", function () { state.speed = Number(el("speed").value) || state.speed; });
   window.addEventListener("resize", wake);
@@ -2346,7 +2384,8 @@ def result_rows(layout, results, experiment, names) -> dict | None:
             mine = stats.get((kpi, name))
             if mine is None:
                 continue
-            base = stats.get((kpi, BASELINE)) if name != BASELINE and mine["diff"] is not None else None
+            bench = getattr(experiment, "baseline", BASELINE)       # D1911: the result's benchmark
+            base = stats.get((kpi, bench)) if name != bench and mine["diff"] is not None else None
             better = entry.get("better") or _BETTER.get(kpi)
             verdict = pct = None
             if base is not None and math.isfinite(mine["diff"]):
@@ -2446,10 +2485,12 @@ def _neck(run: dict, layout: dict | None = None) -> dict | None:
         if serves and wait > 0 and (best is None or wait > best[0]):
             best = (wait, index, down, blocked)
     # #1785: under NECK_MIN waiting on average the page would print "0.0 waiting": nothing to name.
-    if best is None or best[0] / times[-1] < NECK_MIN:
+    # A window's tape (D1900) averages over its own span, not from 0.
+    span = times[-1] - times[0] if times else 0.0
+    if best is None or span <= 0 or best[0] / span < NECK_MIN:
         return None
     wait, index, down, blocked = best
-    out = {"block": index, "wait": wait / times[-1], "down": down / wait, "blocked": blocked / wait}
+    out = {"block": index, "wait": wait / span, "down": down / wait, "blocked": blocked / wait}
     if layout is not None:
         name = run["scene"]["blocks"][index]["name"]
         own = next(((block.get("params") or {}).get("resource_name") for block in layout.get("blocks") or ()
@@ -2475,7 +2516,8 @@ def page_title(layout: dict, fallback: str = "Model") -> str:
 def build_player(layout: dict, recordings: dict, *, results=None, experiment=None,
                  title: str | None = None, view: str | None = None, pictures: dict | None = None,
                  samples: int = tape.SAMPLES, tokens: dict | None = None, start: str | None = None,
-                 path=None, asked=None, language: str | None = None, loop: bool = False) -> str:
+                 path=None, asked=None, language: str | None = None, loop: bool = False,
+                 window: tuple[float, float] | None = None) -> str:
     """Return the player page of *recordings*; write it to *path* when given. *language* is
     the page's (`pagetext.LANGUAGES`, default English; D1056): one language per file. *asked* is the
     recorded tool answers of the model (`Workspace.asked`): the trust card's input-data and
@@ -2494,6 +2536,8 @@ def build_player(layout: dict, recordings: dict, *, results=None, experiment=Non
     recording is the one the others are compared with; *start* is the one shown first
     (default: the first). *loop* makes playback wrap from the end to the warm-up's end
     and keep playing (D1542); the author picks the window by the run's start and length.
+    *window* `(t1, t2)` draws only that part of each recording (D1900, `TapeWriter.run`): every
+    sample falls inside it, the page says so, and a loop starts again at *t1*.
 
     Over `MAX_BYTES` the tapes are written again with half the *samples*, down to
     `tape.MIN_SAMPLES`; a ValueError says so when even that does not fit.
@@ -2501,7 +2545,7 @@ def build_player(layout: dict, recordings: dict, *, results=None, experiment=Non
     shell, tabs, runs_data = _prepare(
         layout, recordings, results=results, experiment=experiment, title=title, view=view,
         pictures=pictures, tokens=tokens, start=start, asked=asked, language=language, loop=loop,
-        script=SITE_SCRIPT if loop else SCRIPT)
+        script=SITE_SCRIPT if loop else SCRIPT, window=window)
 
     def page_of(count: int):
         page = _with_tabs(shell.replace("__TAPE__", embed(runs_data(count))), tabs)
@@ -2591,7 +2635,7 @@ def _warmup(layout, results, experiment, name) -> float:
 
 def _prepare(layout, recordings, *, results, experiment, title, view, pictures, tokens, start, asked,
              language, loop, script, bottom: str = "", connect: bool = False, rules: str | None = None,
-             max_tokens: int | None = None, max_moves: int | None = None):
+             max_tokens: int | None = None, max_moves: int | None = None, window=None):
     """What a mailed page and a hosted site share: the constant shell, the scenario tabs, and
     `runs_data(samples)`, the page's data with each run's tape at that many samples."""
     from nagasim.experiments import apply_overrides, scenarios_of
@@ -2601,6 +2645,10 @@ def _prepare(layout, recordings, *, results, experiment, title, view, pictures, 
     # The sentence a part that does not load shows is only in a page whose script can say it.
     areas = () if script == SCRIPT else ("site.",)
     view = view or tape.default_view(layout)
+    if view != "layout" and (pictures or {}).get("background") is not None:
+        # A floor plan is in plan units, the schematic in canvas units: drawn together, the page's
+        # fit takes both and a plan of metres shrinks to a corner of the canvas's box (#2207).
+        pictures = {key: value for key, value in pictures.items() if key != "background"}
     images, art = _art(with_building(layout, pictures, view))
     gx = _graphics(layout, view, images)
     # A bad token or language: refused first.
@@ -2635,7 +2683,8 @@ def _prepare(layout, recordings, *, results, experiment, title, view, pictures, 
             changed = overrides.get(name)
             model = apply_overrides(layout, changed) if changed else layout
             run = tape.TapeWriter(model, view, seats, max_tokens=max_tokens, max_moves=max_moves,
-                                  series=_counter_series(scenario_frames.get(name))).run(trace, samples)
+                                  series=_counter_series(scenario_frames.get(name))).run(
+                trace, samples, *(window or (None, None)))
             if name in seeds:
                 run["seed"], run["of"] = seeds[name]
             neck = _neck(run, model)
@@ -2655,8 +2704,9 @@ def _prepare(layout, recordings, *, results, experiment, title, view, pictures, 
             # the file's), so without results the loop starts at 0.
             data["loop"] = True
             # One loop start for every tab: the shown-first scenario's warm-up (accepted at C1).
-            data["loop_from"] = 0.0 if frames is None and experiment is None else _warmup(
-                layout, frames, experiment, first)
+            # A window (D1900) plays again from its own start.
+            data["loop_from"] = float(window[0]) if window else (
+                0.0 if frames is None and experiment is None else _warmup(layout, frames, experiment, first))
         return data
 
     return shell, tabs, runs_data

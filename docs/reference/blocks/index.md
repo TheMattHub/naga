@@ -18,10 +18,12 @@ One page per block type, from `nagasim/core/block_registry.py`: what it does, it
 | [DELAY](delay.md) | work | Pure waiting time (transit, curing, travel, a pause) that holds the entity for a sampled duration without using any machine, operator or other resource. |
 | [DISPOSE](dispose.md) | sink | End of the flow: parts, orders or customers leave the system here, and their throughput time and holding cost are recorded. |
 | [DUPLICATE](duplicate.md) | group | Makes copies of an entity, for example to model one job spawning several; the original goes on unchanged. |
+| [FLOWBELT](flowbelt.md) | move | Wide belt where products keep their place: each part rides at its own lateral offset and angle, parts never queue, and a part nobody takes falls off the end. |
 | [HOLD](hold.md) | control | Holds entities waiting in a queue until a named signal fires, a condition becomes true (a buffer has room, a machine is idle), or for good. |
 | [LOGIC](logic.md) | control | Custom routing written in Python: sends each entity to one of several outgoing links by your own rule when chance or a condition is not enough. |
 | [MATCH](match.md) | group | Waits until one entity of each of several kinds is present (a part and its kit, an order and its customer), then releases them together. |
 | [MOTION](motion.md) | work | Robot or cobot station whose service is a cycle of timed moves, picks, places and tool changes, so cycle time comes from motion data, not a distribution. |
+| [PICKCELL](pickcell.md) | move | Robot that picks products off flow belts into carriers. |
 | [PROCESS](process.md) | work | Machine, workstation or service step: a part, order or customer waits for a resource (machine, operator, server), is processed for a time, then frees it. |
 | [RECORD](record.md) | stats | Counts or measures something as entities pass (a count, a time between arrivals, a defect, a cost) in a user-named statistic, without delaying them. |
 | [RELEASE](release.md) | resource | Frees a machine, operator or other resource that an earlier SEIZE gave the entity, after an optional delay. |

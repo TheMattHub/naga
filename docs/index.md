@@ -62,7 +62,7 @@ law-check warnings, web pages to share (a replay and a viewer) and forecasts.
 
     Read the site as plain text, validate against the schema, call the tools.
 
-    [llms.txt](llms.txt), [llms-full.txt](https://thematthub.github.io/naga/llms-full.txt) (the whole site as one file), a Markdown copy of every page (its address with `.md`), the [JSON Schema](schema/model-v32.json) and the [agent tools](reference/tools.md)
+    [llms.txt](llms.txt), [llms-full.txt](https://thematthub.github.io/naga/llms-full.txt) (the whole site as one file), a Markdown copy of every page (its address with `.md`), the [JSON Schema](schema/model-v33.json) and the [agent tools](reference/tools.md)
 
 </div>
 
@@ -106,7 +106,7 @@ law-check warnings, web pages to share (a replay and a viewer) and forecasts.
 Whichever way you use, the model is the same JSON file, so what one person builds in Python an
 agent can check and a colleague can open.
 
-## What's new in 0.22
+## What's new in 0.23
 
 --8<-- "docs/whats-new.md:latest"
 

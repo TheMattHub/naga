@@ -19,7 +19,7 @@ import re
 from nagasim import pagetext
 
 __all__ = ["REFERENCE", "number", "interval_text", "interval_numbers", "kpi_label", "kpi_parts", "law_reasons",
-           "reference_name", "is_bookkeeping"]
+           "reference_name", "is_bookkeeping", "with_unit", "unit_gap", "ATTACHED_UNITS"]
 
 # The engine's name for the reference case (`experiments.BASELINE`); Open 2 of the journeys tier
 # rules it is the one word every page uses for it ("Baseline", never "base model" or "today").
@@ -48,6 +48,28 @@ def number(value, lang: str | None = None, digits: int = 4) -> str:
     if not _finite(value):
         return "-"
     return pagetext.number(_sig(float(value), digits), pagetext.table(lang))
+
+
+# A number tile writes its unit by one rule in every view (D1681): a short multiplier or symbol is
+# attached to the number ("4,9k", "62%"), any other unit follows a space ("723 kWh"). Written as
+# escapes so the module stays ASCII.
+ATTACHED_UNITS = ("k", "M", "G", "%", "\u2030", "\u00b0")
+
+
+def unit_gap(unit: str | None) -> str:
+    """"" before a unit of `ATTACHED_UNITS`, " " before any other, "" for no unit: the gap a view that draws
+    the number and the unit separately (the page's `.unit` span, a Qt tile's suffix) puts between them."""
+    unit = (unit or "").strip()
+    return "" if not unit or unit in ATTACHED_UNITS else " "
+
+
+def with_unit(text: str, unit: str | None) -> str:
+    """*text* (a formatted number) with its unit written by the one rule: "4,9" + "k" -> "4,9k", "723" +
+    "kWh" -> "723 kWh". No unit, or a "-" (no value), leaves *text* alone."""
+    unit = (unit or "").strip()
+    if not unit or text == "-":
+        return text
+    return text + unit_gap(unit) + unit
 
 
 def _glue(text: str, unit: str) -> str:

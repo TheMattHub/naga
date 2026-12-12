@@ -1,0 +1,697 @@
+{
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
+  "blocks": [
+    {
+      "name": "products",
+      "type": "CREATE",
+      "description": "Small flat products, one every 0.5 s, in single file",
+      "position": [
+        0.0,
+        0.0
+      ],
+      "layout_position": [
+        -4.0,
+        0.3
+      ],
+      "layer": "Flow logic",
+      "params": {
+        "e_type": "PRODUCT",
+        "dist_params": {
+          "value": 0.5
+        }
+      }
+    },
+    {
+      "name": "infeed",
+      "type": "CONVEYOR",
+      "description": "Product belt, 0.25 m/s; each delta meets a product at its own point (belt intercept); one no delta takes rides on",
+      "position": [
+        200.0,
+        0.0
+      ],
+      "layout_position": [
+        0.0,
+        0.3
+      ],
+      "params": {
+        "length": 8.0,
+        "speed": 0.25,
+        "spacing": 0.1,
+        "diverts": [
+          {
+            "at": 1.6,
+            "condition": "True",
+            "intercept": true,
+            "on_late": "pass"
+          },
+          {
+            "at": 2.8,
+            "condition": "True",
+            "intercept": true,
+            "on_late": "pass"
+          },
+          {
+            "at": 4.6,
+            "condition": "True",
+            "intercept": true,
+            "on_late": "pass"
+          },
+          {
+            "at": 5.8,
+            "condition": "True",
+            "intercept": true,
+            "on_late": "pass"
+          }
+        ],
+        "type": "belt",
+        "gap": 0.03
+      }
+    },
+    {
+      "name": "missed",
+      "type": "DISPOSE",
+      "description": "Missed products: none of the four deltas took them",
+      "position": [
+        1400.0,
+        0.0
+      ],
+      "layout_position": [
+        4.2,
+        0.3
+      ],
+      "layer": "Flow logic"
+    },
+    {
+      "name": "trays",
+      "type": "CREATE",
+      "description": "Empty trays of 2 x 3 pockets, one every 3 s (six products' worth)",
+      "position": [
+        0.0,
+        300.0
+      ],
+      "layout_position": [
+        -4.0,
+        -0.3
+      ],
+      "layer": "Flow logic",
+      "params": {
+        "e_type": "TRAY",
+        "dist_params": {
+          "value": 3.0
+        }
+      }
+    },
+    {
+      "name": "trays_out",
+      "type": "DISPOSE",
+      "description": "Trays leaving the line, counted by fill",
+      "position": [
+        1400.0,
+        300.0
+      ],
+      "layout_position": [
+        4.2,
+        -0.3
+      ],
+      "layer": "Flow logic"
+    },
+    {
+      "name": "tray_belt",
+      "type": "CONVEYOR",
+      "description": "Tray belt, 0.4 m/s: the trays ride under the four deltas without stopping; an eye past the last one retypes each tray by its fill",
+      "position": [
+        120.0,
+        300.0
+      ],
+      "layout_position": [
+        0.0,
+        -0.3
+      ],
+      "params": {
+        "length": 8.0,
+        "speed": 0.4,
+        "spacing": 0.37,
+        "eyes": [
+          {
+            "at": 6.4,
+            "assign": [
+              {
+                "target": "entity.e_type",
+                "expr": "IF(entity.items >= 6, \"TRAY_FULL\", \"TRAY_PART\")"
+              }
+            ]
+          }
+        ],
+        "type": "belt",
+        "gap": 0.04
+      }
+    },
+    {
+      "name": "delta_1",
+      "type": "BATCH",
+      "description": "Delta 1 (pair 1): a three-cup tool picks up to three products, then places them in one row of a tray riding past under it",
+      "position": [
+        200.0,
+        150.0
+      ],
+      "layout_position": [
+        -2.4,
+        -0.3
+      ],
+      "asset_3d": "automation/delta_picker",
+      "params": {
+        "batch_size": 6,
+        "batched_entity_type": "TRAY",
+        "carrier_type": "TRAY",
+        "pattern": "TRAY_2X3",
+        "robot": "Delta picker",
+        "robot_at": [
+          0.0,
+          0.3,
+          0.0
+        ],
+        "targets": {
+          "product": {
+            "belt": "infeed",
+            "divert": 0,
+            "z": 0.792
+          },
+          "wait": {
+            "on": "delta_1",
+            "offset": [
+              0.0,
+              0.3,
+              0.892
+            ]
+          }
+        },
+        "segments": [
+          {
+            "kind": "ptp",
+            "to": "product"
+          },
+          {
+            "kind": "pick",
+            "time": 0.1
+          },
+          {
+            "kind": "ptp",
+            "to": "slot_above"
+          },
+          {
+            "kind": "ptp",
+            "to": "slot"
+          },
+          {
+            "kind": "place",
+            "time": 0.1
+          },
+          {
+            "kind": "ptp",
+            "to": "wait"
+          }
+        ],
+        "approach": 0.05,
+        "on": {
+          "belt": "tray_belt",
+          "at": 1.35,
+          "length": 0.5,
+          "mode": "pass"
+        }
+      }
+    },
+    {
+      "name": "delta_2",
+      "type": "BATCH",
+      "description": "Delta 2 (pair 1): a three-cup tool picks up to three products, then places them in one row of a tray riding past under it",
+      "position": [
+        450.0,
+        150.0
+      ],
+      "layout_position": [
+        -1.2,
+        -0.3
+      ],
+      "asset_3d": "automation/delta_picker",
+      "params": {
+        "batch_size": 6,
+        "batched_entity_type": "TRAY",
+        "carrier_type": "TRAY",
+        "pattern": "TRAY_2X3",
+        "robot": "Delta picker",
+        "robot_at": [
+          0.0,
+          0.3,
+          0.0
+        ],
+        "targets": {
+          "product": {
+            "belt": "infeed",
+            "divert": 1,
+            "z": 0.792
+          },
+          "wait": {
+            "on": "delta_2",
+            "offset": [
+              0.0,
+              0.3,
+              0.892
+            ]
+          }
+        },
+        "segments": [
+          {
+            "kind": "ptp",
+            "to": "product"
+          },
+          {
+            "kind": "pick",
+            "time": 0.1
+          },
+          {
+            "kind": "ptp",
+            "to": "slot_above"
+          },
+          {
+            "kind": "ptp",
+            "to": "slot"
+          },
+          {
+            "kind": "place",
+            "time": 0.1
+          },
+          {
+            "kind": "ptp",
+            "to": "wait"
+          }
+        ],
+        "approach": 0.05,
+        "on": {
+          "belt": "tray_belt",
+          "at": 2.55,
+          "length": 0.5,
+          "mode": "pass"
+        }
+      }
+    },
+    {
+      "name": "delta_3",
+      "type": "BATCH",
+      "description": "Delta 3 (pair 2): a three-cup tool picks up to three products, then places them in one row of a tray riding past under it",
+      "position": [
+        700.0,
+        150.0
+      ],
+      "layout_position": [
+        0.6,
+        -0.3
+      ],
+      "asset_3d": "automation/delta_picker",
+      "params": {
+        "batch_size": 6,
+        "batched_entity_type": "TRAY",
+        "carrier_type": "TRAY",
+        "pattern": "TRAY_2X3",
+        "robot": "Delta picker",
+        "robot_at": [
+          0.0,
+          0.3,
+          0.0
+        ],
+        "targets": {
+          "product": {
+            "belt": "infeed",
+            "divert": 2,
+            "z": 0.792
+          },
+          "wait": {
+            "on": "delta_3",
+            "offset": [
+              0.0,
+              0.3,
+              0.892
+            ]
+          }
+        },
+        "segments": [
+          {
+            "kind": "ptp",
+            "to": "product"
+          },
+          {
+            "kind": "pick",
+            "time": 0.1
+          },
+          {
+            "kind": "ptp",
+            "to": "slot_above"
+          },
+          {
+            "kind": "ptp",
+            "to": "slot"
+          },
+          {
+            "kind": "place",
+            "time": 0.1
+          },
+          {
+            "kind": "ptp",
+            "to": "wait"
+          }
+        ],
+        "approach": 0.05,
+        "on": {
+          "belt": "tray_belt",
+          "at": 4.35,
+          "length": 0.5,
+          "mode": "pass"
+        }
+      }
+    },
+    {
+      "name": "delta_4",
+      "type": "BATCH",
+      "description": "Delta 4 (pair 2): a three-cup tool picks up to three products, then places them in one row of a tray riding past under it",
+      "position": [
+        950.0,
+        150.0
+      ],
+      "layout_position": [
+        1.8,
+        -0.3
+      ],
+      "asset_3d": "automation/delta_picker",
+      "params": {
+        "batch_size": 6,
+        "batched_entity_type": "TRAY",
+        "carrier_type": "TRAY",
+        "pattern": "TRAY_2X3",
+        "robot": "Delta picker",
+        "robot_at": [
+          0.0,
+          0.3,
+          0.0
+        ],
+        "targets": {
+          "product": {
+            "belt": "infeed",
+            "divert": 3,
+            "z": 0.792
+          },
+          "wait": {
+            "on": "delta_4",
+            "offset": [
+              0.0,
+              0.3,
+              0.892
+            ]
+          }
+        },
+        "segments": [
+          {
+            "kind": "ptp",
+            "to": "product"
+          },
+          {
+            "kind": "pick",
+            "time": 0.1
+          },
+          {
+            "kind": "ptp",
+            "to": "slot_above"
+          },
+          {
+            "kind": "ptp",
+            "to": "slot"
+          },
+          {
+            "kind": "place",
+            "time": 0.1
+          },
+          {
+            "kind": "ptp",
+            "to": "wait"
+          }
+        ],
+        "approach": 0.05,
+        "on": {
+          "belt": "tray_belt",
+          "at": 5.55,
+          "length": 0.5,
+          "mode": "pass"
+        }
+      }
+    }
+  ],
+  "links": [
+    {
+      "source": "products",
+      "target": "infeed"
+    },
+    {
+      "source": "infeed",
+      "target": "missed"
+    },
+    {
+      "source": "trays",
+      "target": "tray_belt"
+    },
+    {
+      "source": "tray_belt",
+      "target": "trays_out"
+    },
+    {
+      "source": "infeed",
+      "target": "delta_1"
+    },
+    {
+      "source": "infeed",
+      "target": "delta_2"
+    },
+    {
+      "source": "infeed",
+      "target": "delta_3"
+    },
+    {
+      "source": "infeed",
+      "target": "delta_4"
+    }
+  ],
+  "entities": [
+    {
+      "name": "PRODUCT",
+      "shape": "hemisphere",
+      "color": "#E8A33D",
+      "size": {
+        "length": 0.07,
+        "width": 0.07,
+        "height": 0.03
+      }
+    },
+    {
+      "name": "TRAY",
+      "color": "#3F6FB5",
+      "size": {
+        "length": 0.34,
+        "width": 0.24,
+        "height": 0.025
+      },
+      "carrier": {
+        "shape": "tray",
+        "slots": {
+          "grid": {
+            "rows": 2,
+            "cols": 3,
+            "pitch": [
+              0.1,
+              0.1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "TRAY_PART",
+      "color": "#E3B23C",
+      "size": {
+        "length": 0.34,
+        "width": 0.24,
+        "height": 0.025
+      },
+      "carrier": {
+        "shape": "tray",
+        "slots": {
+          "grid": {
+            "rows": 2,
+            "cols": 3,
+            "pitch": [
+              0.1,
+              0.1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "TRAY_FULL",
+      "color": "#4C9A5B",
+      "size": {
+        "length": 0.34,
+        "width": 0.24,
+        "height": 0.025
+      },
+      "carrier": {
+        "shape": "tray",
+        "slots": {
+          "grid": {
+            "rows": 2,
+            "cols": 3,
+            "pitch": [
+              0.1,
+              0.1
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "robots": [
+    {
+      "name": "Delta picker",
+      "structure": "delta",
+      "params": {
+        "mount_height": 1.65,
+        "base_radius": 0.2,
+        "effector_radius": 0.06,
+        "upper_arm": 0.36,
+        "forearm": 0.8
+      },
+      "axes": [
+        {
+          "name": "a1",
+          "range": [
+            -30,
+            80
+          ],
+          "speed": 600,
+          "accel": 6000
+        },
+        {
+          "name": "a2",
+          "range": [
+            -30,
+            80
+          ],
+          "speed": 600,
+          "accel": 6000
+        },
+        {
+          "name": "a3",
+          "range": [
+            -30,
+            80
+          ],
+          "speed": 600,
+          "accel": 6000
+        },
+        {
+          "name": "a4",
+          "range": [
+            -180,
+            180
+          ],
+          "speed": 1200,
+          "accel": 12000
+        }
+      ],
+      "reach_m": 0.6,
+      "payload_max": 3,
+      "approximate": true,
+      "source": "A generic four-axis delta picker for small light products, round illustrative figures (no maker's datasheet): working radius 0.6 m, 3 kg, upper arms 600 deg/s with full speed in 0.1 s, the tool axis twice that.",
+      "tool": {
+        "xyz": [
+          0.0,
+          0.0,
+          0.1
+        ]
+      },
+      "home": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "pallet_patterns": [
+    {
+      "name": "TRAY_2X3",
+      "pallet": {
+        "length": 0.34,
+        "width": 0.24,
+        "deck_height": 0.772
+      },
+      "item": {
+        "length": 0.07,
+        "width": 0.07,
+        "height": 0.03,
+        "weight_kg": 0.05
+      },
+      "layers": {
+        "A": [
+          {
+            "x": -0.1,
+            "y": -0.05
+          },
+          {
+            "x": 0.0,
+            "y": -0.05
+          },
+          {
+            "x": 0.1,
+            "y": -0.05
+          },
+          {
+            "x": -0.1,
+            "y": 0.05
+          },
+          {
+            "x": 0.0,
+            "y": 0.05
+          },
+          {
+            "x": 0.1,
+            "y": 0.05
+          }
+        ]
+      },
+      "stack": [
+        {
+          "layer": "A"
+        }
+      ],
+      "limits": {
+        "layers": 1
+      }
+    }
+  ],
+  "info": {
+    "title": "Robot BATCHes on a pass-mode tray belt",
+    "category": "Manufacturing",
+    "description": "Small products ride an infeed belt under four delta robots, robot BATCHes each on a station of the tray belt in pass mode: a delta meets a product on the moving belt and places it in a pocket of a 2 x 3 tray while the tray rides past under it, one product a cycle. Trays leave retyped by their fill. The bundled pick line moved to PICKCELLs (D1878); this copy keeps a robot BATCH on a pass station running (D1933)."
+  },
+  "simulation": {
+    "time_limit": 600,
+    "warmup": 0,
+    "replications": 1,
+    "time_unit": "seconds"
+  },
+  "outputs": {},
+  "view": {
+    "layers": {
+      "Flow logic": false,
+      "tiles": false
+    }
+  }
+}

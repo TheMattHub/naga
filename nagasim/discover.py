@@ -1400,7 +1400,7 @@ def discover(source, *, time_unit: str = "minutes", routing: str = "auto",
     is read whole into memory, bounded by the ceilings (D554)."""
     from nagasim.core import schema
     from nagasim.core.document import ModelDocument
-    from nagasim.core.layout_tools import auto_layout
+    from nagasim.core.layout_tools import apply_arrangement, arrange
     from nagasim.modelfmt import minimal
 
     _check_time_unit(time_unit)
@@ -1502,7 +1502,7 @@ def discover(source, *, time_unit: str = "minutes", routing: str = "auto",
     if sequences_section:
         layout["sequences"] = sequences_section
     doc = ModelDocument(layout)
-    doc.move_blocks(auto_layout(doc))
+    apply_arrangement(doc, arrange(doc))
     layout = minimal(doc.to_layout())
     rules, rules_left = _route_rules(routes, block_of)
     if rules:
@@ -1657,6 +1657,10 @@ def main(argv=None) -> int:
     if args.report:
         Path(args.report).write_text(json.dumps(report, indent=2), encoding="utf-8")
     (sys.stdout if args.output else sys.stderr).write(report_text(report) + "\n")
+    # D1905: the layout warnings left, with the guideline; stderr keeps stdout the model.
+    from nagasim.core import layout_checks
+    for line in layout_checks.report_lines(layout):
+        print(line, file=sys.stderr)
     return 1 if any(p["severity"] == "error" for p in report["problems"]) else 0
 
 

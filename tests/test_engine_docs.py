@@ -48,6 +48,7 @@ def test_a_reference_page_is_the_generators(generate, tmp_path):
     assert not stale, f"{stale} {REGENERATE}"
 
 
+@pytest.mark.slow
 def test_the_reference_folder_holds_only_generated_pages(tmp_path):
     for generate in gen.REFERENCE:
         if generate is not gen.gen_kpis:        # the one that runs a model; its name is known

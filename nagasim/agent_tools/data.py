@@ -26,27 +26,18 @@ _document_args("resolve_data_bindings", model="Workspace name of the model to re
 def resolve_data_bindings(model: str, apply: bool = False) -> dict:
     """Read the model's data bindings and report what each one produced.
 
-    A binding is "this parameter comes from that column of that file", so this
-    is how a model's numbers come from measurements instead of guesses. Nothing
-    here raises: a source that is missing, refused or unreadable comes back as
-    a `problem` on its own row and simply is not applied.
+    A binding is "this parameter comes from that column of that file", so a model's numbers come
+    from measurements instead of guesses. Nothing here raises: a source that is missing, refused
+    or unreadable comes back as a `problem` on its own row and is not applied.
 
-    Files must be under the workspace root, and a `sql`/`json_url` source is
-    read only if the person who started this server allowed network access.
-    There is no argument that changes either: a refusal is final for you, and
-    its `problem` tells the HUMAN what to re-run if they want it.
+    Files must be under the workspace root, and a `sql`/`json_url` source is read only if the
+    person who started this server allowed network access. No argument changes either: a refusal
+    is final for you, and its `problem` tells the HUMAN what to re-run.
 
-    Call with `apply=true` to write the values into the model (undoable), or
-    leave it false to preview. `run_model` does not resolve bindings by
-    default, but its own `bind_data=true` argument resolves `series:` and
-    `orders` bindings at RUN TIME -- those two never get written into
-    the model file even with `apply=true` here; see the E_DATA_BINDING_TARGET
-    hint below.
-
-    A `value` is what the binding read, and it is data from outside: it is cut
-    to 200 rows and 200 characters a text, and `value_cut` then says how much
-    was left out ({"rows", "characters"}; null when nothing was). `apply=true`
-    still writes the whole value.
+    `apply=true` writes the values into the model (undoable); false previews. `series:` and
+    `orders` bindings are resolved at RUN TIME by `run_model(bind_data=true)` and never written
+    into the file. A `value` is data from outside, cut to 200 rows and 200 characters a text
+    (`value_cut` says how much; `apply=true` still writes the whole value).
     """
     doc, before = _open(model)
     from nagasim import databind
@@ -244,24 +235,19 @@ def input_uncertainty(model: str, inputs: list[dict], kpis: list[str] | None = N
                       max_seconds: float | None = None, overrides: list[dict] | None = None) -> dict:
     """How much of each KPI's spread comes from the data its inputs were fitted to.
 
-    Each input's data is resampled with replacement and refitted in the family of its
-    best fit (an arrival schedule's timestamps are resampled by whole cycles), and the
-    model runs once for the fit to all the data and once per resample, all on the same
-    replication seeds, so resamples differ only in their inputs. Nothing is saved to the
+    Each input's data is resampled with replacement and refitted in the family of its best
+    fit (an arrival schedule's timestamps by whole cycles); the model runs once for the fit to
+    all the data and once per resample, on the same replication seeds. Nothing is saved to the
     model. The runs are (resamples + 1) x replications, at most 2000.
 
-    Per KPI: "run_ci", the 95% interval over the replications; "input_interval", the
-    interval with the inputs' uncertainty too (it always holds run_ci; a KPI the inputs
-    do not move keeps zero width); "input_share", the inputs' part of the variance of the
-    KPI's mean, the inputs' part being the variance of the resample means on common
-    random numbers (more replications shrink the rest, only more data shrinks it). The
-    intervals rest on "resamples_used" resamples, said in "notes"; a resample that could
-    not be refitted is counted in "failed" and left out.
+    Per KPI: "run_ci", the 95% interval over the replications; "input_interval", the interval
+    with the inputs' uncertainty too (a KPI the inputs do not move keeps zero extra width);
+    "input_share", the inputs' part of the variance of the KPI's mean (more replications shrink
+    the rest, only more data shrinks it). "notes" gives "resamples_used"; a resample that could
+    not be refitted is counted in "failed".
 
-    With overrides (a change, as what_if takes it) each row is the change's difference
-    instead ("measure": "difference"): the baseline and the changed model run per resample on
-    the same seeds, so the interval is the difference's, not a level's. A later what_if on this
-    model quotes the latest answer in its "input_note".
+    With overrides (as what_if takes them) each row is the change's difference ("measure":
+    "difference") on the same seeds. A later what_if quotes the latest answer in "input_note".
     """
     specs, read = [], {}
     for entry in inputs or []:
@@ -437,37 +423,20 @@ def get_twin_monitor() -> dict:
     "cycle": int, "written": str | None, "model": dict, "forecast": dict, "comparison": list,
     "scores": dict})
 def get_twin_forecast() -> dict:
-    """The running twin's latest forecast, and how its earlier ones compare
-    with what the plant then did.
+    """The running twin's latest forecast, and how its earlier ones compare with what the
+    plant then did.
 
-    `forecast.status` is "ok", "running", "skipped" (a source is down),
-    "refused" (the model cannot be started from the plant's state: `reason`
-    and the monitor's problems say which kind), "failed" or "none"; with any
-    status but "ok" the record shown is the last good one. The record names
-    what it was computed from (`state` and `model` hashes, `seed`, `from`,
-    `horizon`, `replications`), so it can be reproduced; `finished` and `took`
-    (seconds) say when it could first be read and how long it ran. `kpis` are
-    end-of-horizon means with a confidence interval (`lb`, `ub`) and the 5-95%
-    band of single replications; `points` are predictions at stated times.
-    `comparison` sets each prediction whose time has come beside the observed
-    value: `inside` says whether it fell in the 5-95% band. `approximate` is
-    about counts of items inferred where the plant names none (`system/WIP`
-    then rests on estimates); a `block/<name>/out` row is what the plant's own
-    counter counted and is observed either way. `scores` sums those
-    comparisons by series and lead (how far ahead, in model time): `coverage`
-    is the share inside the band (`nominal`, 0.9, when the model is right; a
-    row with `whole` true holds whole numbers only and covers more than that
-    on a right model, so compare its `pinball`), `bias` the mean of observed
-    minus forecast mean, `error` the mean absolute error, `pinball` the
-    quantile loss of the band (lower is better). Never quote a row without
-    `basis` (forecasts, points, `missed` because the twin was late or a source
-    not ready, `lost` because a counter lost count, since when; `same_seed`
-    forecasts are not independent samples), and say `reason` when there are no
-    rows. Readings overlap in time: this is evidence in distribution, not a
-    test. When `forecast.actions` is there, the forecast ASSUMES actions a
-    person took through the twin's outbox are in the plant (`assumes` says so
-    in words; `get_twin_recommendations` lists them under `standing`): say so
-    whenever you quote such a forecast.
+    `forecast.status` is ok, running, skipped (a source is down), refused (the plant's state
+    cannot start the model: `reason` says), failed or none; any status but ok shows the last
+    good record. `kpis` are end-of-horizon means with a confidence interval and the 5-95%
+    band; `comparison` sets each due prediction beside the observed value (`inside` the band
+    or not); `approximate` marks counts inferred where the plant names none.
+
+    `scores` sum the comparisons by series and lead: `coverage` (share inside the band,
+    `nominal` 0.9; use `pinball` for whole-number rows), `bias`, `error`, `pinball` (lower is
+    better). Never quote a row without `basis`; say `reason` when there are no rows. This is
+    evidence in distribution, not a test. With `forecast.actions` the forecast ASSUMES actions
+    a person took through the outbox (`assumes`): say so when you quote it.
     """
     doc = _twin_result()
     forecast = doc.get("forecast") if isinstance(doc.get("forecast"), dict) else {}
@@ -486,36 +455,19 @@ def get_twin_forecast() -> dict:
 
 @tool(read_only=True, returns={"cycle": int, "written": str, "model": dict, "recommend": dict | None})
 def get_twin_recommendations() -> dict:
-    """What the running twin recommends now (what we should do), and what became of
-    its earlier advice. Read-only: this tool cannot deliver, approve, reject
-    or address a recommendation, and no tool can.
+    """What the running twin recommends now, and what became of its earlier advice.
+    Read-only: no tool can deliver, approve, reject or address a recommendation.
 
-    The person who started the twin gave it candidate actions and one KPI
-    (`kpi`, with `better`: "higher" or "lower"). After each forecast the twin
-    runs every candidate from the same plant state on the same random numbers
-    (`crn`) and sets it beside doing nothing. An item has its `action`
-    ({"verb", "target", "value"}), `baseline` and `with_action` (means of the
-    KPI), `effect` (the mean difference) with its 95% interval (`low`, `high`),
-    `confidence` (the share of replications in which the action did better)
-    and a `verdict`: "better" (the interval excludes no effect), "no_effect"
-    (it includes it: do not present this as a gain), "worse", "failed" or
-    "standing" (already taken). Only "better" items have a `rank`, an `id` and
-    a `status`: "proposed" (shown, not delivered), "delivered" (written to the
-    person's own outbox, unanswered), "taken", "rejected", "expired" or
-    "dropped". With `status` "none", say `reason`: "no_forecast" (a source is
-    down or the state was refused: see `get_twin_forecast`), "none_better",
-    "kpi", "replications" or "failed". `standing` lists the actions a person
-    took, which every later forecast now assumes until a person ends one
-    (`ended` lists those). `effects` is what the plant's
-    own counter then showed over one horizon (`observed`), and whether that fell
-    in the 5-95% band the twin gave (`inside_interval`); "missed", "lost" and
-    "not_observable" say why there is no number. This is what the model says,
-    in distribution: not a causal claim about the plant, and one effect outside
-    its band proves little. A proposal is acted on by a person, in their own
-    queue or in the editor; if asked to approve or send one, say that you
-    cannot.
-
-    `recommend` is null for a twin that was given no candidates.
+    The twin runs each candidate action the person gave it from the same plant state on the
+    same random numbers and sets it beside doing nothing, on one KPI (`kpi`, `better`: higher
+    or lower). An item has its `action`, `baseline`, `with_action`, `effect` with a 95%
+    interval, `confidence` and a `verdict`: "better", "no_effect" (not a gain),
+    worse, failed or standing (already taken). Only "better" items have a `rank`, an `id` and
+    a `status` (proposed, delivered, taken, rejected, expired, dropped). With `status` "none",
+    say `reason`. `standing` lists the actions a person took, which later forecasts assume.
+    `effects` compares what the plant's counter then showed with the twin's band
+    (`inside_interval`). This is the model in distribution, not a causal claim. If asked to
+    approve or send a proposal, say you cannot.
     """
     doc = _twin_result()
     said = doc.get("recommend") if isinstance(doc.get("recommend"), dict) else None

@@ -12,7 +12,8 @@ from nagasim.core.arealink import is_area_link
 from nagasim.core.utils import is_number
 from nagasim.core.block_registry import BLOCK_REGISTRY, duration_types, validate_params
 from nagasim.core.blocks.conveyor import exposed_variables
-from nagasim.core.blocks.create import ARRIVAL_MODES
+from nagasim.core.blocks.create import ARRIVAL_MODES, LANES_MODE
+from nagasim.core.flowbelt import check_lanes
 from nagasim.core.calendar import run_horizon, validate_calendar_structured
 from nagasim.core.conversions import (validate_conversion_expressions,
                                       validate_conversions_structured)
@@ -46,6 +47,7 @@ from nagasim.core.tables import validate_tables_structured
 from nagasim.core.timeseries_inputs import validate_timeseries_inputs_structured
 from nagasim.core.quantities import check_bounds, check_units
 from nagasim.core.timeunits import LENGTH_UNITS, UNITS
+from nagasim.settings import color_palette as palette
 
 
 def _hint_sections(function: str) -> str:
@@ -271,7 +273,8 @@ def _validate_log_resources(layout: dict, kept, problems: list) -> None:
     judged by name only once flattened."""
     if kept is None:
         return
-    if not isinstance(kept, list) or not kept or len(set(map(str, kept))) != len(kept)             or not all(isinstance(name, str) and name for name in kept):
+    if (not isinstance(kept, list) or not kept or len(set(map(str, kept))) != len(kept)
+            or not all(isinstance(name, str) and name for name in kept)):
         problems.append(problem(
             "E_LOG_RESOURCES", "simulation: log_resources must be a list of different resource, "
             "resource set or store names; name at least one", "/simulation/log_resources",
@@ -412,6 +415,16 @@ def _validate_entities(layout: dict, problems: list) -> None:
                                     f"/entities/{index}/holding_cost",
                                     hint="use 0 when WIP costs nothing to hold",
                                     fields={"case": "cost", "name": name}))
+        color = entry.get("color")
+        # An unknown name drew black in 3D (#2107); a warning, so a model that has one still loads.
+        if isinstance(color, str) and color.strip() and not palette.is_colour(color):
+            problems.append(problem(
+                "W_ENTITY_COLOR",
+                f"entity '{name}': colour '{color}' is no palette name (use one of "
+                f"{', '.join(sorted(palette.COLORS))}, or #rrggbb); it draws grey",
+                f"/entities/{index}/color",
+                hint="pick a name from the Colour list or write #rrggbb",
+                fields={"case": "unknown", "name": name, "color": color}))
 
 
 def _validate_record_stats(layout: dict, problems: list) -> None:
@@ -464,6 +477,14 @@ def _check_arrival_mode(problems: list, name: str, params: dict,
             f"{name}: unknown arrival_mode '{mode}' (expected one of {', '.join(ARRIVAL_MODES)})",
             f"{at}/arrival_mode", block=name, hint=f"use one of: {', '.join(ARRIVAL_MODES)}",
             fields={"case": "mode", "mode": mode}))
+        return
+    if mode == LANES_MODE:
+        for fault in check_lanes(params.get("lanes")):
+            problems.append(problem(
+                "E_ARRIVAL_LANES", f"{name}: {fault}", f"{at}/lanes", block=name,
+                hint="each lane needs \"intervals\", a list of times not all 0; see the "
+                     "CREATE reference for the other keys",
+                fields={"case": "lane", "fault": fault}))
         return
     if mode != "Schedule":
         return
@@ -1391,6 +1412,9 @@ def validate_layout_structured(layout: dict) -> list[Problem]:
                     f"{at}/params/population", block=name,
                     hint=f"declared: {', '.join(sorted(map(str, population_names))) or '(none)'}",
                     fields={"case": "a3_unknown", "population": pop_name}))
+        check = getattr(BLOCK_REGISTRY.get(btype), "check", None)
+        if check is not None:                  # a block's own checks (FLOWBELT, PICKCELL; D1935)
+            check(problems, name, params, f"{at}/params", layout)
         _check_sequence_names(problems, name, btype, params, sequence_steps, f"{at}/params")
 
         dist = params.get("distribution")

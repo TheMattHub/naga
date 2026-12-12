@@ -184,11 +184,11 @@ flowchart LR
 | KPI | Mean | 95% half-width |
 |---|---|---|
 | `system/Total Entities Completed` | 9,030 |  |
-| `system/Avg Throughput Time` | 544 |  |
-| `system/Avg Queue Length` | 482 |  |
-| `system/Avg Resource Usage %` | 35.2 |  |
-| `user/truck_gate_1/truck turn time` | 130 |  |
-| `system/Total Cost` | 182,000 |  |
+| `system/Avg Throughput Time` | 545 |  |
+| `system/Avg Queue Length` | 483 |  |
+| `system/Avg Resource Usage %` | 36.2 |  |
+| `user/truck_gate_1/truck turn time` | 118 |  |
+| `system/Total Cost` | 184,000 |  |
 
 ## Container terminal: quay to yard
 
@@ -246,10 +246,10 @@ flowchart LR
 | KPI | Mean | 95% half-width |
 |---|---|---|
 | `system/Total Entities Completed` | 9,030 |  |
-| `system/Avg Throughput Time` | 544 |  |
-| `system/Avg Queue Length` | 482 |  |
-| `system/Avg Resource Usage %` | 35.2 |  |
-| `user/truck_gate_1/truck turn time` | 130 |  |
+| `system/Avg Throughput Time` | 545 |  |
+| `system/Avg Queue Length` | 483 |  |
+| `system/Avg Resource Usage %` | 36.2 |  |
+| `user/truck_gate_1/truck turn time` | 118 |  |
 | `system/Total Cost` | 152,000 |  |
 
 ## Hub day: turnaround workload (crews, ground equipment, on-time departures)
@@ -321,14 +321,14 @@ flowchart LR
 | KPI | Mean | 95% half-width |
 |---|---|---|
 | `system/Total Entities Completed` | 306 | 19 |
-| `system/Avg Throughput Time` | 23.8 | 1.9 |
-| `system/Avg Queue Length` | 1.17 | 0.75 |
-| `system/Avg Resource Usage %` | 63.4 | 4.1 |
-| `system/Total Cost` | 3,700 | 73 |
+| `system/Avg Throughput Time` | 24.2 | 2.4 |
+| `system/Avg Queue Length` | 1.28 | 0.92 |
+| `system/Avg Resource Usage %` | 63.9 | 4.5 |
+| `system/Total Cost` | 3,720 | 87 |
 
 ## Order-driven warehouse (library assets)
 
-An order-driven warehouse built from the Logistics library alone: inbound trucks, a receiving dock, forklifts putting pallets away into two rack zones that HOLD them as stock, customer orders drawing that stock with backorders when it is short, order picking, a take-away belt and an outbound dock that consolidates truck loads. Inbound and outbound are two entity streams that meet at each zone's level; each asset brought its own network node when it was placed, and the aisles joining them are the only geometry drawn by hand.
+An order-driven warehouse built from library assets: inbound trucks, a receiving dock, forklifts putting pallets away into two pallet-rack zones that HOLD them as stock, customer orders drawing that stock with backorders when it is short, order picking, belt conveyors on the floor that carry each picked order to the outbound dock, and that dock consolidating truck loads. Inbound and outbound are two entity streams that meet at each zone's level; each asset brought its own network node when it was placed, and the aisles and the conveyors are the only geometry drawn by hand.
 
 ```console
 naga run warehouse_library --replications 3
@@ -345,35 +345,39 @@ flowchart LR
     b6["orders_bulk (SUBMODEL)"]
     b7["pick_zone_A (SUBMODEL)"]
     b8["pick_b (SUBMODEL)"]
-    b9["outbound_belt (SUBMODEL)"]
-    b10["shipping (SUBMODEL)"]
-    b11["forklifts (SUBMODEL)"]
-    b12["left_site (DISPOSE)"]
+    b9["shipping_dock (SUBMODEL)"]
+    b10["forklifts (SUBMODEL)"]
+    b11["left_site (DISPOSE)"]
+    b12["belt_from_pick_A (CONVEYOR)"]
+    b13["outbound_belt (CONVEYOR)"]
+    b14["rack_A (SUBMODEL)"]
+    b15["rack_B (SUBMODEL)"]
     b0 --> b2
     b1 --> b2
-    b2 --> b11
-    b3 --> b12
-    b4 --> b12
-    b11 --> b12
+    b2 --> b10
+    b3 --> b11
+    b4 --> b11
+    b10 --> b11
     b5 --> b7
     b6 --> b8
-    b7 --> b9
-    b8 --> b9
-    b9 --> b10
-    b10 --> b12
+    b9 --> b11
+    b12 --> b13
+    b7 --> b12
+    b8 --> b13
+    b13 --> b9
 ```
 
 3 replications, seed 0:
 
 | KPI | Mean | 95% half-width |
 |---|---|---|
-| `system/Total Entities Completed` | 436 | 33 |
-| `system/Avg Throughput Time` | 44.1 | 23 |
-| `system/Avg Queue Length` | 6.14 | 1.5 |
-| `system/Avg Resource Usage %` | 45.7 | 2.2 |
+| `system/Total Entities Completed` | 437 | 41 |
+| `system/Avg Throughput Time` | 44.2 | 23 |
+| `system/Avg Queue Length` | 6.04 | 1.3 |
+| `system/Avg Resource Usage %` | 45.8 | 2.2 |
 | `user/pick_zone_A/Log fill rate` | 0.977 | 0.077 |
-| `user/pick_zone_A/Log backorder time` | 0.24 | 0.89 |
+| `user/pick_zone_A/Log backorder time` | 0.243 | 0.9 |
 | `user/pick_b/Log fill rate` | 0.807 | 0.83 |
-| `level/zone_a/Log Zone stock/Average` | 12.8 | 9.7 |
+| `level/zone_a/Log Zone stock/Average` | 12.8 | 9.6 |
 | `level/zone_b/Log Zone stock/Average` | 29.6 | 54 |
 | `system/Total Cost` | 1,060 | 13 |

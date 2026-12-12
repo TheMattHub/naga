@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "nagel_schreckenberg",
@@ -186,5 +186,16 @@
     "description": "The Nagel-Schreckenberg traffic cellular automaton on a 60-cell ring (a 1-D torus grid, `size: [60, 1]`), its three rules written once as tick-local `let` values: `gap` (the free cells ahead, read by CELL_COUNT('$Cars', k, 0) for k = 1..5 -- an arbitrary-offset grid read), `v1 = min(v + 1, Vmax, gap)` (accelerate, then brake for the car ahead) and `vn`, v1 minus 1 with probability P when v1 > 0 -- ONE slowdown draw per car per tick, shared by the action that moves the car `vn` cells, the one that stores its speed and the one that records `flow_contrib = density * vn`, whose population mean IS the flow, with no derived-KPI step. Cars act in index order, which is ring order, so each reads the cells ahead before the car there moves (the parallel update NS defines); only the last car reads the first car's new cell across the wrap. With Vmax 5 and P 0.15 the flow-density curve peaks near density 0.1 (6 cars) and is far lower at density 0.8 (48 cars) -- the published shape. Vmax and P are this instance's own; the ring length and car count are fixed so the built-in oracle stays exact."
   },
   "simulation": {"time_limit": 150.0, "warmup": 0, "replications": 1},
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "agents",
+        "series": ["Cars"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

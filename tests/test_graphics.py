@@ -292,6 +292,12 @@ def test_counter_text():
     assert graphics.counter_text({"decimals": 2}, 3) == "3.00"                    # trimmed, no stray spaces
     assert graphics.counter_text({"label": "Out", "decimals": 1}, 4.26) == "Out 4.3"
     assert graphics.counter_text({}, None) == "--"
+    # D1722: a counter's own word for no value, said after its label and without its unit.
+    free = {"label": "Gate 7:", "unit": "min", "empty": "free"}
+    assert graphics.counter_text(free, None) == "Gate 7: free"
+    assert graphics.counter_text(free, 27) == "Gate 7: 27 min"
+    assert graphics.counter_text({**free, "empty": " "}, None) == "Gate 7: -- min"
+    assert graphics.check_graphic({**_counter(), "empty": 3}) != []
 
 
 def test_decimals_beyond_four_warn_and_read_as_zero(tmp_path):

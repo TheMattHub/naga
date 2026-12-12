@@ -14,3 +14,5 @@ class ToProcess(Controller):
 CONTROLLERS = {"route": ToProcess()}
 OTHER = {"route": ToProcess()}
 NOT_A_DICT = 3
+MISSPELT = {"rout": ToProcess()}
+DRIVEN = {"Driven": {"route": ToProcess()}}

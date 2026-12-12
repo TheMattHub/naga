@@ -73,11 +73,11 @@ print(round(results.kpi("level/Tank/Final"), 1), "units left in the tank after t
 
 ## Used in
 
-Bundled models: [Biogas plant (library assets)](../../gallery/energy.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [(s, S) inventory with backorders](../../gallery/supply-chain.md), [Two-echelon supply chain (library assets)](../../gallery/supply-chain.md).
+Bundled models: [Biogas plant (library assets)](../../gallery/energy.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [(s, S) inventory with backorders](../../gallery/supply-chain.md), [Lost-sales inventory with a replenishment policy](../../gallery/supply-chain.md), [Two-echelon supply chain (library assets)](../../gallery/supply-chain.md).
 
 Guides: [Continuous quantities: levels, flows and time-series inputs](../../modelling-guide/continuous-quantities.md), [Digital twin](../../digital-twin.md), [Agent-based modelling](../../agent-based-modelling.md), [Coming from Vensim](../../coming-from/vensim.md), [System dynamics](../../system-dynamics.md).
 
 ## See also
 
 - [All blocks](index.md), [KPI reference](../kpis.md), [Model file keys](../schema.md), [Model file format](../../model-file-format.md)
-- Same family (move): [BUFFER](buffer.md), [CONVEYOR](conveyor.md), [CONVEYOR_TRANSFER](conveyor-transfer.md), [STATION](station.md), [TRANSPORT](transport.md)
+- Same family (move): [BUFFER](buffer.md), [CONVEYOR](conveyor.md), [CONVEYOR_TRANSFER](conveyor-transfer.md), [FLOWBELT](flowbelt.md), [PICKCELL](pickcell.md), [STATION](station.md), [TRANSPORT](transport.md)

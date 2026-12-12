@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "weekly_review",
@@ -97,6 +97,110 @@
     {"name": "holding_unit_cost", "expr": "0.5"},
     {"name": "backorder_unit_cost", "expr": "1.5"},
     {"name": "service_level", "expr": "max(0, min(1, 1 + LEVEL(\"Inventory\") / 40))"}
+  ],
+  "annotations": [
+    {
+      "id": "text_1",
+      "kind": "text",
+      "text": "Supply line game: set the weekly order rate",
+      "position": [-120, -90],
+      "font_size": 22
+    },
+    {
+      "id": "text_2",
+      "kind": "text",
+      "text": "Customers buy 10 units a week, 16 from week 5. What you order\narrives about 3 weeks later. Play it with Run > Play as game;\na plain Run orders Low (8 a week) every week.",
+      "position": [-120, -35],
+      "font_size": 14
+    },
+    {"id": "frame_1", "kind": "frame", "title": "", "rect": [-120, 80, 900, 370]},
+    {
+      "id": "text_3",
+      "kind": "text",
+      "text": "1. Each week: how much to order",
+      "position": [-105, 83],
+      "font_size": 16
+    },
+    {
+      "id": "text_4",
+      "kind": "text",
+      "text": "The diamond asks you each week:\nLow 8, Medium 14 or High 22 units\na week. A slider fine-tunes it.",
+      "position": [-100, 330],
+      "font_size": 14
+    },
+    {"id": "frame_2", "kind": "frame", "title": "", "rect": [-120, 470, 440, 280]},
+    {
+      "id": "text_5",
+      "kind": "text",
+      "text": "2. Live values: press Run, then play",
+      "position": [-105, 473],
+      "font_size": 16
+    },
+    {
+      "id": "counter_1",
+      "kind": "counter",
+      "position": [-95, 520],
+      "label": "Stock",
+      "source": {"of": "expr", "expr": "LEVEL(\"Inventory\")"},
+      "decimals": 0,
+      "unit": "units",
+      "font_size": 16
+    },
+    {
+      "id": "counter_2",
+      "kind": "counter",
+      "position": [-95, 565],
+      "label": "On the way",
+      "source": {"of": "expr", "expr": "LEVEL(\"Supply Line\")"},
+      "decimals": 0,
+      "unit": "units",
+      "font_size": 16
+    },
+    {
+      "id": "counter_3",
+      "kind": "counter",
+      "position": [-95, 610],
+      "label": "Ordering",
+      "source": {"of": "expr", "expr": "orders"},
+      "decimals": 0,
+      "unit": "per week",
+      "font_size": 16
+    },
+    {
+      "id": "counter_4",
+      "kind": "counter",
+      "position": [-95, 655],
+      "label": "Demand",
+      "source": {"of": "expr", "expr": "AUX(\"customer_demand\")"},
+      "decimals": 0,
+      "unit": "per week",
+      "font_size": 16
+    },
+    {
+      "id": "counter_5",
+      "kind": "counter",
+      "position": [-95, 700],
+      "label": "Total cost",
+      "source": {"of": "expr", "expr": "LEVEL(\"Total Cost\")"},
+      "decimals": 0,
+      "unit": "",
+      "font_size": 16
+    },
+    {"id": "frame_3", "kind": "frame", "title": "", "rect": [340, 470, 440, 280]},
+    {
+      "id": "text_6",
+      "kind": "text",
+      "text": "3. What to watch",
+      "position": [355, 473],
+      "font_size": 16
+    },
+    {
+      "id": "text_7",
+      "kind": "text",
+      "text": "Stock below 0 is what you owe your\ncustomers: the backlog. Each week\na unit held costs 0.5 and a unit\nowed costs 1.5. Order too little\nand the backlog grows; too much\nand stock piles up. Ordering Low\nall along costs about 4,600.",
+      "position": [360, 515],
+      "font_size": 14
+    }
   ],
   "info": {
     "title": "Supply line: order-rate management game",

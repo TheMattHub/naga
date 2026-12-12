@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "bass_diffusion_1",
@@ -22,6 +22,102 @@
     {"name": "SD market potential", "expr": "1000"},
     {"name": "SD innovation coeff", "expr": "0.03"},
     {"name": "SD imitation coeff", "expr": "0.4"}
+  ],
+  "annotations": [
+    {
+      "id": "text_1",
+      "kind": "text",
+      "text": "Bass diffusion: how a new product is adopted",
+      "position": [-120, -205],
+      "font_size": 22
+    },
+    {
+      "id": "text_2",
+      "kind": "text",
+      "text": "A market of 1,000 potential buyers. Some buy on their own, most\nbecause others already have. Time is in minutes.",
+      "position": [-120, -150],
+      "font_size": 14
+    },
+    {"id": "frame_1", "kind": "frame", "title": "", "rect": [-120, -80, 450, 260]},
+    {
+      "id": "text_3",
+      "kind": "text",
+      "text": "1. The model: one block",
+      "position": [-105, -77],
+      "font_size": 16
+    },
+    {
+      "id": "text_4",
+      "kind": "text",
+      "text": "Double-click the block to open its\nstock-and-flow diagram: one stock,\nAdopters, filled by one flow.\nSelect it to edit the coefficients.",
+      "position": [-100, 60],
+      "font_size": 14
+    },
+    {"id": "frame_2", "kind": "frame", "title": "", "rect": [350, -80, 450, 260]},
+    {
+      "id": "text_5",
+      "kind": "text",
+      "text": "2. Live values: press Run, then play",
+      "position": [365, -77],
+      "font_size": 16
+    },
+    {
+      "id": "counter_1",
+      "kind": "counter",
+      "position": [375, -35],
+      "label": "Adopters",
+      "source": {"of": "expr", "expr": "LEVEL(\"bass_diffusion_1/SD Adopters\")"},
+      "decimals": 0,
+      "unit": "people",
+      "font_size": 16
+    },
+    {
+      "id": "counter_2",
+      "kind": "counter",
+      "position": [375, 15],
+      "label": "Not yet",
+      "source": {
+        "of": "expr",
+        "expr": "AUX(\"bass_diffusion_1/SD market potential\") - LEVEL(\"bass_diffusion_1/SD Adopters\")"
+      },
+      "decimals": 0,
+      "unit": "people",
+      "font_size": 16
+    },
+    {
+      "id": "counter_3",
+      "kind": "counter",
+      "position": [375, 65],
+      "label": "Adoption",
+      "source": {"of": "expr", "expr": "FLOW(\"bass_diffusion_1/SD adoption\")"},
+      "decimals": 0,
+      "unit": "per min",
+      "font_size": 16
+    },
+    {"id": "frame_3", "kind": "frame", "title": "", "rect": [-120, 200, 450, 170]},
+    {
+      "id": "text_6",
+      "kind": "text",
+      "text": "3. What to watch",
+      "position": [-105, 203],
+      "font_size": 16
+    },
+    {
+      "id": "text_7",
+      "kind": "text",
+      "text": "Adopters follows an S-curve. The\nadoption rate peaks near minute 6,\nat about 115 a minute, then dies\naway as the market fills up.",
+      "position": [-100, 240],
+      "font_size": 14
+    },
+    {"id": "frame_4", "kind": "frame", "title": "", "rect": [350, 200, 450, 170]},
+    {"id": "text_8", "kind": "text", "text": "4. Try this", "position": [365, 203], "font_size": 16},
+    {
+      "id": "text_9",
+      "kind": "text",
+      "text": "Innovation 0.03: buying on one's own.\nImitation 0.4: buying because others\nhave. Raise imitation and the curve\ngets steeper and peaks earlier.",
+      "position": [370, 240],
+      "font_size": 14
+    }
   ],
   "submodels": {
     "Bass diffusion": {
@@ -69,6 +165,7 @@
             "refers_to": ""
           }
         ],
+        "graphics": {"fill_source": "SD Adopters"},
         "owns": {
           "levels": ["SD Adopters"],
           "auxiliaries": ["SD market potential", "SD innovation coeff", "SD imitation coeff"],
@@ -120,5 +217,16 @@
     "replications": 1,
     "sd": {"dt": 0.05, "method": "rk4", "time_unit": "minutes"}
   },
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "sd",
+        "series": ["level/SD Adopters"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

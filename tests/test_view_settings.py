@@ -81,7 +81,7 @@ def test_set_view_round_trips_and_refuses_bad_values(tmp_path):
     assert T.call("set_view", model="m")["view"]["draw_guard"]["on"] is True
     (schema,) = [s for s in T.tool_schemas() if s["name"] == "set_view"]
     assert set(schema["input_schema"]["properties"]) == {"model", "queue_display", "draw_guard",
-                                                         "layers"}
+                                                         "layers", "charts"}
 
 
 @pytest.mark.parametrize("view, shown", [

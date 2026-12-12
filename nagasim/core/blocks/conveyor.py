@@ -145,7 +145,7 @@ import simpy
 
 from nagasim.core.arealink import real_target
 from nagasim.core.base_process import BaseProcess
-from nagasim.core.block_spec import BlockSpec, ParamSpec
+from nagasim.core.block_spec import BlockSpec, ParamSpec, renamed
 from nagasim.core.blocks._belt_one_load import BeltOneLoad
 from nagasim.core.blocks._belt_release import BeltRelease
 from nagasim.core.blocks import _belt_ahead
@@ -250,6 +250,7 @@ class Conveyor(BaseProcess):
         self.stops: list = []           # as declared: [(at, time, resource)] (D732)
         self.diverts: list = []         # as declared: [DivertSpec] (D851, D1343, A7)
         self.merges: list = []          # as declared: [(at, source block, priority)] (D854)
+        self._eye_hooks: dict = {}      # eye index -> callable(entity), `stations.wire`
         self.eyes: list = []            # as declared: [(at, edge, assign rows, signal)] (D1347)
         self._part_length = 0.0         # as declared; 0 means the spacing
         # D1368: as declared; the ride of a reversible belt, built with the cells
@@ -1728,6 +1729,8 @@ class Conveyor(BaseProcess):
             self.ctx.raise_signal(eye.signal)
         if eye.rows:
             apply_rows(self, entity, eye.rows, f"Block '{self.name}': eyes[{eye.index}].assign")
+        if self._eye_hooks and eye.index in self._eye_hooks:
+            self._eye_hooks[eye.index](entity)   # a pass station's window (D1864, `stations`)
         if self._reach:
             self._reached(entity)               # R5: its first eye here
 
@@ -2826,6 +2829,25 @@ class Conveyor(BaseProcess):
                              f"singulation or slug (E_CONVEYOR_RELEASE).")
 
 
+
+def rename_refs(params: dict, names: dict, keep=None) -> dict:
+    """*params* with `reverse_to` and each merge's `from` renamed through *names* (the port
+    "in" is never a block's name, D1368). With *keep* (a paste: the names copied), a merge
+    from a block outside it is dropped, its link not being copied. The same dict when
+    nothing changes (#2037, #2039)."""
+    out = dict(params)
+    merges = params.get("merges")
+    if isinstance(merges, list):
+        out["merges"] = [
+            {**m, "from": renamed(m.get("from"), names)}
+            if isinstance(m, dict) and renamed(m.get("from"), names) else m for m in merges
+            if keep is None or not (isinstance(m, dict) and isinstance(m.get("from"), str)
+                                    and m["from"] not in keep)]
+    target = params.get("reverse_to")
+    if isinstance(target, str) and target.strip() != "in" and renamed(target, names):
+        out["reverse_to"] = renamed(target, names)
+    return params if out == params else out
+
 SPEC = BlockSpec(
     type_name="CONVEYOR", cls=Conveyor,
     params=(
@@ -3037,6 +3059,8 @@ SPEC = BlockSpec(
     ),
     factory=lambda env, block: Conveyor(env, block),
     family="move",
+    floor_posed=True,
+    rename_refs=rename_refs,
 )
 
 

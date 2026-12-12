@@ -15,9 +15,10 @@ from nagasim.core import sections
 from nagasim.settings.config import LEGACY_BLOCK_W, LEGACY_BLOCK_H
 
 
-CURRENT_VERSION = 32   # 30: unknown top-level keys kept, info.written_by (D1193)
+CURRENT_VERSION = 33   # 30: unknown top-level keys kept, info.written_by (D1193)
 # 31: conveyor path, types, item size, ports, TRANSFER (conveyor system A)
 # 32: a link's one time field: transfer_time becomes the delay (conveyor A2, D1391)
+# 33: a BATCH's multi-pick `picks`, `tool` and `work_height` removed (D1933)
 
 
 # Keys a model file may carry but must never be OBEYED (ARCHITECTURE 7.4: a
@@ -115,6 +116,92 @@ def _migrate_link_time(link) -> None:
     if value:
         link["delay"] = {"distribution": "Constant", "dist_params": {"value": value},
                          **({"time_unit": unit} if unit is not None else {})}
+
+
+# v32 -> v33 (D1933): the robot BATCH's multi-pick params are gone.
+_BATCH_REMOVED = ("picks", "tool", "work_height")
+_REMOVED_HINT = "a PICKCELL over FLOWBELTs picks parts off a moving belt"
+
+
+def _batch_removed_params(blocks, where: str, at: str, refused: list) -> None:
+    """v32 -> v33 (D1933), in place: a BATCH's `picks`, `tool` and `work_height` go. A value
+    that did nothing (picks 0 or 1, an empty tool, work_height 0, the defaults an editor
+    wrote) is dropped; any other may have changed the run (more parts a cycle, raised slots),
+    so the file is refused rather than run differently: *refused* gets one problem per block,
+    at *at* (E_PARAM_UNKNOWN, its own case `removed`)."""
+    from nagasim.core.problems import problem
+    for i, block in enumerate(blocks if isinstance(blocks, list) else ()):
+        if not isinstance(block, dict) or str(block.get("type", "")).upper() != "BATCH":
+            continue
+        params = block.get("params")
+        if not isinstance(params, dict):
+            continue
+        used = [key for key in _BATCH_REMOVED if key in params and not _inert(key, params[key])]
+        if used:
+            name = str(block.get("name", "?"))
+            refused.append(problem(
+                "E_PARAM_UNKNOWN",
+                f"BATCH '{name}'{where} sets {', '.join(used)}: the robot BATCH's multi-pick "
+                "tool was removed in schema 33 (D1933). Model a robot that picks parts off a "
+                "moving belt as a PICKCELL over FLOWBELTs, or delete these keys to load the "
+                "file with one part a cycle at floor height (raise the pattern's deck_height "
+                "to keep a work_height).",
+                f"{at}/blocks/{i}/params/{used[0]}", block=name, hint=_REMOVED_HINT,
+                fields={"case": "removed", "key": used[0]}))
+            continue
+        for key in _BATCH_REMOVED:
+            params.pop(key, None)
+
+
+def _scenario_removed_params(layout: dict, refused: list) -> None:
+    """v32 -> v33 (D1933), in place: a scenario override of a BATCH's removed key (a path
+    `blocks.<name>.params.<key>` or `submodels.<Definition>.blocks.<name>.params.<key>`, split
+    as overrides split it) is dropped when its value did nothing and refused otherwise."""
+    from nagasim.core.overrides import block_at
+    from nagasim.core.problems import problem
+    scenarios = layout.get("scenarios")
+    for j, scenario in enumerate(scenarios if isinstance(scenarios, list) else ()):
+        if not isinstance(scenario, dict) or not isinstance(scenario.get("overrides"), list):
+            continue
+        kept = []
+        for k, override in enumerate(scenario["overrides"]):
+            found = block_at(layout, override.get("path")) if isinstance(override, dict) else None
+            block, fields = found or ({}, [])
+            if (str(block.get("type", "")).upper() == "BATCH" and len(fields) == 2
+                    and fields[0] == "params" and fields[1] in _BATCH_REMOVED):
+                if not _inert(fields[1], override.get("value")):
+                    name = str(block.get("name", "?"))
+                    refused.append(problem(
+                        "E_PARAM_UNKNOWN",
+                        f"Scenario '{scenario.get('name', '?')}' sets {fields[1]} of BATCH "
+                        f"'{name}': the robot BATCH's multi-pick tool was removed in schema "
+                        "33 (D1933). Delete the override, or model the robot as a PICKCELL.",
+                        f"/scenarios/{j}/overrides/{k}/value", block=name, hint=_REMOVED_HINT,
+                        fields={"case": "removed", "key": fields[1]}))
+                    kept.append(override)
+                continue
+            kept.append(override)
+        scenario["overrides"] = kept
+
+
+def refusal_problems(exc: "ModelValidationError") -> list:
+    """The problems `naga validate` reports for a file `migrate` refused: the step's own
+    coded problems when it said where (D1933's removed BATCH keys), else one E_SCHEMA_VERSION
+    per message."""
+    if exc.structured:
+        return list(exc.structured)
+    from nagasim.core.problems import problem
+    return [problem("E_SCHEMA_VERSION", message, "/schema_version",
+                    hint="save the file from this build, or upgrade Naga")
+            for message in exc.problems]
+
+
+def _inert(key: str, value) -> bool:
+    if key == "picks":
+        return value in (0, 1, None, "") and not isinstance(value, bool)
+    if key == "tool":
+        return value in (None, {}, "")
+    return value in (0, 0.0, None, "") and not isinstance(value, bool)
 
 
 def _migrate_resource(resource: dict) -> dict:
@@ -224,6 +311,17 @@ def migrate(layout: dict) -> dict:
         if isinstance(definition, dict) and isinstance(definition.get("links"), list):
             for link in definition["links"]:
                 _migrate_link_time(link)
+    # v32 -> v33 for every file too (a BATCH pasted from an older file), before the defaults.
+    refused: list = []
+    _batch_removed_params(migrated.get("blocks"), "", "", refused)
+    for sub, definition in ((migrated.get("submodels") or {}).items()
+                            if isinstance(migrated.get("submodels"), dict) else ()):
+        if isinstance(definition, dict):
+            _batch_removed_params(definition.get("blocks"), f" in submodel '{sub}'",
+                                  f"/submodels/{sub}", refused)
+    _scenario_removed_params(migrated, refused)
+    if refused:
+        raise ModelValidationError([p.message for p in refused], refused)
     # The section defaults below run for a CURRENT-version file too (DEVLOG
     # #215): they are idempotent, and a file the editor saved without a newer
     # default (`simulation.energy_price`) must read the same as its older

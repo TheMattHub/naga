@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "inventory_delay3_1",
@@ -71,6 +71,7 @@
             "refers_to": ""
           }
         ],
+        "graphics": {"fill_source": "SD Inventory"},
         "owns": {
           "levels": ["SD Inventory", "SD On Order"],
           "auxiliaries": ["SD demand rate", "SD lead time"],
@@ -121,5 +122,23 @@
     "replications": 1,
     "sd": {"dt": 0.1, "method": "rk4", "time_unit": "minutes"}
   },
-  "outputs": {}
+  "outputs": {},
+  "view": {
+    "charts": [
+      {
+        "source": "sd",
+        "series": ["level/SD Inventory"],
+        "corner": "top_right",
+        "offset": [16, 16],
+        "size": [320, 180]
+      },
+      {
+        "source": "sd",
+        "series": ["level/SD On Order"],
+        "corner": "top_right",
+        "offset": [16, 204],
+        "size": [320, 180]
+      }
+    ]
+  }
 }

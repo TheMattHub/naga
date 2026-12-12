@@ -11,7 +11,11 @@ from nagasim.examples import model_path
 
 
 def _bundled(name):
-    return api.load_layout(model_path(name))
+    """The bundled model *name* with vehicle spacing off: a state from a plant cannot carry it
+    (D1735), and these tests are about what one does carry."""
+    model = api.load_layout(model_path(name))
+    (model.get("network") or {}).pop("traffic", None)
+    return model
 
 
 def _at(mapping):
@@ -122,7 +126,7 @@ def _manifests(doc):
 @pytest.mark.parametrize("name, times", [
     ("oven", (2.5, 6.2, 13.7, 20.1, 33.3, 47.95)), ("whole", (6.2, 13.7, 33.3)),
     ("pairs", (7.3, 15.7, 31.1)), ("mfg_line_library", (56.5, 700.3)),
-    ("warehouse_library", (36.3, 52.07, 300.3))])
+    ("warehouse_library", (36.3, 106.07, 300.3))])
 def test_a_batch_a_plant_shows_carries_the_members_its_manifest_names(name, times):
     """D461: a load in the oven with the parts that hold their tokens, a pair a MATCH formed,
     the bundled oven loads, trucks and truckloads: the members are the run's, and the state
@@ -227,7 +231,9 @@ def test_a_cobot_s_cycle_is_said_once_and_a_stale_one_ends_now():
     unit = mapper.snapshot()["vehicles"]["mobile_cobot_fleet_1/Auto Mobile cobots"][0]
     assert unit["cycle"] == ["pick", 1.0] and mapper.report()["counts"]["value"] == 2
     mapper.feed([{"source": "s", "key": key, "value": None, "source_time": 8.0, "received": 8.0}])
-    assert mapper.snapshot()["vehicles"] == {}          # idle, and no node said
+    # idle, and no node said: each stands at its start node (D1675), no cycle
+    vehicles = [v for fleet in mapper.snapshot()["vehicles"].values() for v in fleet]
+    assert vehicles and all(v["node"] and v["assumed"] and not v.get("cycle") for v in vehicles)
     model["simulation"]["deterministic"] = True
     doc, _problems, mapper, _events = _plant_at(model, 425.0)
     seen = dict(mapper.snapshot(), at=425.0)
@@ -296,7 +302,7 @@ def test_a_part_that_only_waited_for_a_cell_did_not_leave_the_belt_s_end():
 
 # ---------------------------------------------------------------- the twin
 @pytest.mark.parametrize("name, at, speed, kinds", [
-    ("warehouse_library", 508.5, 60.0, {"belt", "members", "transfer", "trip"}),
+    ("warehouse_library", 552.5, 60.0, {"belt", "members", "transfer", "trip"}),
     ("automation_floor", 200.5, 1.0, {"cycle", "members", "trip"})])
 @pytest.mark.slow
 def test_a_twin_forecasts_from_its_plant_and_is_scored(name, at, speed, kinds, tmp_path):

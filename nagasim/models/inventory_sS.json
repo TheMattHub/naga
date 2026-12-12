@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v32.json",
-  "schema_version": 32,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "schema_version": 33,
   "blocks": [
     {
       "name": "demand",
@@ -110,7 +110,7 @@
   "variables": [{"name": "stock_at_reorder", "initial": 0}],
   "entities": [
     {"name": "CUSTOMER", "shape": "circle", "color": "BLUE", "holding_cost": 0.0},
-    {"name": "AGENT", "shape": "square", "color": "GREY", "holding_cost": 0.0}
+    {"name": "AGENT", "shape": "square", "color": "GRAY", "holding_cost": 0.0}
   ],
   "levels": [
     {
