@@ -378,6 +378,8 @@ PROBLEM_CODES: dict[str, str] = {
                        "across blocks.",
     "E_PREEMPT_RESOURCE_SET": "preempt names a resource set; preemption works on one resource.",
     "E_ON_PREEMPT": "on_preempt is neither \"resume\" nor \"restart\".",
+    "E_PROCESS_ACTION": "A PROCESS block's action is not one of \"Seize Delay Release\", \"Seize "
+                        "Delay\", \"Delay Release\" or \"Delay\".",
     "W_PREEMPT_NO_PRIORITY": "preempt is set but every block seizing that resource uses the same "
                              "priority, so nothing can ever preempt anything.",
     # -- links and flow graph ----------------------------------------------
@@ -393,7 +395,8 @@ PROBLEM_CODES: dict[str, str] = {
     "E_DISPOSE_HAS_OUTPUT": "A DISPOSE block has an outgoing link.",
     "E_TOO_MANY_OUTPUTS": "A single-output block has more than one outgoing link.",
     "E_TERMINAL_NOT_DISPOSE": "A reachable block with no outgoing link is not a DISPOSE.",
-    "E_DECIDE_BRANCHES": "A DECIDE has more probs/conditions than outgoing links.",
+    "E_DECIDE_BRANCHES": "A DECIDE has more probs/conditions than outgoing links, or a "
+                         "condition's link goes to a submodel exit nobody linked.",
     "E_DECIDE_PROBS": "A DECIDE's chance probabilities do not fit its branches.",
     # -- controllable decisions (ROADMAP 3.7 A) ------------------------------
     "E_DECIDE_POLICY_NAME": "A Policy-mode DECIDE has an empty policy name.",
@@ -434,6 +437,40 @@ PROBLEM_CODES: dict[str, str] = {
     "E_RESOURCE_POWER_STATE": "A resource's \"power\" names a state that is not "
                               "busy/idle/blocked/down/off_shift.",
     "E_SET_RULE": "A resource set's selection rule is not a known one.",
+    "E_FAILURE_OPTION": "A failure's accrue, interrupt, repair_by, repair_fixed or "
+                        "repair_priority cannot run: an unknown value, a repair_by that is no "
+                        "declared resource or one the failure takes down, busy time on a unit "
+                        "of capacity above 1 or a fleet, a warm start of a busy-time clock.",
+    "W_FAILURE_INTERRUPT": "A failure with interrupt leave or hold on a resource a SEIZE block "
+                           "takes: a job holding it outside a PROCESS service is not "
+                           "interrupted.",
+    "E_LOT_DISPATCH": "A LOT_DISPATCH whose phases, areas, variants, operators or release_from "
+                      "cannot run: a phase with no variant, an area whose stations is not a "
+                      "resource set, an undeclared equipment or operator pool, a bad lot_size, "
+                      "a shift_schedule that is no capacity schedule, a pause_min above "
+                      "pause_max, an undeclared or shared plate pool, a pool that is a station, "
+                      "equipment or operator, plate_by naming a pool, plate_* with no plated "
+                      "area, a lot needing more plates than its area's limit.",
+    "W_LOT_DISPATCH_PLATES": "A LOT_DISPATCH plate pool that no RELEASE names, so its plates "
+                             "are never given back, or plate_limit with no wait_limit, where "
+                             "plates held by groups that each fall short of a lot stall the "
+                             "area for ever.",
+    "W_LOT_DISPATCH_FIT": "A LOT_DISPATCH variant whose lot needs more work than the longest "
+                          "window of its shift_schedule holds, so its lots never start, or "
+                          "only with its changeover, so its lots that switch type never start.",
+    "E_RELEASE_PLAN": "A CREATE in arrival mode Release whose release_rule or release_plan "
+                      "cannot run: an unknown rule, no rows, a row without e_type or a whole "
+                      "target, a Levelled row without per_day above 0, a CONWIP row without "
+                      "wip_cap.",
+    "E_RELEASE_ON": "A CREATE whose release_on pull cannot run: not in arrival mode Release, "
+                    "a release_rule other than Levelled, release_on that is not a "
+                    "LOT_DISPATCH or is missing, or release_on_area that is not one of its "
+                    "areas.",
+    "E_SEIZE_TOGETHER": "A seize together (SEIZE/PROCESS with_resources) the engine cannot "
+                        "serve: two names that can give the same unit, a fleet or a non-FIFO "
+                        "unit, quantity above 1, preemption, a PROCESS action that seizes "
+                        "nothing; or, elsewhere in the model, a block that preempts a grouped "
+                        "unit or initial_state entities.",
     "E_SET_EMPTY": "A resource set has no members.",
     "E_SET_MEMBER": "A resource set names a member that is not a declared resource.",
     "E_ENTITY_COST": "An entity type's holding_cost is not a number >= 0.",
@@ -565,15 +602,15 @@ PROBLEM_CODES: dict[str, str] = {
     # D1089: drawing only; neither changes a run.
     "E_QUEUE_ROW": "A block's queue_row is not {\"anchor\": [x, y], \"direction\": degrees}, "
                    "with x and y in -1..2 over the picture and 0 <= direction < 360, plus "
-                   "slots, frees, label, count_at and cell (a bad count_at or cell is "
-                   "W_VIEW_SETTING).",
+                   "slots, frees, label, count_at, cell and pad (a bad count_at, cell or pad "
+                   "is W_VIEW_SETTING).",
     "W_QUEUE_ROW_CROSSING": "A placed asset's drawn queue row (up to its queue capacity, at most "
                             "ten places 0.8 m apart) runs through another placed asset on the "
                             "floor plan; turn the row (queue_row) so the picture reads right.",
     # Checkpoint I3 (plan K1): drawing only, the run never reads `view`.
     "W_VIEW_SETTING": "A display setting (the view section's queue_display, layers, or "
                       "draw_guard's on, limit or limit_2d; a block's layer, or its queue_row "
-                      "count_at or cell) is not a value the editor accepts; the view uses that "
+                      "count_at, cell or pad) is not a value the editor accepts; the view uses that "
                       "setting's default until it is set again. Also: a dashboard widget named like "
                       "a graphic counter (@...), a block layer named like a layer kind, and a "
                       "building model where only some blocks have a layout_position (the layout "
@@ -583,7 +620,9 @@ PROBLEM_CODES: dict[str, str] = {
                           "lie on no wall line (D1041).",
     "W_BACKGROUND_MISSING": "The background image's path does not exist on disk (F3: this used "
                             "to be a plain string ModelDocument.problems() appended itself, not "
-                            "a schema check; same text, now a coded Problem).",
+                            "a schema check; same text, now a coded Problem), or is on a network "
+                            "share: outside the model's folder it is not read, inside it pages and "
+                            "exports leave it out.",
     # -- submodels -----------------------------------------------------------
     "E_SUBMODEL": "A submodel section problem reported while flattening.",
     "E_SUBMODEL_SCOPE": "SUB_ENTRY/SUB_EXIT used outside a submodel definition.",
@@ -606,6 +645,8 @@ PROBLEM_CODES: dict[str, str] = {
     "E_SUBMODEL_REPEAT": "A definition's repeat group or {i} placeholder is malformed.",
     "E_SUBMODEL_REPEAT_COUNT": "A repeat count is not an int in 0..500, or an optional group's "
                                "count is above 1.",
+    "W_REPEAT_DECIDE_OUTLETS": "A repeat group that drops a Condition DECIDE's outlet moves the "
+                               "DECIDE's later outlets to other branches.",
     "E_ITEM_CODE": "An item's code (a submodel definition's `code`) does not parse, lacks its class, "
                    "gives a hook the wrong arguments, defines none of the five hooks, or is too long.",
     "E_ITEM_HOOK": "An item's code is wired wrong: a LOGIC hook outside an item with code, a hook its "
@@ -792,6 +833,8 @@ PROBLEM_CODES: dict[str, str] = {
     "E_NETWORK_NODE_UNKNOWN": "A block's \"node\" param names a node the network does not "
                               "declare.",
     "E_NETWORK_UNREACHABLE": "Two places the model travels between are joined by no path.",
+    "E_NETWORK_SPACING_CAPACITY": "A network sets both traffic.spacing and a segment capacity: "
+                                  "two traffic rules, of which a run takes one.",
     "W_SEGMENT_DEADLOCK_RISK": "A two-way segment of capacity 1 on a network driven by more than "
                                "one vehicle: two meeting head-on can deadlock.",
     "W_NETWORK_LANE_NARROW": "Under vehicle spacing, a two-lane segment's lanes (`lane_width_m`) "
@@ -812,6 +855,8 @@ PROBLEM_CODES: dict[str, str] = {
     "E_FLEET_UNKNOWN": "A TRANSPORT block names a fleet the model does not declare.",
     "E_TRANSPORT_KEEP_ARM": "A TRANSPORT keeps its vehicle (keep_vehicle) on a fleet with an "
                             "arm; a cobot stays with its part through tending instead.",
+    "E_TRANSPORT_KEEP_CRANE": "A TRANSPORT keeps its vehicle (keep_vehicle) on a crane fleet; "
+                              "a crane ends every trip at its drop, where its slot is settled.",
     "W_TRANSPORT_KEEP_UNFREED": "Nothing downstream of a TRANSPORT with keep_vehicle frees the "
                                 "vehicle (no RELEASE naming the fleet, no TRANSPORT on it without "
                                 "keep_vehicle): it waits with the part until the part leaves.",
@@ -819,9 +864,10 @@ PROBLEM_CODES: dict[str, str] = {
                      "fleet.",
     "E_FLEET_UNITS":"A fleet's \"units\" is not a list of named units with skill lists, has "
                      "duplicate names, or disagrees with its count.",
-    "E_FLEET_MOTION": "A fleet's \"motion\" is not \"network\"/\"gantry\", a gantry's "
-                      "speed_x/speed_y/hoist_time is missing or invalid, or a gantry fleet is "
-                      "also kind \"worker\".",
+    "E_FLEET_MOTION": "A fleet's \"motion\" is not \"network\"/\"gantry\"/\"crane\", a "
+                      "gantry's or crane's speed_x/speed_y/hoist_time/accel is missing or invalid, "
+                      "a gantry or crane fleet is also kind \"worker\", or a crane fleet has more "
+                      "than one unit or load, a battery or an arm.",
     "E_WORKER_FLEET": "A SEIZE/PROCESS worker_fleet names no fleet of kind \"worker\".",
     "E_WORKER_SKILL_UNKNOWN": "A worker_skill that no unit of the worker fleet has.",
     "E_WORKER_NO_NODE": "A SEIZE/PROCESS with worker_fleet sits on no network node.",
@@ -887,6 +933,9 @@ PROBLEM_CODES: dict[str, str] = {
                  "kind, points < 1, "
                  "power_kw <= 0, a knee, taper_floor or efficiency outside 0-1, or is a swap "
                  "station without swap_time.",
+    "E_STORAGE": "A storage aisle has an empty or duplicate name, a bad count, size, rule or "
+                 "classes, an unknown node or level, or names no crane fleet (or one another "
+                 "aisle serves, or whose home is not its input/output node).",
     "E_CHARGER_UNKNOWN": "A fleet's battery names a charger the model does not declare.",
     "E_BATTERY_SCHEDULE": "A fleet's battery names a schedule the model does not declare.",
     "W_NO_CHARGER": "A battery fleet has no reachable charger of the kind its strategy needs.",
@@ -1029,8 +1078,7 @@ PROBLEM_CODES: dict[str, str] = {
                        "rows: its oldest rows were dropped, so it misses the start of the run.",
     "W_CONTROLLER_SHARED": "A study ran on a worker pool with a controller object (not a factory) for "
                            "a decision point: each replication ran on a pickled copy, so the "
-                           "object's own state was not updated and counts differ from a serial run "
-                           "(#2253, D1952).",
+                           "object's own state was not updated and counts differ from a serial run.",
     "E_LOG_RESOURCES": "simulation.log_resources is not a non-empty list of names, or names no "
                        "resource, resource set or store of the model.",
     "W_SAMPLES_NOTHING": "A run at log level series samples nothing: the model's "

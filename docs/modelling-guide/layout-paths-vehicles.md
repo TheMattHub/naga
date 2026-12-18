@@ -163,13 +163,56 @@ simply ranks by this same travel time instead of network distance. The `fleet_su
 columns still report the honest straight-line distance driven, never the (longer) sum the two
 axis moves would imply.
 
+### Storage aisles and stacker cranes
+
+A `storage` row gives the slots of an automated storage aisle a place, and a fleet with
+`"motion": "crane"` travels to them. The row names the aisle's crane fleet, its two nodes and
+its rack: `bays` x `slots_per_bay` slots of `slot_length_m` on each of `levels` levels of
+`slot_height_m`.
+
+```json
+{"storage": [{"name": "A1", "fleet": "Crane", "io_node": "IO", "node": "Rack",
+              "bays": 20, "levels": 8, "slots_per_bay": 1, "slot_length_m": 1.4,
+              "slot_height_m": 1.5, "rule": "random", "stock_level": "Rack stock"}],
+ "fleets": [{"name": "Crane", "motion": "crane", "speed": 3.0, "speed_x": 3.0,
+             "speed_y": 0.8, "accel_x": 0.5, "accel_y": 0.5, "home": "IO"}]}
+```
+
+A TRANSPORT on the crane to the rack's node stores: the aisle's rule picks a free slot (`random`;
+`class`, a band of the slots nearest in travel time picked by the entity's `class_attr`;
+`turnover`, the free slot nearest the entity's rank). A TRANSPORT from the rack's node retrieves
+a full slot. The crane moves along the aisle (`speed_x`) and up the rack (`speed_y`) at once, so
+a trip takes the slower axis plus `hoist_time`. Each axis accelerates at `accel_x`/`accel_y` in
+m/s^2, or moves at its speed from the start without one. The crane starts from where its last
+job left it, so a store followed by a retrieval is a dual command with no rule of its own. The
+stock level's start value is the opening stock, placed by the rule.
+
+A crane fleet has one crane carrying one load, its home is the input/output node, and its drive
+home is not interrupted. The `automated_storage_aisle` library asset is a ready-made aisle with a
+pick face that the crane refills.
+
+A crane fleet with no `speed_y` is a shuttle: it moves along its aisle only, so its aisle must
+have `levels: 1`. A shuttle aisle is one such row per level, each with its own shuttle, and a
+lift that carries totes between the levels and the input/output point. The library asset builds
+this when its `mode` is `shuttle`: one shuttle per level, a lift shared as a resource, and a small
+buffer on each level where retrieved totes wait for the lift. A store takes a level in proportion
+to its free slots and a retrieval in proportion to its full ones, so random storage spreads over
+the whole aisle as a crane's does, and "crane or shuttle?" is a scenario that changes only `mode`.
+Shuttles that change level, double-deep racks, moving a blocking tote and several items per tote
+are not modelled.
+
 ### What you get back
 
-`fleet_summary`: trips, loaded and empty distance, the split of vehicle time
-(loaded / empty / loading-unloading / held / idle) and the wait for a vehicle. `segment_summary`:
-traversals and distance driven per aisle -- where the kilometres actually went -- plus, for a
-segment with a `capacity`, **Wait Time** (total time vehicles stood waiting to enter it) and
-**Max Occupancy**.
+Two frames describe the fleets and the floor they drive on. `fleet_summary` gives trips, loaded
+and empty distance, the split of vehicle time (loaded / empty / loading-unloading / held / idle)
+and the wait for a vehicle. It also gives **Traffic Wait %**, the share of vehicle time spent
+standing for room on the floor, and **Passing Wait %**, the part of it spent waiting for vehicles
+that were moving: the only part another route could save. `segment_summary` gives traversals and
+distance driven per aisle, which shows where the kilometres went. Its **Wait Time** is the time
+vehicles stood waiting to drive along the segment, under a segment `capacity` or vehicle spacing,
+and **Max Occupancy** comes with a `capacity`. A wait counts against the segment the vehicle waits
+to drive along, and only after the warm-up. Where nothing tracks waiting (no spacing and no
+capacity) these columns are blank, not 0, so a blank never reads as "no congestion".
 
 ### Segment traffic
 

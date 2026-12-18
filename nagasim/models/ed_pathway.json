@@ -1,12 +1,12 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
-  "schema_version": 33,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
+  "schema_version": 34,
   "blocks": [
     {
       "name": "Triage",
       "type": "SUBMODEL",
       "description": "Triage station",
-      "position": [2400.0, 0.0],
+      "position": [0.0, -300.0],
       "layout_position": [9.0, 4.0],
       "params": {
         "definition": "Triage station",
@@ -20,7 +20,7 @@
     {
       "name": "Waiting room",
       "type": "SUBMODEL",
-      "position": [2700.0, 0.0],
+      "position": [0.0, -200.0],
       "layout_position": [17.0, 4.0],
       "params": {
         "definition": "Waiting room",
@@ -31,7 +31,7 @@
       "name": "CT",
       "type": "SUBMODEL",
       "description": "CT room",
-      "position": [3000.0, 0.0],
+      "position": [0.0, -100.0],
       "layout_position": [39.0, 4.0],
       "params": {"definition": "CT room", "arguments": {"station_name": "CT", "service_time": 20.0}}
     },
@@ -39,7 +39,8 @@
       "name": "Triage nurse",
       "type": "SUBMODEL",
       "description": "Nurses",
-      "position": [2400.0, -300.0],
+      "position": [0.0, 1160.0],
+      "layout_position": [18.5, 11.5],
       "params": {
         "definition": "Nurses",
         "arguments": {"count": 1, "speed": 1.2, "home_node": "Triage/door"}
@@ -48,7 +49,7 @@
     {
       "name": "Nurses",
       "type": "SUBMODEL",
-      "position": [2700.0, -300.0],
+      "position": [0.0, 1420.0],
       "layout_position": [18.0, 19.5],
       "asset_3d": "healthcare/nurses_station",
       "params": {
@@ -59,7 +60,7 @@
     {
       "name": "Doctors",
       "type": "SUBMODEL",
-      "position": [3000.0, -300.0],
+      "position": [0.0, 1680.0],
       "layout_position": [21.2, 19.5],
       "asset_3d": "healthcare/bedside_scanner_cart",
       "params": {
@@ -70,7 +71,8 @@
     {
       "name": "Porters",
       "type": "SUBMODEL",
-      "position": [3300.0, -300.0],
+      "position": [0.0, 1940.0],
+      "layout_position": [27.5, 11.5],
       "params": {
         "definition": "Porters",
         "arguments": {"count": 2, "speed": 1.2, "home_node": "porters"}
@@ -80,7 +82,7 @@
       "name": "Radiologist",
       "type": "SUBMODEL",
       "description": "Doctors",
-      "position": [3600.0, -300.0],
+      "position": [0.0, 2200.0],
       "layout_position": [44.5, 4.0],
       "asset_3d": "healthcare/reporting_desk",
       "params": {
@@ -104,7 +106,7 @@
       "name": "Other patients",
       "type": "CREATE",
       "description": "Background patients with other complaints, one every 36 minutes on average (invented); they share the bays, staff and CT",
-      "position": [0.0, 160.0],
+      "position": [0.0, 100.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "e_type": "PATIENT",
@@ -116,7 +118,7 @@
       "name": "Pathway details",
       "type": "ASSIGN",
       "description": "The patient's own times, the hidden truth and what each test would show, drawn once at arrival",
-      "position": [200.0, 0.0],
+      "position": [240.0, 0.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -147,7 +149,7 @@
       "name": "Other details",
       "type": "ASSIGN",
       "description": "Background patients: no bedside scan; one in five needs a CT for another reason",
-      "position": [200.0, 160.0],
+      "position": [240.0, 100.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -169,7 +171,7 @@
       "name": "Arrive",
       "type": "ASSIGN",
       "description": "Into the department: the route to triage and the waiting room",
-      "position": [400.0, 0.0],
+      "position": [480.0, -200.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -183,7 +185,7 @@
       "name": "Walk in",
       "type": "ROUTE",
       "description": "Walks in from the entrance",
-      "position": [600.0, 0.0],
+      "position": [680.0, 500.0],
       "layout_position": [18.0, 19.5],
       "params": {"dist_params": {"value": 0}, "travel": "network", "speed": "entity.walk"}
     },
@@ -191,7 +193,7 @@
       "name": "Entrance",
       "type": "STATION",
       "description": "The walk-in entrance",
-      "position": [800.0, 0.0],
+      "position": [880.0, 500.0],
       "layout_position": [2.0, 4.0],
       "params": {"node": "entrance"}
     },
@@ -199,7 +201,7 @@
       "name": "To triage",
       "type": "ROUTE",
       "description": "Walks to the triage desk",
-      "position": [1000.0, 0.0],
+      "position": [1100.0, -200.0],
       "layout_position": [18.0, 19.5],
       "params": {"dist_params": {"value": 0}, "travel": "network", "speed": "entity.walk"}
     },
@@ -207,7 +209,7 @@
       "name": "To the waiting room",
       "type": "ROUTE",
       "description": "Walks to the waiting room",
-      "position": [1400.0, 0.0],
+      "position": [240.0, -300.0],
       "layout_position": [18.0, 19.5],
       "params": {"dist_params": {"value": 0}, "travel": "network", "speed": "entity.walk"}
     },
@@ -215,7 +217,7 @@
       "name": "Wait for a bay",
       "type": "SEIZE",
       "description": "Waits seated until any bay is free (no queue of its own, so the patient keeps a waiting-room seat)",
-      "position": [1800.0, 0.0],
+      "position": [240.0, -200.0],
       "layout_position": [17.0, 5.0],
       "params": {"resource_name": "Bays", "queue_capacity": 1}
     },
@@ -223,7 +225,7 @@
       "name": "Pick a bay",
       "type": "DECIDE",
       "description": "First free bay (link k-1 = Bay k; ELSE the last bay)",
-      "position": [2000.0, 0.0],
+      "position": [480.0, -300.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "mode": "Condition",
@@ -242,7 +244,7 @@
       "name": "To the bay",
       "type": "ROUTE",
       "description": "Walks to the bay it was given",
-      "position": [2400.0, 320.0],
+      "position": [1100.0, -300.0],
       "layout_position": [18.0, 19.5],
       "params": {"dist_params": {"value": 0}, "travel": "network", "speed": "entity.walk"}
     },
@@ -250,7 +252,7 @@
       "name": "Take bay 1",
       "type": "SEIZE",
       "description": "Bay 1 is taken",
-      "position": [2200.0, 0.0],
+      "position": [680.0, -300.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 1"}
     },
@@ -258,7 +260,7 @@
       "name": "Route to bay 1",
       "type": "ASSIGN",
       "description": "Route to bay 1, CT and back",
-      "position": [2300.0, 0.0],
+      "position": [880.0, -300.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -272,7 +274,7 @@
       "name": "Take bay 2",
       "type": "SEIZE",
       "description": "Bay 2 is taken",
-      "position": [2200.0, 80.0],
+      "position": [680.0, -200.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 2"}
     },
@@ -280,7 +282,7 @@
       "name": "Route to bay 2",
       "type": "ASSIGN",
       "description": "Route to bay 2, CT and back",
-      "position": [2300.0, 80.0],
+      "position": [880.0, -200.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -294,7 +296,7 @@
       "name": "Take bay 3",
       "type": "SEIZE",
       "description": "Bay 3 is taken",
-      "position": [2200.0, 160.0],
+      "position": [680.0, -100.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 3"}
     },
@@ -302,7 +304,7 @@
       "name": "Route to bay 3",
       "type": "ASSIGN",
       "description": "Route to bay 3, CT and back",
-      "position": [2300.0, 160.0],
+      "position": [880.0, -100.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -316,7 +318,7 @@
       "name": "Take bay 4",
       "type": "SEIZE",
       "description": "Bay 4 is taken",
-      "position": [2200.0, 240.0],
+      "position": [680.0, 0.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 4"}
     },
@@ -324,7 +326,7 @@
       "name": "Route to bay 4",
       "type": "ASSIGN",
       "description": "Route to bay 4, CT and back",
-      "position": [2300.0, 240.0],
+      "position": [880.0, 0.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -338,7 +340,7 @@
       "name": "Take bay 5",
       "type": "SEIZE",
       "description": "Bay 5 is taken",
-      "position": [2200.0, 320.0],
+      "position": [680.0, 100.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 5"}
     },
@@ -346,7 +348,7 @@
       "name": "Route to bay 5",
       "type": "ASSIGN",
       "description": "Route to bay 5, CT and back",
-      "position": [2300.0, 320.0],
+      "position": [880.0, 100.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -360,7 +362,7 @@
       "name": "Take bay 6",
       "type": "SEIZE",
       "description": "Bay 6 is taken",
-      "position": [2200.0, 400.0],
+      "position": [680.0, 200.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 6"}
     },
@@ -368,7 +370,7 @@
       "name": "Route to bay 6",
       "type": "ASSIGN",
       "description": "Route to bay 6, CT and back",
-      "position": [2300.0, 400.0],
+      "position": [880.0, 200.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -382,7 +384,7 @@
       "name": "Take bay 7",
       "type": "SEIZE",
       "description": "Bay 7 is taken",
-      "position": [2200.0, 480.0],
+      "position": [680.0, 300.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 7"}
     },
@@ -390,7 +392,7 @@
       "name": "Route to bay 7",
       "type": "ASSIGN",
       "description": "Route to bay 7, CT and back",
-      "position": [2300.0, 480.0],
+      "position": [880.0, 300.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -404,7 +406,7 @@
       "name": "Take bay 8",
       "type": "SEIZE",
       "description": "Bay 8 is taken",
-      "position": [2200.0, 560.0],
+      "position": [680.0, 400.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 8"}
     },
@@ -412,7 +414,7 @@
       "name": "Route to bay 8",
       "type": "ASSIGN",
       "description": "Route to bay 8, CT and back",
-      "position": [2300.0, 560.0],
+      "position": [880.0, 400.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -426,7 +428,7 @@
       "name": "Porter back",
       "type": "TRANSPORT",
       "description": "The same porter brings the patient back to the bay",
-      "position": [3000.0, 640.0],
+      "position": [240.0, -100.0],
       "layout_position": [18.0, 19.5],
       "params": {"fleet": "Porters/Hc Porters"}
     },
@@ -434,7 +436,7 @@
       "name": "Leave the bay",
       "type": "DECIDE",
       "description": "Frees the bay the patient holds (link k-1 = Bay k; ELSE the last)",
-      "position": [2600.0, 960.0],
+      "position": [240.0, 200.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "mode": "Condition",
@@ -453,7 +455,7 @@
       "name": "Free a bay",
       "type": "RELEASE",
       "description": "One bay fewer in use",
-      "position": [3000.0, 960.0],
+      "position": [680.0, 600.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bays"}
     },
@@ -461,7 +463,7 @@
       "name": "Free bay 1",
       "type": "RELEASE",
       "description": "Bay 1 is free",
-      "position": [2800.0, 864.0],
+      "position": [480.0, -100.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 1"}
     },
@@ -469,7 +471,7 @@
       "name": "Free bay 2",
       "type": "RELEASE",
       "description": "Bay 2 is free",
-      "position": [2800.0, 928.0],
+      "position": [480.0, 0.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 2"}
     },
@@ -477,7 +479,7 @@
       "name": "Free bay 3",
       "type": "RELEASE",
       "description": "Bay 3 is free",
-      "position": [2800.0, 992.0],
+      "position": [480.0, 100.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 3"}
     },
@@ -485,7 +487,7 @@
       "name": "Free bay 4",
       "type": "RELEASE",
       "description": "Bay 4 is free",
-      "position": [2800.0, 1056.0],
+      "position": [480.0, 200.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 4"}
     },
@@ -493,7 +495,7 @@
       "name": "Free bay 5",
       "type": "RELEASE",
       "description": "Bay 5 is free",
-      "position": [2800.0, 1120.0],
+      "position": [480.0, 300.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 5"}
     },
@@ -501,7 +503,7 @@
       "name": "Free bay 6",
       "type": "RELEASE",
       "description": "Bay 6 is free",
-      "position": [2800.0, 1184.0],
+      "position": [480.0, 400.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 6"}
     },
@@ -509,7 +511,7 @@
       "name": "Free bay 7",
       "type": "RELEASE",
       "description": "Bay 7 is free",
-      "position": [2800.0, 1248.0],
+      "position": [480.0, 500.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 7"}
     },
@@ -517,7 +519,7 @@
       "name": "Free bay 8",
       "type": "RELEASE",
       "description": "Bay 8 is free",
-      "position": [2800.0, 1312.0],
+      "position": [480.0, 600.0],
       "layout_position": [18.0, 19.5],
       "params": {"resource_name": "Bay 8"}
     },
@@ -525,7 +527,7 @@
       "name": "Decision",
       "type": "RECORD",
       "description": "Arrival to decision, minutes",
-      "position": [3200.0, 960.0],
+      "position": [880.0, 600.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "stat_name": "arrival_to_decision",
@@ -537,7 +539,7 @@
       "name": "Count decisions",
       "type": "ASSIGN",
       "description": "The dashboard's counters; the route out",
-      "position": [3400.0, 960.0],
+      "position": [1100.0, -100.0],
       "layout_position": [18.0, 19.5],
       "params": {
         "assignments": [
@@ -552,7 +554,7 @@
       "name": "Walk out",
       "type": "ROUTE",
       "description": "Walks out of the department",
-      "position": [3600.0, 960.0],
+      "position": [1320.0, -300.0],
       "layout_position": [18.0, 19.5],
       "params": {"dist_params": {"value": 0}, "travel": "network", "speed": "entity.walk"}
     },
@@ -560,7 +562,7 @@
       "name": "Exit",
       "type": "STATION",
       "description": "Out of the department",
-      "position": [3800.0, 960.0],
+      "position": [1520.0, -300.0],
       "layout_position": [47.0, 9.5],
       "params": {"node": "exit"}
     },
@@ -568,7 +570,7 @@
       "name": "Leaves the ED",
       "type": "ASSIGN",
       "description": "One patient fewer in the department",
-      "position": [4000.0, 960.0],
+      "position": [1720.0, -300.0],
       "layout_position": [18.0, 19.5],
       "params": {"assignments": [{"target": "in_ed", "expr": "in_ed - 1"}]}
     },
@@ -576,13 +578,13 @@
       "name": "Leaves",
       "type": "DISPOSE",
       "description": "The patient leaves the department",
-      "position": [4200.0, 960.0],
+      "position": [1940.0, -300.0],
       "layout_position": [18.0, 19.5]
     },
     {
       "name": "Bay 1",
       "type": "SUBMODEL",
-      "position": [2400.0, 0.0],
+      "position": [0.0, 200.0],
       "layout_position": [10.5, 13.6],
       "layout_rotation": 180.0,
       "asset_3d": "healthcare/exam_bay",
@@ -603,7 +605,7 @@
     {
       "name": "Bay 2",
       "type": "SUBMODEL",
-      "position": [2650.0, 0.0],
+      "position": [0.0, 300.0],
       "layout_position": [15.5, 13.6],
       "layout_rotation": 180.0,
       "asset_3d": "healthcare/exam_bay",
@@ -624,7 +626,7 @@
     {
       "name": "Bay 3",
       "type": "SUBMODEL",
-      "position": [2900.0, 0.0],
+      "position": [0.0, 400.0],
       "layout_position": [20.5, 13.6],
       "layout_rotation": 180.0,
       "asset_3d": "healthcare/exam_bay",
@@ -645,7 +647,7 @@
     {
       "name": "Bay 4",
       "type": "SUBMODEL",
-      "position": [3150.0, 0.0],
+      "position": [0.0, 500.0],
       "layout_position": [25.5, 13.6],
       "layout_rotation": 180.0,
       "asset_3d": "healthcare/exam_bay",
@@ -666,7 +668,7 @@
     {
       "name": "Bay 5",
       "type": "SUBMODEL",
-      "position": [2400.0, 160.0],
+      "position": [0.0, 600.0],
       "layout_position": [10.5, 25.4],
       "asset_3d": "healthcare/exam_bay",
       "params": {
@@ -686,7 +688,7 @@
     {
       "name": "Bay 6",
       "type": "SUBMODEL",
-      "position": [2650.0, 160.0],
+      "position": [0.0, 700.0],
       "layout_position": [15.5, 25.4],
       "asset_3d": "healthcare/exam_bay",
       "params": {
@@ -706,7 +708,7 @@
     {
       "name": "Bay 7",
       "type": "SUBMODEL",
-      "position": [2900.0, 160.0],
+      "position": [0.0, 800.0],
       "layout_position": [20.5, 25.4],
       "asset_3d": "healthcare/exam_bay",
       "params": {
@@ -726,7 +728,7 @@
     {
       "name": "Bay 8",
       "type": "SUBMODEL",
-      "position": [3150.0, 160.0],
+      "position": [0.0, 900.0],
       "layout_position": [25.5, 25.4],
       "asset_3d": "healthcare/exam_bay",
       "params": {
@@ -2014,34 +2016,27 @@
     },
     "ED bay": {
       "info": {
-        "description": "One bay of the department: the visit, a bedside scan when the pathway asks for it, the blood draw and the lab wait, and, after CT, the report; the patient lies on the bed throughout."
+        "description": "One bay of the department: the visit, a bedside scan when the pathway asks for it, the blood draw and the lab wait, and, after CT, the report; the patient lies on the bed throughout.",
+        "parameters": [
+          {"name": "station_name", "label": "Station name"},
+          {"name": "back_name", "label": "Return station name"},
+          {"name": "doctors", "label": "Doctors"},
+          {"name": "nurses", "label": "Nurses"},
+          {"name": "radiologist", "label": "Radiologist"},
+          {"name": "porters", "label": "Porters"},
+          {"name": "desk", "label": "Reporting desk node"},
+          {"name": "cart", "label": "Ultrasound cart"}
+        ]
       },
       "parameters": [
-        {"name": "station_name", "type": "name", "default": "Bay", "label": "Station name"},
-        {
-          "name": "back_name",
-          "type": "name",
-          "default": "Bay return",
-          "label": "Return station name"
-        },
-        {"name": "doctors", "type": "name", "default": "", "label": "Doctors", "refers_to": "fleet"},
-        {"name": "nurses", "type": "name", "default": "", "label": "Nurses", "refers_to": "fleet"},
-        {
-          "name": "radiologist",
-          "type": "name",
-          "default": "",
-          "label": "Radiologist",
-          "refers_to": "fleet"
-        },
-        {"name": "porters", "type": "name", "default": "", "label": "Porters", "refers_to": "fleet"},
-        {"name": "desk", "type": "name", "default": "", "label": "Reporting desk node"},
-        {
-          "name": "cart",
-          "type": "name",
-          "default": "",
-          "label": "Ultrasound cart",
-          "refers_to": "resource"
-        }
+        {"name": "station_name", "type": "name", "default": "Bay"},
+        {"name": "back_name", "type": "name", "default": "Bay return"},
+        {"name": "doctors", "type": "name", "default": "", "refers_to": "fleet"},
+        {"name": "nurses", "type": "name", "default": "", "refers_to": "fleet"},
+        {"name": "radiologist", "type": "name", "default": "", "refers_to": "fleet"},
+        {"name": "porters", "type": "name", "default": "", "refers_to": "fleet"},
+        {"name": "desk", "type": "name", "default": ""},
+        {"name": "cart", "type": "name", "default": "", "refers_to": "resource"}
       ],
       "blocks": [
         {

@@ -7,7 +7,9 @@ plain "Delay".
 
 PHASE4 A2 adds a sequence-dependent SETUP: an optional duration charged once,
 after the seize and before the service, whenever the resource this block holds
-changes over from the previous job's setup key to this one. PROCESS is the only
+changes over from the previous job's setup key to this one. A Delay or a Delay
+Release charges it too, before its service (D2023, #2291: it was ignored there
+silently); the key is per block either way. PROCESS is the only
 block that carries it -- it is the one block that owns both a resource and the
 service delay at a station, and its "Seize Delay" action already covers what a
 bare SEIZE does (ARCHITECTURE D52).
@@ -29,24 +31,70 @@ import simpy
 from nagasim.core import blocking, costs
 from nagasim.core.base_process import BaseProcess
 from nagasim.core.block_spec import (BlockSpec, DIST_PARAMS, STATION_PARAM, HOLD_SPACE_PARAMS, QUEUE_PARAMS,
-                                     WORKER_BLOCKED_MODES, WORKER_PARAMS, WORKER_WHEN_BLOCKED,
-                                     ParamSpec)
+                                     WITH_RESOURCES, WORKER_BLOCKED_MODES, WORKER_PARAMS,
+                                     WORKER_WHEN_BLOCKED, ParamSpec)
 from nagasim.core.blocks._common import evaluate_expression
 from nagasim.core.distributions import StochasticDistribution
 from nagasim.core.expressions import ExpressionError
 from nagasim.core.quantities import field_factor, param, scaled
 from nagasim.core.seizing import (ON_PREEMPT_MODES, QueueBehaviour, _accrue_busy_cost,
-                                  _accrue_usage_cost, acquire, acquire_plain, acquire_worker,
-                                  balks, leave, patience_of, plain_target, preempt_release,
-                                  release)
+                                  _accrue_usage_cost, acquire, acquire_plain, acquire_together,
+                                  acquire_worker, balks, leave, patience_of, plain_target,
+                                  preempt_release, release)
 from nagasim.core.seizing import log as _seize_log
 from nagasim.core.stats import TimeWeighted
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Process", "SPEC"]
+__all__ = ["Process", "SPEC", "releases", "seizes"]
+
+
+def _holds_failing_kind(entity) -> bool:
+    """Whether the entity holds a unit some failure may interrupt (D1979)."""
+    held = entity.__dict__.get("req_params")
+    return bool(held) and any(getattr(info.get("resource"), "interruptible", False)
+                              for info in held.values())
+
+def _end_hold_down(entity) -> None:
+    """The units *entity* holds count as busy again, wherever a held repair counted them down
+    (D1979 ruling)."""
+    for info in (entity.__dict__.get("req_params") or {}).values():
+        held_down = getattr(info.get("resource"), "_held_down", None)
+        if held_down:
+            info["resource"].end_hold_down(entity.id)
+
+
+def _station_of(ctx, entity):
+    """The `StationStats` of the group *entity* holds (its main unit), else None (D1983)."""
+    for info in (entity.__dict__.get("req_params") or {}).values():
+        if "together" in info:
+            return ctx.station_kpis.get(info["resource"].name)
+    return None
+
+
+def _work(entity, on: bool, now) -> None:
+    """Count the job's station as working (*on*) or not, once each way (D1983)."""
+    attrs = entity.__dict__
+    station = attrs.get("_station")
+    if station is not None and attrs.get("_working") is not on:
+        attrs["_working"] = on
+        station.working.add(1 if on else -1, now)
+
 
 ACTIONS = ("Seize Delay Release", "Seize Delay", "Delay Release", "Delay")
+
+
+# The readers of a PROCESS's params use these two, so they read `action` as the block
+# does at run time (`set_params_from_dict`): a missing key is the default, a present
+# one is taken as it is (module audit B5: two spellings had drifted on `"action": null`).
+def seizes(params: dict) -> bool:
+    """Whether a PROCESS with *params* seizes its resource."""
+    return str(params.get("action", ACTIONS[0])).startswith("Seize")
+
+
+def releases(params: dict) -> bool:
+    """Whether a PROCESS with *params* releases its resource."""
+    return str(params.get("action", ACTIONS[0])).endswith("Release")
 
 _UNDECIDED = object()       # `Process._plain` before the block's first entity
 
@@ -71,6 +119,7 @@ class Process(QueueBehaviour, BaseProcess):
         super().__init__(env, block, next_process)
         self.action = action
         self.resource_name = resource_name
+        self.with_resources = []      # seized together with `resource_name` (SEIZE's param)
         self.quantity = quantity
         self.priority = priority
         self.delay = (
@@ -172,10 +221,15 @@ class Process(QueueBehaviour, BaseProcess):
                 plain = self._plain = plain_target(self) if self.resource_name else None
             if plain is not None and entity._since is None:
                 yield from acquire_plain(self, entity, self.resource_name, plain, self.priority)
-            elif self.resource_name and not (yield from acquire(
-                    self, entity, self.resource_name, self.quantity, self.priority,
-                    patience=patience_of(self, entity) if self.renege_after else None,
-                    preempt=self.preempt)):
+            elif self.resource_name and not (yield from (
+                    acquire_together(self, entity, [self.resource_name, *self.with_resources],
+                                     self.priority,
+                                     patience=patience_of(self, entity) if self.renege_after
+                                     else None)
+                    if self.with_resources else
+                    acquire(self, entity, self.resource_name, self.quantity, self.priority,
+                            patience=patience_of(self, entity) if self.renege_after else None,
+                            preempt=self.preempt))):
                 if slot is not None:
                     self.space.give_back(slot)   # a reneging part frees its place
                 self.renege_wait.add(self.env.now - joined_at)
@@ -233,6 +287,13 @@ class Process(QueueBehaviour, BaseProcess):
         seizing, workers, blocking and release stay this block's code."""
         service = self.sample_duration(self.delay, entity)
         started = None          # set once the SERVICE itself starts
+        # D1983: a job holding a station group works it through its services, changeover
+        # included; a held repair and a preempted wait are not work.
+        station = (_station_of(self.ctx, entity) if self.ctx.station_kpis is not None
+                   else None)
+        if station is not None:
+            entity._station = station
+            _work(entity, True, self.env._now)
         try:
             # Inside the try since DEVLOG #105: a preemption landing during
             # the CHANGEOVER used to escape as an uncaught simpy.Interrupt
@@ -240,13 +301,60 @@ class Process(QueueBehaviour, BaseProcess):
             # `on_preempt` like the service does: "resume" keeps the minutes
             # already spent changing over, "restart" pays the whole
             # changeover again (ARCHITECTURE D55).
-            if (self.setup or self.setup_cost) and self.seizes:
+            if self.setup or self.setup_cost:
                 yield from self._changeover(entity)
             started = self.env._now
             entity._ends = started + service        # D235: what a state reads
-            yield self.env.timeout(service)
+            if self.ctx.interrupting and _holds_failing_kind(entity):
+                yield from self._service_or_failure(entity, service)
+            else:
+                yield self.env.timeout(service)
         except simpy.Interrupt:
             yield from self._preempted(entity, service, service, started)
+        if station is not None:
+            _work(entity, False, self.env._now)
+            del entity._station
+
+    def _service_or_failure(self, entity, service):
+        """The service, unless a failure with `interrupt` takes a unit the job holds (D1979):
+        "leave" ends it now, the entity marked `failed` (the failure's name) moving on as
+        after its service; "hold" keeps every unit, waits for the repair and runs the whole
+        service again, as often as it fails. A service ending in the failure's instant is done.
+        A held job keeps listening while it waits: it runs again only once every failure that
+        reached it is repaired (review C1), and a "leave" one reaching it then ends it."""
+        env = self.env
+        while True:
+            failed = entity._failed_event = env.event()
+            done = env.timeout(service)
+            fired = yield done | failed
+            entity._failed_event = None
+            if done in fired:
+                _end_hold_down(entity)          # a failure told in the instant it finished
+                return
+            entity._ends = None
+            _work(entity, False, env._now)
+            pending = []
+            while True:
+                reached = failed.value          # every failure told before the job woke
+                leaving = next((name for name, mode, _ in reached if mode == "leave"), None)
+                if leaving is not None:
+                    entity.failed = leaving
+                    _end_hold_down(entity)      # before it gives its units back
+                    return
+                pending += [repaired for _, _, repaired in reached]
+                waiting = [r for r in pending if not r.triggered]
+                if not waiting:
+                    break
+                failed = entity._failed_event = env.event()
+                yield env.all_of(waiting) | failed
+                entity._failed_event = None
+                if not failed.triggered:
+                    break
+            # Working again: a unit still failing by a failure that never reached it (WAIT)
+            # is in service, not down.
+            _end_hold_down(entity)
+            _work(entity, True, env._now)
+            entity._ends = env._now + service
 
     def _preempted(self, entity, service, remaining, started):
         """The service after a preemption (the loop `_serve` ran until review R4, from its
@@ -255,6 +363,7 @@ class Process(QueueBehaviour, BaseProcess):
         changeover."""
         while True:
             entity._ends = None
+            _work(entity, False, self.env._now)
             # Preempted: a higher-priority entity took the unit. "resume"
             # keeps the time already served, "restart" charges the SAME
             # sample again (the job did not change, only its luck) -- or,
@@ -271,9 +380,10 @@ class Process(QueueBehaviour, BaseProcess):
             preempt_release(self, entity, self.resource_name)
             yield from acquire(self, entity, self.resource_name, self.quantity,
                                self.priority, preempt=self.preempt, resumed=True)
+            _work(entity, True, self.env._now)
             started = None
             try:
-                if (self.setup or self.setup_cost) and self.seizes:
+                if self.setup or self.setup_cost:
                     yield from self._changeover(entity)
                 started = self.env._now
                 entity._ends = started + remaining
@@ -283,7 +393,7 @@ class Process(QueueBehaviour, BaseProcess):
                 continue
 
     def _changeover(self, entity):
-        """Charge the setup time when this block's resource switches jobs.
+        """Charge the setup time when this block switches jobs (its resource's, if it has one).
 
         The previous key is kept PER BLOCK, not per resource unit: the resource
         layer has no unit identity (a simpy request is granted a unit, never a
@@ -390,8 +500,10 @@ class Process(QueueBehaviour, BaseProcess):
                 or type(self)._serve is not Process._serve
                 or not (self.seizes and self.releases) or not self.resource_name
                 or self.worker_fleet or self.balk_if or self.space is not None
+                or self.with_resources
                 or self.hold_until_space or self.block_after_service
-                or self.setup or self.setup_cost):
+                or self.setup or self.setup_cost or self.ctx.interrupting
+                or self.ctx.station_kpis is not None):
             return False
         plain = self._plain
         if plain is _UNDECIDED:
@@ -480,6 +592,7 @@ class Process(QueueBehaviour, BaseProcess):
             "priority": self.priority,
             "quantity": self.quantity,
             "resource_name": self.resource_name,
+            "with_resources": list(self.with_resources),
             "setup": self.setup,
             "setup_key": self.setup_key,
             "initial_key": self.initial_key,
@@ -510,6 +623,7 @@ class Process(QueueBehaviour, BaseProcess):
         self.priority = param_dict.get("priority", 0)
         self.quantity = param_dict.get("quantity", 1)
         self.resource_name = param_dict.get("resource_name", "")
+        self.with_resources = [str(n) for n in param_dict.get("with_resources") or []]
 
         self.setup = param_dict.get("setup", "")
         self._setup_factor = field_factor(param(SPEC, "setup"), param_dict, self.ctx.units,
@@ -562,9 +676,11 @@ SPEC = BlockSpec(
         ParamSpec("resource_name", str, "",
                   description="Name of the resource or resource set; required unless action is "
                               "\"Delay\" or a worker_fleet does the work alone.", quantity="none"),
+        WITH_RESOURCES,
         ParamSpec("setup", str, "",
                   description="Sequence-dependent setup time: an expression charged "
-                              "after the seize when this block's resource changes over, e.g. "
+                              "before the service (after the seize, if any) when the job's key "
+                              "differs from the previous job's at this block, e.g. "
                               "TABLE(\"Setups\", previous_key, key). `previous_key` and `key` are "
                               "in scope here only. Empty = no setup.", quantity="time", kinds=("number", "expression"), min=0),
         ParamSpec("setup_unit", str, "base", quantity="none", kinds=("choice",),

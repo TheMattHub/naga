@@ -2,7 +2,7 @@
 module builds on (F2: split from the former single-file `agent_tools`).
 
 Every `@tool` in this package pushes its `ToolSpec` into `TOOLS` here, and
-every mutating tool goes through `_open`/`_edit_result` here, so this module
+every mutating tool goes through `open_document`/`edit_result` here, so this module
 is the one every sibling module imports from. Nothing in this package imports
 another sibling directly -- only `.core` -- which is what keeps the import
 graph a star instead of a tangle.
@@ -115,7 +115,7 @@ def invalid_model_hint(problems, then: str = "") -> str:
     return "; ".join(part for part in (first, every, then) if part) or "fix the problems the message names"
 
 
-def _close(word, choices) -> list[str]:
+def close_matches(word, choices) -> list[str]:
     return suggest.close(word, choices, cutoff=0.5)
 
 
@@ -346,12 +346,43 @@ class ToolSpec:
 
 
 TOOLS: dict[str, ToolSpec] = {}
-# Names merged into another tool by the S2-15 overlap audit (P09b, docs/history/tool-overlap-2026-11-12.md):
-# still answered, never listed. Name -> (the tool, the arguments the old name fixed).
-ALIASES: dict[str, tuple[str, dict]] = {
+
+
+def _as_record(section: str, renames: dict | None = None):
+    """An alias adapter (D1993): the old tool's arguments, but `model`, as one record of *section*."""
+    def adapt(arguments: dict) -> dict:
+        model = arguments.pop("model", None)
+        record = {(renames or {}).get(k, k): v for k, v in arguments.items()}
+        return {"model": model, "section": section, "record": record}
+    return adapt
+
+
+def _as_key(section: str, *fields: str):
+    """An alias adapter (D1993): the old removal's arguments as remove_record's one `key`."""
+    def adapt(arguments: dict) -> dict:
+        return {"model": arguments.get("model"), "section": section,
+                "key": "->".join(str(arguments.get(f)) for f in fields)}
+    return adapt
+
+
+# Names merged into another tool, still answered and never listed: the S2-15 overlap audit (P09b,
+# docs/history/tool-overlap-2026-11-12.md) and the lean review's folds (D1993). Name -> (the tool, the
+# arguments the old name fixed, or a function turning the old arguments into the new tool's). A product
+# adds its own on import.
+ALIASES: dict[str, tuple[str, dict | typing.Callable[[dict], dict]]] = {
     "import_xmile": ("import_sd_model", {}), "import_mdl": ("import_sd_model", {}),
     "list_sequences": ("list_records", {"section": "sequences"}),
-    "list_orders": ("list_records", {"section": "orders"})}
+    "list_orders": ("list_records", {"section": "orders"}),
+    "list_continuous": ("list_records", {"section": "continuous"}),
+    "upsert_node": ("upsert_record", _as_record("network.nodes")),
+    "remove_node": ("remove_record", _as_key("network.nodes", "name")),
+    "upsert_segment": ("upsert_record", _as_record("network.segments", {"source": "from", "target": "to"})),
+    "remove_segment": ("remove_record", _as_key("network.segments", "source", "target")),
+    "get_distance": ("get_network", {}),
+    "list_block_types": ("get_model_format", {}),
+    "describe_block_type": ("get_model_format", lambda a: {"blocks": [a.get("type_name")]}),
+    "get_record_schema": ("get_model_format", lambda a: {"sections": [a.get("section")]}),
+    "describe_distribution": ("get_model_format", lambda a: {"distributions": [a.get("name")]})}
 
 
 def resolve_alias(name: str, arguments):
@@ -359,6 +390,8 @@ def resolve_alias(name: str, arguments):
     if name not in ALIASES or name in TOOLS:
         return name, arguments
     target, fixed = ALIASES[name]
+    if callable(fixed):
+        return target, fixed(dict(arguments or {}))
     return target, {**(arguments or {}), **fixed}
 
 
@@ -408,7 +441,7 @@ def _input_schema(fn) -> dict:
             "additionalProperties": False}
 
 
-# The keys every mutating tool answers (`_edit_result`); a tool adds its own: returns={**EDIT, ...}.
+# The keys every mutating tool answers (`edit_result`); a tool adds its own: returns={**EDIT, ...}.
 EDIT = {"ok": bool, "introduced": list, "fixed": list, "errors": int, "warnings": int}
 
 
@@ -429,7 +462,7 @@ def _output_schema(returns: dict) -> dict:
 _ARG_DOCS: dict[tuple[str, str], str] = {}
 
 
-def _document_args(tool_name, /, **docs) -> None:
+def document_args(tool_name, /, **docs) -> None:
     for arg, text in docs.items():
         _ARG_DOCS[(tool_name, arg)] = text
 
@@ -464,7 +497,7 @@ def _require_arguments(schema: dict, kwargs: dict) -> None:
     known = schema["properties"]
     for key in kwargs:
         if key not in known and not schema.get("additionalProperties"):
-            close = _close(key, known)
+            close = close_matches(key, known)
             raise ToolError("E_BAD_ARGUMENT", f"unknown argument `{key}`",
                             f"did you mean: {', '.join(close)}?" if close
                             else f"this tool takes: {', '.join(known) or 'no arguments'}", close)
@@ -511,7 +544,7 @@ def check_shapes(schema: dict, kwargs: dict) -> None:
         if "enum" in prop and value not in prop["enum"]:
             allowed = [v for v in prop["enum"] if v is not None]
             raise ToolError("E_BAD_ARGUMENT", f"`{key}` must be one of {', '.join(map(str, allowed))}",
-                            hint, _close(value, map(str, allowed)))
+                            hint, close_matches(value, map(str, allowed)))
 
 
 def argument_error(tool_name: str, kwargs: dict) -> ToolError | None:
@@ -649,14 +682,14 @@ def _problems(doc: ModelDocument) -> list[schema_mod.Problem]:
 
 
 # D1451: set by `apply_edits` while its edits run. Each edit then skips the two whole-model
-# validations of `_open`/`_edit_result` (what made a large build quadratic); the batch validates
+# validations of `open_document`/`edit_result` (what made a large build quadratic); the batch validates
 # once before and once after. A ContextVar, like `_OFFERED`: it belongs to the call's thread.
 _DEFERRED = contextvars.ContextVar("nagasim_agent_deferred", default=False)
 
 
-def _open(model: str) -> tuple[ModelDocument, list]:
+def open_document(model: str) -> tuple[ModelDocument, list]:
     """The document a mutating tool edits and its problems before the edit --
-    the first line of every such tool (`_edit_result` reports what changed)."""
+    the first line of every such tool (`edit_result` reports what changed)."""
     doc = _WORKSPACE.document(model)
     if _DEFERRED.get():
         return doc, []
@@ -698,7 +731,7 @@ def _brief_problems(problems) -> list[dict]:
              **({"hint": p.hint} if p.hint else {})} for p in problems]
 
 
-def _edit_result(doc: ModelDocument, before: list, extra: dict | None = None) -> dict:
+def edit_result(doc: ModelDocument, before: list, extra: dict | None = None) -> dict:
     """The answer every mutating tool gives: what the edit broke, what it
     fixed, and where the model stands now."""
     if _DEFERRED.get():
@@ -718,7 +751,7 @@ def _edit_result(doc: ModelDocument, before: list, extra: dict | None = None) ->
     return out
 
 
-def _runnable_layout(doc: ModelDocument, model: str, then: str = "fix the errors before running") -> dict:
+def runnable_layout(doc: ModelDocument, model: str, then: str = "fix the errors before running") -> dict:
     """The document's layout, or E_INVALID_MODEL when it has validation errors: the
     first check of `run_model`, `run_reality_checks`, `run_loop_dominance` and
     `debug_run`. *then* ends the hint."""
@@ -771,7 +804,7 @@ def report(done: float, total: float | None = None, message: str = "") -> None:
         logging.getLogger(__name__).debug("progress sink failed", exc_info=True)
 
 
-from nagasim.digest import digest as _digest, finite as _finite  # noqa: E402  (moved to the engine)
+from nagasim.digest import digest as _digest, finite as finite  # noqa: E402  (moved to the engine)
 
 
 def _rows(frame, offset: int, limit: int) -> dict:
@@ -791,7 +824,7 @@ def _rows(frame, offset: int, limit: int) -> dict:
 def _records(frame, cols: dict) -> list[dict]:
     """A results frame as a list of renamed dicts: `cols` maps the output key
     to either a column name (copied as-is) or a `(column, transform)` pair
-    (e.g. `("Mean", _finite)`). Slice/order *frame* before calling this --
+    (e.g. `("Mean", finite)`). Slice/order *frame* before calling this --
     it does not page or cap rows itself, since callers already do (`.head()`,
     `.tail()`) in whatever shape the tool needs."""
     out = []
@@ -845,7 +878,7 @@ def _duration(spec: dict | None, what: str) -> dict:
 
 
 # ============================================================ workspace tools
-_document_args("new_model", name="Workspace name for the new model (your handle for it later).")
+document_args("new_model", name="Workspace name for the new model (your handle for it later).")
 
 
 @tool(returns={**EDIT, "model": str})
@@ -862,11 +895,31 @@ def new_model(name: str) -> dict:
                         "pick another name, or edit the existing one")
     doc = ModelDocument()
     _WORKSPACE.models[name] = doc
-    return _edit_result(doc, [], {"model": name})
+    return edit_result(doc, [], {"model": name})
 
 
-_document_args("open_model",
-               path="Model .json path, relative to the workspace root.",
+def _bundled_into_root(path: str) -> Path:
+    """The file `open_model` loads. A plain bundled-model name with nothing at that path in the
+    root is copied to `<root>/<name>.json` first (a file already there is never overwritten).
+    The name is matched against `examples.names()` (a closed list), and the copy's destination
+    goes through `Workspace.resolve`, so neither end can be steered outside the package folder
+    or the root; there is no argument for either."""
+    from nagasim import examples
+
+    text = str(path)
+    stem = text[:-5] if text.lower().endswith(".json") else text
+    if "/" not in text and "\\" not in text and stem in examples.names() \
+            and not _WORKSPACE.resolve(path).exists():
+        full = _WORKSPACE.resolve(f"{stem}.json")
+        if not full.exists():
+            full.parent.mkdir(parents=True, exist_ok=True)
+            full.write_bytes((examples.DIR / f"{stem}.json").read_bytes())
+        return full
+    return _WORKSPACE.resolve(path, must_exist=True)
+
+
+document_args("open_model",
+               path="Model .json path in the root, or a bundled model's name.",
                name="Workspace name to load it under; defaults to the file stem.")
 
 
@@ -876,11 +929,11 @@ _document_args("open_model",
 def open_model(path: str, name: str | None = None) -> dict:
     """Load a model file from the workspace root into the workspace.
 
-    Use it to inspect, modify or run an existing model, including the bundled
-    examples once they have been copied into the root. Older schema versions
-    migrate on load, so what you get back is always the current format.
+    Use it to inspect, modify or run an existing model; a bundled name (single_server) is
+    copied into the root first. Older schema versions migrate on load, so what you get back
+    is always the current format.
     """
-    full = _WORKSPACE.resolve(path, must_exist=True)
+    full = _bundled_into_root(path)
     doc = ModelDocument.load(full)
     handle = name or full.stem
     _WORKSPACE.models[handle] = doc
@@ -891,7 +944,7 @@ def open_model(path: str, name: str | None = None) -> dict:
             "problems": _tell(doc, _problem_dicts(problems))}
 
 
-_document_args("import_sd_model",
+document_args("import_sd_model",
                path="Stella/iThink XMILE (.xmile/.stmx) or Vensim (.mdl) file, relative to the "
                     "workspace root.",
                name="Workspace name to load it under; defaults to the file stem.")
@@ -939,7 +992,7 @@ def import_sd_model(path: str, name: str | None = None) -> dict:
             "problems": _tell(doc, _problem_dicts(problems))}
 
 
-_document_args("import_event_log",
+document_args("import_event_log",
                path="Event log (CSV, .xlsx or .xes), relative to the workspace root.",
                name="Name for the draft; default the file stem.",
                columns="Headers by role, e.g. {\"case\": \"Patient\", \"start\": \"Start time\"}; "
@@ -1001,8 +1054,8 @@ def import_event_log(path: str, name: str | None = None, routing: Literal["auto"
         fit = a.get("service") or a.get("sojourn")
         activities.append({"block": a["block"], "original": a["original"][:200],
                            "count": a["count"], "lifecycle": a["lifecycle"],
-                           "distribution": fit["distribution"], "mean": _finite(fit["mean"]),
-                           "mean_wait": _finite(a["mean_wait"]), "resource": a["resource"]})
+                           "distribution": fit["distribution"], "mean": finite(fit["mean"]),
+                           "mean_wait": finite(a["mean_wait"]), "resource": a["resource"]})
     reply = {"ok": True, "model": handle, "columns": report["check"]["columns"],
              "routing": {"mode": report["routing"]["mode"],
                          "reason": report["routing"]["reason"]},
@@ -1032,7 +1085,7 @@ def import_event_log(path: str, name: str | None = None, routing: Literal["auto"
     return reply
 
 
-_document_args("save_model",
+document_args("save_model",
                model="Workspace name of the model to save.",
                path="Destination path under the workspace root; defaults to where it was opened.",
                short="Write the short `naga fmt` form.")
@@ -1060,7 +1113,7 @@ def save_model(model: str, path: str | None = None, short: bool = False) -> dict
 
 _INFO_MAX = 2000
 
-_document_args("set_model_info",
+document_args("set_model_info",
                model="Workspace model name.",
                title="Title.", category="Gallery category.", description="What the model is.",
                author="Author.", notes="Free notes.")
@@ -1082,12 +1135,12 @@ def set_model_info(model: str, title: str | None = None, category: str | None = 
             raise ToolError("E_INFO", f"'{key}' must be text of at most {_INFO_MAX} characters",
                             "pass a shorter string, or \"\" to remove the key"
                             if isinstance(value, str) else "pass text, or \"\" to remove the key")
-    doc, before = _open(model)
+    doc, before = open_document(model)
     doc.set_info(**given)
-    return _edit_result(doc, before)
+    return edit_result(doc, before)
 
 
-_document_args("set_view", model="Workspace model name.",
+document_args("set_view", model="Workspace model name.",
                queue_display="compact (per-form layer limits) or tall (no limit).",
                draw_guard='on, limit, limit_2d: pause 3D over limit, sample 2D '
                           'over limit_2d; off/looser waits for the user to Allow in the app.',
@@ -1117,7 +1170,7 @@ def set_view(model: str, queue_display: str | None = None, draw_guard: dict | No
              layers: dict | None = None, charts: list[dict] | None = None) -> dict:
     """Set the model's 2D/3D display and chart cards; an omitted argument keeps its value."""
     # D1504 (queue display), D1506 (draw guard), D1508 (this tool), D1516 (layers), D1885 (charts).
-    doc, before = _open(model)
+    doc, before = open_document(model)
     # The cards are checked first so a refused card leaves the other settings unapplied too.
     cards = None if charts is None else _checked_cards(doc.to_layout(), charts)
     try:
@@ -1129,7 +1182,7 @@ def set_view(model: str, queue_display: str | None = None, draw_guard: dict | No
     view = view_settings(doc.view)
     if "charts" in (doc.view or {}):        # absent until set: the editor shows its defaults
         view["charts"] = list(doc.view["charts"])
-    return _edit_result(doc, before, {"view": view})
+    return edit_result(doc, before, {"view": view})
 
 
 @tool(read_only=True, returns={"open": list, "files": list, "root": str})
@@ -1196,7 +1249,7 @@ def get_model_summary(model: str) -> dict:
         "resource_sets": layout["resource_sets"],
         "variables": layout["variables"],
         "tables": [t.get("name") for t in layout["tables"]],
-        # PHASE4 D1/D2: names only, like tables -- `list_continuous` has the detail.
+        # PHASE4 D1/D2: names only, like tables -- `list_records(section="continuous")` has the detail.
         "timeseries_inputs": [s.get("name") for s in layout["timeseries_inputs"]],
         "levels": [l.get("name") for l in layout["levels"]],
         "flows": [f.get("name") for f in layout["flows"]],
@@ -1225,7 +1278,7 @@ def get_model_json(model: str) -> dict:
 
 
 # ============================================================ history
-_document_args("undo", model="Workspace model name.")
+document_args("undo", model="Workspace model name.")
 
 
 @tool(returns={**EDIT, "can_undo": bool, "can_redo": bool, "label": str})
@@ -1236,13 +1289,13 @@ def undo(model: str) -> dict:
     `undo` reverses one tool call. Use it to back out an edit whose returned
     problems show it was wrong.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     _not_in_turn(doc)
     if not doc.can_undo:
         raise ToolError("E_NOTHING_TO_UNDO", f"model '{model}' has no edit to undo",
                         "there is nothing before the current state")
     label = doc.undo()
-    return _edit_result(doc, before,
+    return edit_result(doc, before,
                         {"can_undo": doc.can_undo, "can_redo": doc.can_redo, "label": label})
 
 
@@ -1255,7 +1308,7 @@ def _not_in_turn(doc) -> None:
                         "back an edit now, make the opposite edit")
 
 
-_document_args("redo", model="Workspace model name.")
+document_args("redo", model="Workspace model name.")
 
 
 @tool(returns={**EDIT, "can_undo": bool, "can_redo": bool, "label": str})
@@ -1265,11 +1318,11 @@ def redo(model: str) -> dict:
     Only available while nothing new has been edited since the undo: any fresh
     mutation clears the redo stack, exactly like the editor.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     _not_in_turn(doc)
     if not doc.can_redo:
         raise ToolError("E_NOTHING_TO_REDO", f"model '{model}' has nothing to redo",
                         "a new edit clears the redo stack")
     label = doc.redo()
-    return _edit_result(doc, before,
+    return edit_result(doc, before,
                         {"can_undo": doc.can_undo, "can_redo": doc.can_redo, "label": label})

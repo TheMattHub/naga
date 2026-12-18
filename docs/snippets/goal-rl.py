@@ -1,6 +1,7 @@
 import numpy as np
 
-from nagasim import examples, rl
+from nagasim import examples, experiments, rl
+from nagasim.core.control import CallablePolicy, RandomPolicy, ShortestQueuePolicy
 
 # 1. The environment: the routing model, paused at every decision of its "routing" policy.
 #    An episode is one run of 200 minutes. The reward is minus the work in progress since the last
@@ -32,13 +33,21 @@ for episode in range(60):
         q[s + (a,)] += 0.1 * (target - q[s + (a,)])
         s = s_next
 
-# 3. Judge it on seeds it never trained on, against two rules of thumb.
+# 3. Judge it on seeds it never trained on, against two rules of thumb. Each rule is a scenario run
+#    on the same seeds; the comparison gives its mean time in system with a 95% interval, and its gap
+#    to the shortest-queue rule in percent.
 
 
 def learned(request):
     return int(q[state(request.observation)].argmax())
 
 
-for name, controller in (("random", "random"), ("shortest queue", "shortest"), ("learned", learned)):
-    r = rl.evaluate_policy(model, controller, 10, seed=1000, policy="routing", horizon=200.0)
-    print(f"{name:<15}{r['mean']:9.0f}  95% interval {r['lb']:.0f} to {r['ub']:.0f}")
+policies = {"random": {"routing": RandomPolicy(np.random.default_rng(0))},
+            "shortest queue": {"routing": ShortestQueuePolicy()},
+            "learned": {"routing": CallablePolicy(learned)}}
+study = experiments.run_scenarios(str(model), policies=policies, baseline="shortest queue",
+                                  replications=10, run_length=200.0, warmup=0.0, seed=1000)
+table = study.comparison(kpis=["system/Avg Throughput Time"])
+for _, row in table.iterrows():
+    gap = "" if row["Scenario"] == "shortest queue" else f"  gap {row['Gap %']:+.0f}%"
+    print(f"{row['Scenario']:<15}{row['Mean']:7.2f} min  95% interval {row['LB']:.2f} to {row['UB']:.2f}{gap}")

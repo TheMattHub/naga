@@ -15,10 +15,11 @@ from nagasim.core import sections
 from nagasim.settings.config import LEGACY_BLOCK_W, LEGACY_BLOCK_H
 
 
-CURRENT_VERSION = 33   # 30: unknown top-level keys kept, info.written_by (D1193)
+CURRENT_VERSION = 34   # 30: unknown top-level keys kept, info.written_by (D1193)
 # 31: conveyor path, types, item size, ports, TRANSFER (conveyor system A)
 # 32: a link's one time field: transfer_time becomes the delay (conveyor A2, D1391)
 # 33: a BATCH's multi-pick `picks`, `tool` and `work_height` removed (D1933)
+# 34: the storage section and fleet motion crane, no migration step (D2116, D2117)
 
 
 # Keys a model file may carry but must never be OBEYED (ARCHITECTURE 7.4: a

@@ -29,6 +29,7 @@ from nagasim.core import conveyor_path
 from nagasim.core.conveyor_types import TYPES
 from nagasim.core.look_materials import is_hex
 from nagasim.core.problems import Problem, problem
+from nagasim.core.utils import is_finite_number
 
 if TYPE_CHECKING:                   # the document imports this module, never the reverse
     from nagasim.core.document import ModelDocument
@@ -203,11 +204,6 @@ def choices(kind: str, field: str) -> tuple[str, ...]:
     return values
 
 
-def _number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) \
-        and math.isfinite(value)
-
-
 def value_problem(kind: str, field: str, value) -> str | None:
     """Why *value* is refused for *field* on a *kind* piece (one sentence, no block name), or None."""
     if field not in fields_of(kind):
@@ -226,7 +222,7 @@ def value_problem(kind: str, field: str, value) -> str | None:
         if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_STRANDS:
             return f"{field} must be a whole number from 1 to {MAX_STRANDS}"
         return None
-    if not _number(value):
+    if not is_finite_number(value):
         return f"{field} must be a number"
     low, high = _BOUNDS[field]
     if field == "height":       # no lower than its frame, or the rails sink under the floor (D1471)
@@ -246,7 +242,7 @@ def _stored(params: Mapping) -> dict:
 def _opening_ok(item) -> bool:
     return (isinstance(item, dict) and set(item) == _OPENING_KEYS
             and item["side"] in OPENING_SIDES and isinstance(item["side"], str)
-            and _number(item["start"]) and _number(item["end"])
+            and is_finite_number(item["start"]) and is_finite_number(item["end"])
             and 0 <= item["start"] < item["end"])
 
 
@@ -354,7 +350,7 @@ def piece_length(params: Mapping) -> float | None:
     except (ValueError, TypeError):
         return None
     length = params.get("length")
-    return float(length) if _number(length) and length > 0 else None
+    return float(length) if is_finite_number(length) and length > 0 else None
 
 
 def _merged_openings(openings: list, length: float | None) -> list:
@@ -549,7 +545,7 @@ def exit_openings(document: "ModelDocument", name: str) -> list[dict]:
     out = []
     for divert in diverts if isinstance(diverts, list) else []:
         at = divert.get("at") if isinstance(divert, dict) else None
-        if _number(at):
+        if is_finite_number(at):
             side = "right" if divert.get("side") == "right" else "left"
             across = math.sin(math.radians(conveyor_path.divert_angle(divert)))
             out.append(_exit_cut(float(at), side, floor.belt_width_m(params), across))
@@ -558,7 +554,7 @@ def exit_openings(document: "ModelDocument", name: str) -> list[dict]:
         at, feeder = (merge.get("at"), merge.get("from")) if isinstance(merge, dict) \
             else (None, None)
         feed = floor.floor_geometry(document, feeder) if isinstance(feeder, str) else None
-        if not _number(at) or feed is None or not feed[1]:
+        if not is_finite_number(at) or feed is None or not feed[1]:
             continue
         s = float(at) * factor
         pose = conveyor_path.pose_at(start, segments, s)

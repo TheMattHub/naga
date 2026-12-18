@@ -21,7 +21,6 @@ Run a model, compare scenarios and search for the best settings.
 | [`naga uncertainty`](run-and-compare.md#naga-uncertainty) | how much of each KPI's spread comes from the data its inputs were fitted to |
 | [`naga doe`](run-and-compare.md#naga-doe) | design of experiments over model parameters |
 | [`naga optimize`](run-and-compare.md#naga-optimize) | search model parameters for the best KPI within a replication budget |
-| [`naga policy-eval`](run-and-compare.md#naga-policy-eval) | evaluate a controller against a Policy-mode DECIDE |
 
 ## Check and edit model files
 
@@ -59,7 +58,7 @@ Read a plant, start a run from its state, calibrate and forecast.
 | [`naga bind`](twin.md#naga-bind) | resolve a model's data bindings and show what each one read |
 | [`naga watch`](twin.md#naga-watch) | print what a model's live data sources send, as it arrives |
 | [`naga state`](twin.md#naga-state) | take a model's state from a run, and check one before a start |
-| [`naga plant`](twin.md#naga-plant) | map what a plant sends into an observed timeline: check, replay a log, watch |
+| [`naga plant`](twin.md#naga-plant) | map what a plant sends into an observed timeline: check, replay a log; live: naga watch --map |
 | [`naga twin`](twin.md#naga-twin) | an operational twin: monitor, forecast, compare, report |
 | [`naga approve`](twin.md#naga-approve) | approve a twin's recommendation (asks first) |
 | [`naga trust`](twin.md#naga-trust) | trust a model's item code on this computer (shows it, asks first) |

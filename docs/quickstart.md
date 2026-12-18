@@ -25,7 +25,7 @@ this as `mm1.json`:
 
 ```json title="mm1.json"
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
   "blocks": [
     {"name": "arrive", "type": "CREATE",
      "params": {"distribution": "Exponential", "dist_params": {"rate": 1.0}}},
@@ -61,8 +61,7 @@ lengths, utilisation) with its mean over the replications, the 95% half-width an
 replications behind it. Below the table come a `WARN` line for each law check the run did not
 pass, such as an offered load of 1 or more, and the replications a half-width of 5% of the
 mean would need. `--raw` prints the per-replication table instead, and `--no-checks` leaves the
-`WARN` lines out. `--json` prints the same summary as JSON, with each row's `key` and `ci95`; the
-older `metric` and `half_width` fields go in the next minor release.
+`WARN` lines out. `--json` prints the same summary as JSON, with each row's `key`, `mean`, `ci95` and `n`.
 
 Queueing theory gives this queue a mean time in the system of 1 / (1.25 - 1) = 4 minutes and a
 utilisation of 80%. Your numbers should be close to both; the half-width in the table says how

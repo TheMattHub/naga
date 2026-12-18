@@ -84,4 +84,4 @@ Guides: [Agent-based modelling](../../agent-based-modelling.md), [Coming from An
 ## See also
 
 - [All blocks](index.md), [KPI reference](../kpis.md), [Model file keys](../schema.md), [Model file format](../../model-file-format.md)
-- Same family (control): [DECIDE](decide.md), [HOLD](hold.md), [LOGIC](logic.md), [ROUTE](route.md), [SIGNAL](signal.md)
+- Same family (control): [DECIDE](decide.md), [HOLD](hold.md), [LOGIC](logic.md), [LOT_DISPATCH](lot-dispatch.md), [ROUTE](route.md), [SIGNAL](signal.md)

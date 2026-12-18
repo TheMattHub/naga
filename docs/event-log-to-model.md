@@ -137,6 +137,15 @@ layout, report = d.discover(log)
 print(report["routing"]["mode"], d.log_kpis(log)["throughput"])
 ```
 
+## Watch the log beside the draft
+
+`naga discover orders.csv -o draft.json --player page.html` also writes a player page with two
+recordings on one clock and one layout: "Recorded" replays the log, and "Simulated" is one run of
+the draft. A case sits in its activity's block from its ready time (else its start) to its
+completion, and between two activities it is in no block, never drawn as a trip. Without ready
+times the recording shows no queues, so read waits from the report, not from the page. The page
+shows where the draft parts from what really happened.
+
 ## How accurate is it?
 
 On a log written by one of our own models, a draft gives back throughput within 0.5%, cycle

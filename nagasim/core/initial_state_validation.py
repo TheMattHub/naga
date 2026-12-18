@@ -11,12 +11,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from nagasim.core import blocking, movers
+from nagasim.core import blocking, movers, storagemap, tending
 from nagasim.core import calendar as cal
 from nagasim.core import motion as timing
 from nagasim.core.battery import battery_of
+from nagasim.core.blocking import type_of
 from nagasim.core.expressions import ExpressionError, compile_expression
-from nagasim.core.blocks.conveyor import exposed_variables
+from nagasim.core.blocks.conveyor import exposed_variables, geometry_of
+from nagasim.core.blocks import process
 from nagasim.core.initial_state import HOLDING_TYPES, KEYS, SECTION, SERVICE_TYPES, has_initial_state
 from nagasim.core.network import block_nodes, build_network
 from nagasim.core.orders import book_of as orders_book_of
@@ -26,7 +28,7 @@ from nagasim.core.sim_classes import Entity
 from nagasim.core.timeunits import base_factor, units_of
 from nagasim.core.utils import is_finite_number
 
-__all__ = ["validate_initial_state_structured"]
+__all__ = ["OWN", "validate_initial_state_structured"]
 
 
 def _capacity_of(layout: dict, block: dict) -> int | None:
@@ -81,6 +83,7 @@ def validate_initial_state_structured(layout: dict) -> list[Problem]:
         _check_entry(c, index, entry)
     _validate_places(layout, state, c.blocks, c.sets, c.serving, c.waiting, c.start, problems)
     _validate_fleets(layout, state, c.blocks, c.start, problems, c.serving)
+    _validate_storage(layout, state, problems)
     _validate_belts(layout, state, c.blocks, c.start, problems)
     _check_totals(c)
     _check_warmup(c)
@@ -113,8 +116,8 @@ class _Check:
         """A TRANSPORT reached from *name* before any STATION: it reads `entity.station`."""
         if name not in self.ahead:
             self.ahead[name] = bool(blocking.stops(
-                name, self.linked, lambda n: _kind(self.blocks.get(n) or {}) == "TRANSPORT",
-                lambda n: _kind(self.blocks.get(n) or {}) != "STATION"))
+                name, self.linked, lambda n: type_of(self.blocks.get(n) or {}) == "TRANSPORT",
+                lambda n: type_of(self.blocks.get(n) or {}) != "STATION"))
         return self.ahead[name]
 
 def _setup(layout: dict, state: dict, problems: list) -> _Check:
@@ -134,7 +137,7 @@ def _setup(layout: dict, state: dict, problems: list) -> _Check:
     # walked back, every jump counts: a batch entity can be wherever any of them lands
     before = _predecessors(blocks, _successors(layout, blocks))
     created = {str((b.get("params") or {}).get("e_type") or "").upper()
-               for b in blocks.values() if _kind(b) == "CREATE"}
+               for b in blocks.values() if type_of(b) == "CREATE"}
     return _Check(layout, state, problems, blocks, start, declared_res, sets, linked, before,
                   created, block_nodes(layout))
 
@@ -567,7 +570,7 @@ def _check_count_and_age(c, entry, name, at) -> int:
 # entity's turn comes is a broken state, refused even if a short run would end before it.
 def _queue(params: dict, btype: str, entry: dict) -> dict:
     """What a PROCESS or SEIZE does with a waiting entity of *entry* before it serves it."""
-    queues = btype == "SEIZE" or str(params.get("action") or "Seize").startswith("Seize")
+    queues = btype == "SEIZE" or process.seizes(params)
     seizes = queues and bool(params.get("resource_name"))
     arriving = entry.get("arrives") is not None         # `since` and `deadline` are not applied
     balks = queues and bool(params.get("balk_if")) and (entry.get("since") is None or arriving)
@@ -744,7 +747,7 @@ def _check_holds_and_members(c, entry, name, block, count, at) -> None:
     layout, blocks, sets, start, serving = c.layout, c.blocks, c.sets, c.start, c.serving
     linked, before, created, needs, batches, problems = c.linked, c.before, c.created, c.needs, c.batches, c.problems
     carrier_type = str((block.get("params") or {}).get("carrier_type") or "").strip() \
-        if _kind(block) == "BATCH" else ""
+        if type_of(block) == "BATCH" else ""
     if carrier_type and str(entry.get("e_type") or "").upper() == carrier_type.upper():
         problems.append(problem(
             "E_INITIAL_CARRIER", f"initial_state: block '{name}': a {carrier_type} waiting at a "
@@ -865,7 +868,7 @@ def _check_totals(c) -> None:
                 hint="every busy unit needs an in_service entity at a block that seizes it",
                 fields={"case": "busy", "name": name, "busy": busy, "held": serving.get(name, 0)}))
     for name, queued in waiting.items():
-        room = places_of(blocks[name])
+        room = blocking.places_of(blocks[name])
         if room and queued > room:
             problems.append(problem(
                 "E_INITIAL_QUEUE_CAPACITY",
@@ -928,7 +931,7 @@ def _validate_holds(layout, entry, block, blocks, sets, start, serving, at, prob
     # #449: each hold is given back further on, by its own block or one the entity reaches
     after = _successors(layout, blocks)
     # D918: a part dwelling at a belt's stop holds the stop's resource; the belt releases it
-    dwelling = _kind(block) == "CONVEYOR" and (entry.get("belt") or {}).get("stage") == "dwell"
+    dwelling = type_of(block) == "CONVEYOR" and (entry.get("belt") or {}).get("stage") == "dwell"
     released_here = {str((s or {}).get("resource") or "").strip()
                      for s in (block.get("params") or {}).get("stops") or []
                      if isinstance(s, dict)} if dwelling else set()
@@ -947,22 +950,19 @@ def _successors(layout, blocks, jumps=True):
     """The function giving the blocks an entity leaving a block reaches next: its links, the
     STATION a TRANSPORT names in its `destination` (#459) and, with *jumps*, every STATION
     from a ROUTE or a TRANSPORT with none, which reach theirs by an attribute."""
-    links: dict = {}
-    for link in layout.get("links") or []:
-        if isinstance(link, dict):
-            links.setdefault(link.get("source"), []).append(link.get("target"))
+    links = blocking.link_targets(layout)
     named = {}      # a station is found by its block name or its `station` alias
     for n, b in blocks.items():
-        if _kind(b) == "STATION":
+        if type_of(b) == "STATION":
             named[n] = named[str((b.get("params") or {}).get("station") or n)] = n
     stations = sorted(set(named.values())) if jumps else []
 
     def after(n):
         block = blocks.get(n) or {}
-        if _kind(block) not in ("ROUTE", "TRANSPORT"):
+        if type_of(block) not in ("ROUTE", "TRANSPORT"):
             return links.get(n, [])
         destination = named.get(str((block.get("params") or {}).get("destination") or ""))
-        return links.get(n, []) + ([destination] if destination and _kind(block) == "TRANSPORT"
+        return links.get(n, []) + ([destination] if destination and type_of(block) == "TRANSPORT"
                                    else stations)
     return after
 
@@ -974,10 +974,6 @@ def _predecessors(blocks, after) -> dict:
         for m in after(n):
             before.setdefault(m, []).append(n)
     return before
-
-
-def _kind(block: dict) -> str:
-    return str(block.get("type", "")).upper()
 
 
 # What the engine keeps on an entity under a public name, its methods and properties too: an
@@ -1001,15 +997,15 @@ def _plain_entity(entry: dict) -> bool:
 def _forms(block: dict) -> bool:
     """A block that makes a batch entity of the entities it gathers: a BATCH, or a MATCH with
     `batch_option` (one without sends each matched entity on alone)."""
-    return _kind(block) == "BATCH" or (
-        _kind(block) == "MATCH" and bool((block.get("params") or {}).get("batch_option")))
+    return type_of(block) == "BATCH" or (
+        type_of(block) == "MATCH" and bool((block.get("params") or {}).get("batch_option")))
 
 
 def _splits(name, blocks, after) -> bool:
     """#451: an entity at *name* meets a SEPARATE before any BATCH or MATCH, so only a
     formed batch can be there."""
     def kind(n) -> str:
-        return _kind(blocks.get(n) or {})
+        return type_of(blocks.get(n) or {})
 
     def disposes(n) -> bool:        # Phase 15 M2: a kept carrier may have no members
         params = (blocks.get(n) or {}).get("params") or {}
@@ -1029,7 +1025,7 @@ def _formed_by(name, blocks, before) -> list:
     reached walking back from it before any SEPARATE."""
     return [n for n in blocking.stops(
         name, lambda n: before.get(n, []),
-        lambda n: _kind(blocks.get(n) or {}) == "SEPARATE" or _forms(blocks.get(n) or {}),
+        lambda n: type_of(blocks.get(n) or {}) == "SEPARATE" or _forms(blocks.get(n) or {}),
         lambda n: True) if _forms(blocks.get(n) or {})]
 
 
@@ -1045,7 +1041,7 @@ def _group(block: dict):
     """The number of entities *block* (a BATCH or MATCH) gathers into one batch, or None when
     it is no constant."""
     params = block.get("params") or {}
-    size = params.get("batch_size") if _kind(block) == "BATCH" else \
+    size = params.get("batch_size") if type_of(block) == "BATCH" else \
         params.get("number_to_match", 2)
     return size if isinstance(size, int) and not isinstance(size, bool) else None
 
@@ -1055,12 +1051,12 @@ def _needs(name, blocks, after, *, batch=False) -> set:
     block is or that it reaches, before any block seizes it for it: what it must hold. A
     batch entity (*batch*) goes no further than a SEPARATE, where its members go on."""
     def takes(block) -> set:        # a belt seizes its end stop for the part (D431)
-        return {_seized(block), _kind(block) == "CONVEYOR" and str(
+        return {_seized(block), type_of(block) == "CONVEYOR" and str(
             (block.get("params") or {}).get("exit_resource") or "").strip() or None}
 
     def stop(x):
         return lambda n: (x == _released(blocks.get(n) or {}) or x in takes(blocks.get(n) or {})
-                          or (batch and _kind(blocks.get(n) or {}) == "SEPARATE"))
+                          or (batch and type_of(blocks.get(n) or {}) == "SEPARATE"))
 
     own = blocks.get(name) or {}
     found = {_released(own)} - {None}
@@ -1085,7 +1081,7 @@ def _validate_members(layout, entry, blocks, sets, start, serving, at, problems,
     age = age if is_finite_number(age) and age > 0 else 0.0
     formed = _formed_by(name, blocks, before)
     nested = _forms(blocks[name]) or any(_forms(blocks.get(n) or {}) for n in blocking.stops(
-        name, after, lambda n: _kind(blocks.get(n) or {}) == "SEPARATE"
+        name, after, lambda n: type_of(blocks.get(n) or {}) == "SEPARATE"
         or _forms(blocks.get(n) or {}), lambda n: True))
     largest = 0 if nested else max(
         [n for n in (_group(blocks[b]) for b in formed) if n], default=0)
@@ -1105,7 +1101,7 @@ def _validate_members(layout, entry, blocks, sets, start, serving, at, problems,
                  "carried",
             fields={"case": "members", "name": name}))
         return
-    splits = [n for n in blocking.stops(name, after, lambda n: _kind(
+    splits = [n for n in blocking.stops(name, after, lambda n: type_of(
         blocks.get(n) or {}) == "SEPARATE", lambda n: True)]
     needs = set().union(*(_needs(s, blocks, after) for s in splits))
     for index, spec in enumerate(members):
@@ -1124,53 +1120,6 @@ def _validate_members(layout, entry, blocks, sets, start, serving, at, problems,
 
 def _same(value, expected) -> bool:
     return abs(value - expected) <= 1e-9 * max(1.0, abs(expected))
-
-
-def _fixed_seconds(layout, segment: dict, profile, slow: bool, time_unit) -> float | None:
-    """The time, in model units, a MOTION or tending segment takes whatever is drawn: a move
-    at *profile*'s speed (slowed when *slow*), a plain-number `time` in *time_unit* (as
-    `sample_duration`). None when the model does not fix it: an expression (its draw is the
-    state's, D444), or a move with no usable profile (the motion section's own problem)."""
-    units = units_of(layout.get("simulation"))
-    if segment.get("kind") in timing.ROBOT_KINDS:
-        return None             # the plan's, compared by _validate_cycle (D1343)
-    if segment.get("kind") == "move":
-        try:
-            return timing.move_seconds(profile, segment, slow) * base_factor("time", "seconds",
-                                                                              units)
-        except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
-            return None
-    literal = segment.get("time")
-    try:
-        literal = None if isinstance(literal, bool) else float(literal)
-    except (TypeError, ValueError):
-        return None
-    unit = str(time_unit or "seconds")
-    scale = 1.0 if unit in ("base", units.time) else base_factor("time", unit, units)
-    return max(literal * scale, 0.0)
-
-
-def tending_seconds(layout, station: dict, which: str, arm) -> tuple:
-    """#469: the durations a tending `pick` or `place` cycle (*which*) of *station* can take
-    with the fleet's *arm* profile, as `tending.cycle_seconds` times it: moves slowed under
-    hrc collaborative, either way under separation (the zone decides at the cycle's start).
-    Empty when the model does not fix it: no such cycle (the fleet's flat time), or a
-    segment that is an expression."""
-    group = (station.get("params") or {}).get("tending") or {}
-    segments = group.get(which) if isinstance(group, dict) else None
-    if not isinstance(segments, list) or not segments \
-            or not all(isinstance(s, dict) for s in segments):
-        return ()
-    profile = timing.build_motion_profiles(layout).get(str(arm or ""))
-    hrc = group.get("hrc", "none")
-    out = []
-    for slow in {"none": (False,), "collaborative": (True,)}.get(hrc, (False, True)):
-        parts = [_fixed_seconds(layout, s, profile, slow, group.get("time_unit"))
-                 for s in segments]
-        if None in parts:
-            return ()
-        out.append(sum(parts))
-    return tuple(out)
 
 
 def _validate_cycle(layout, entry, block, start, at, problems) -> None:
@@ -1231,7 +1180,7 @@ def _validate_cycle(layout, entry, block, start, at, problems) -> None:
                 move = plan.moves.get(i) if plan is not None else None
                 ok = ok and move is not None and _same(times[i], move.seconds * to_base)
             elif times[i] is not None:
-                fixed = _fixed_seconds(layout, segment, profile, i in slow, params.get("time_unit"))
+                fixed = tending.fixed_seconds(layout, segment, profile, i in slow, params.get("time_unit"))
                 ok = ok and (fixed is None or _same(times[i], fixed))
     if not ok:
         problems.append(problem(
@@ -1260,9 +1209,7 @@ def _released(block: dict) -> str | None:
     """The resource *block* gives back from what an entity holds: a RELEASE's, or a PROCESS's
     that releases without seizing ("Delay Release"); None for any other block."""
     params, kind = block.get("params") or {}, str(block.get("type", "")).upper()
-    action = str(params.get("action", "Seize Delay Release"))
-    if kind == "RELEASE" or (kind in blocking.PROCESS_TYPES and action.endswith("Release")
-                             and not action.startswith("Seize")):
+    if kind == "RELEASE" or (kind in blocking.PROCESS_TYPES and process.releases(params) and not process.seizes(params)):
         return params.get("resource_name") or None
     return None
 
@@ -1271,8 +1218,7 @@ def _seized(block: dict) -> str | None:
     """The resource *block* seizes for an entity: a SEIZE's, or a PROCESS's whose action
     seizes; None for any other block."""
     params, kind = block.get("params") or {}, str(block.get("type", "")).upper()
-    if kind == "SEIZE" or (kind in blocking.PROCESS_TYPES and str(
-            params.get("action", "Seize Delay Release")).startswith("Seize")):
+    if kind == "SEIZE" or (kind in blocking.PROCESS_TYPES and process.seizes(params)):
         return params.get("resource_name") or None
     return None
 
@@ -1285,23 +1231,11 @@ def _waits(max_wait) -> bool:
         return bool(str(max_wait or "").strip())
 
 
-def places_of(block: dict) -> int:
-    """The places of a block's own finite space: a BUFFER's capacity, a station's
-    queue_capacity; 0 when it has none."""
-    params = block.get("params") or {}
-    key = "capacity" if str(block.get("type", "")).upper() == "BUFFER" else "queue_capacity"
-    value = params.get(key, 1 if key == "capacity" else 0)
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
-
-
 def _validate_places(layout, state, blocks, sets, serving, waiting, start, problems) -> None:
     """Blocking and finite buffers (D381, D382): `held_by`, `held_since` and `place` of the
     waiting entries. Adds the units a blocked station keeps to *serving* and the places a
     buffer's parts hold to *waiting*, so the capacity checks of the caller count them."""
-    out_links: dict = {}
-    for link in layout.get("links") or []:
-        if isinstance(link, dict):
-            out_links.setdefault(link.get("source"), []).append(link.get("target"))
+    out_links = blocking.link_targets(layout)
     kind = {name: str(b.get("type", "")).upper() for name, b in blocks.items()}
     blockers = blocking.layout_blocking_graph(list(blocks.values()), out_links)[0]
 
@@ -1309,7 +1243,7 @@ def _validate_places(layout, state, blocks, sets, serving, waiting, start, probl
         # what a held part crosses without leaving its holder: the transparent blocks and
         # a buffer with no place
         return kind.get(n) in blocking.TRANSPARENT_TYPES \
-            or (kind.get(n) == "BUFFER" and not places_of(blocks[n]))
+            or (kind.get(n) == "BUFFER" and not blocking.places_of(blocks[n]))
 
     ends: dict = {}         # holder -> where a part it still holds can wait, walked once
 
@@ -1328,7 +1262,7 @@ def _validate_places(layout, state, blocks, sets, serving, waiting, start, probl
         place, holder = entry.get("place"), entry.get("held_by")
         if place is not None and (not isinstance(place, bool) or entry.get("in_service")
                                   or entry.get("arrives") is not None
-                                  or (place is False and not places_of(blocks[name]))):
+                                  or (place is False and not blocking.places_of(blocks[name]))):
             problems.append(problem(
                 "E_INITIAL_BLOCK", f"initial_state: block '{name}': place must be true or false, "
                 f"on waiting entities, and false only at a block that has places",
@@ -1339,9 +1273,9 @@ def _validate_places(layout, state, blocks, sets, serving, waiting, start, probl
             continue
         known = isinstance(holder, str) and holder in blocks
         params = (blocks[holder].get("params") or {}) if known else {}
-        buffer = known and kind[holder] == "BUFFER" and places_of(blocks[holder]) > 0
+        buffer = known and kind[holder] == "BUFFER" and blocking.places_of(blocks[holder]) > 0
         station = (known and kind[holder] in blocking.PROCESS_TYPES
-                   and params.get("action", "Seize Delay Release") == "Seize Delay Release"
+                   and process.seizes(params) and process.releases(params)
                    and bool(params.get("resource_name"))
                    and (holder in blockers or (reaches(holder, name) and name in picked)))
         # a belt whose end hands its parts to another belt (D430)
@@ -1353,7 +1287,7 @@ def _validate_places(layout, state, blocks, sets, serving, waiting, start, probl
         # holds it any more.
         if not (buffer or station or belt) or entry.get("count") != 1 or entry.get("in_service") \
                 or entry.get("arrives") is not None or not reaches(holder, name) \
-                or (places_of(blocks[name]) and place is not False):
+                or (blocking.places_of(blocks[name]) and place is not False):
             problems.append(problem(
                 "E_INITIAL_BLOCK", f"initial_state: block '{name}': held_by must name a BUFFER "
                 f"with places, or a station that blocks after service, from which one waiting "
@@ -1397,7 +1331,7 @@ def _validate_places(layout, state, blocks, sets, serving, waiting, start, probl
 
 def _arms(layout) -> set:
     """The fleets with an arm, in a model with a tending station (else none tends, D169)."""
-    tends = any(_kind(b) == "STATION" and isinstance((b.get("params") or {}).get("tending"), dict)
+    tends = any(type_of(b) == "STATION" and isinstance((b.get("params") or {}).get("tending"), dict)
                 and (b.get("params") or {}).get("tending") for b in layout.get("blocks") or [])
     return {f.get("name") for f in layout.get("fleets") or [] if isinstance(f, dict)
             and str(f.get("arm") or "").strip()} if tends else set()
@@ -1407,41 +1341,8 @@ def _picked(layout, blocks) -> set:
     """The TRANSPORT blocks of an arm fleet: a part's machine holds it until the cobot
     picks it, when its station tends (D169, D446)."""
     arms = _arms(layout)
-    return {n for n, b in blocks.items() if _kind(b) == "TRANSPORT"
+    return {n for n, b in blocks.items() if type_of(b) == "TRANSPORT"
             and (b.get("params") or {}).get("fleet") in arms}
-
-
-def tended_stations(blocks) -> dict:
-    """{station name (its alias, as `entity.station` has it): block name} of the STATIONs
-    that declare tending."""
-    out = {}
-    for name, block in blocks.items():
-        params = block.get("params") or {}
-        if _kind(block) == "STATION" and isinstance(params.get("tending"), dict) \
-                and params["tending"]:
-            out[str(params.get("station") or name)] = name
-    return out
-
-
-def machine_of(blocks, layout, station: str):
-    """The one PROCESS or MOTION a part placed at *station* (a block name) is worked by:
-    the first block after it that is not transparent (`tending.machine_of`); None when
-    that is not one block that seizes a resource with no worker."""
-    links: dict = {}
-    for link in layout.get("links") or []:
-        if isinstance(link, dict):
-            links.setdefault(link.get("source"), []).append(link.get("target"))
-    found = blocking.stops(station, lambda n: links.get(n, []),
-                           lambda n: _kind(blocks.get(n) or {}) not in blocking.TRANSPARENT_TYPES,
-                           lambda n: _kind(blocks.get(n) or {}) in blocking.TRANSPARENT_TYPES)
-    block = blocks.get(found[0]) if len(found) == 1 else None
-    params = (block or {}).get("params") or {}
-    # #470: a finite input queue takes the placed part before its unit: it holds none
-    return block if (block is not None and _seized(block) and _released(block) is None
-                     and str(params.get("action", "Seize Delay Release")).endswith("Release")
-                     and _kind(block) in blocking.PROCESS_TYPES
-                     and not params.get("worker_fleet") and not places_of(block)
-                     and not params.get("hold_until_space")) else None
 
 
 def _tends_fits(entry, trip, record, blocks, layout, start, arm, tended, serving) -> bool:
@@ -1475,12 +1376,12 @@ def _tends_fits(entry, trip, record, blocks, layout, start, arm, tended, serving
             and until - cycle >= start - (age if is_finite_number(age) else 0.0) - eps):
         return False        # it ends within its cycle of the clock, begun after the part was made
     station = blocks[tended[here]] if stage == "load" else blocks[trip["target"]]
-    fixed = tending_seconds(layout, station, "pick" if stage == "load" else "place", arm)
+    fixed = tending.tending_seconds(layout, station, "pick" if stage == "load" else "place", arm)
     if fixed and not any(_same(cycle, x) for x in fixed):
         return False        # #469: a cycle the model fixes is that time (as D444's segments)
     if stage == "load":
         return True
-    machine = machine_of(blocks, layout, trip["target"])
+    machine = tending.machine_block(layout, trip["target"])
     if machine is None or tended.get(here) != trip["target"]:
         return False
     params = machine.get("params") or {}
@@ -1502,7 +1403,7 @@ def _validate_fleets(layout, state, blocks, start, problems, serving) -> None:
     said = state.get("fleets")
     trips = [(i, e) for i, e in enumerate(state.get("entities") or [])
              if isinstance(e, dict) and e.get("trip") is not None]
-    arms, tended = _arms(layout), tended_stations(blocks)
+    arms, tended = _arms(layout), tending.tended_stations(blocks)
 
     def bad(text, at, hint="see the state page of the documentation: fleets and vehicles"):
         problems.append(problem("E_INITIAL_FLEET", f"initial_state: {text}",
@@ -1531,8 +1432,24 @@ def _validate_fleets(layout, state, blocks, start, problems, serving) -> None:
     except Exception:       # a broken network is the network section's own problem
         return bad("the fleets need the model's network, which cannot be built", "fleets")
 
-    def path(a, b) -> bool:
+    cranes = _crane_aisles(layout)
+    stored = state.get("storage") if isinstance(state.get("storage"), dict) else {}
+
+    def path(a, b, fleet=None) -> bool:
+        if fleet in cranes:         # a crane goes only between its aisle's two nodes (D2117)
+            return a in _ends(cranes[fleet]) and b in _ends(cranes[fleet])
         return a == b or bool(network.path(a, b))
+
+    def has(node, fleet=None) -> bool:
+        return node in _ends(cranes[fleet]) if fleet in cranes else network.has(node)
+
+    def at_slot(record, fleet) -> bool:
+        """D2122: a crane at its rack stands at a slot, which a run's state says; a plant's
+        state (no `storage` for its aisle) says none, and the run places it."""
+        aisle, slot = cranes[fleet], record.get("slot")
+        if slot is None:
+            return record.get("node") != aisle.get("node") or aisle.get("name") not in stored
+        return record.get("node") == aisle.get("node") and _slot_of(aisle, slot)
 
     def overdue(fleet, record, loaded) -> bool:
         """A drive that was due to end before the clock: the state contradicts itself."""
@@ -1541,6 +1458,17 @@ def _validate_fleets(layout, state, blocks, start, problems, serving) -> None:
             route = network.path(record["node"], record["drive"]["to"], speed)
             return record["drive"]["started"] + network.travel_time(route, speed) < start
         except (TypeError, ValueError):     # a broken speed is the fleets section's own problem
+            return False
+
+    def crane_overdue(name, record, slot) -> bool:
+        """#2352: a crane hop due before the clock, timed as the run times it (D2122); the
+        hop ends at the trip's slot when it goes to the rack."""
+        aisle, to = cranes[name], record["drive"]["to"]
+        try:
+            hop = movers.crane_hop(declared[name], aisle, units, (record["node"], record.get("slot")),
+                                   (to, slot if to == aisle.get("node") else None))
+            return record["drive"]["started"] + hop < start
+        except (TypeError, ValueError, RuntimeError):   # no slot to time from: a plant's state
             return False
 
     declared = {f.get("name"): f for f in layout.get("fleets") or [] if isinstance(f, dict)}
@@ -1578,15 +1506,20 @@ def _validate_fleets(layout, state, blocks, start, problems, serving) -> None:
         for unit, record in enumerate(vehicles):
             here, node = f"{at}/vehicles/{unit}", record.get("node")
             drive, charge, until = record.get("drive"), record.get("charge"), record.get("until")
-            ok = isinstance(node, str) and network.has(node)
+            ok = isinstance(node, str) and has(node, name)
+            ok = ok and (name not in cranes or at_slot(record, name))
+            ok = ok and (record.get("slot") is None or name in cranes)
             ok = ok and (record.get("idle_since") is None or time(record["idle_since"], True))
             soc = record.get("soc")
             ok = ok and (soc is None or (is_finite_number(soc) and soc <= 1 and bool(battery)))
             ok = ok and (until is None or (time(until, False) and drive is None))
             if ok and drive is not None:
+                # a crane may hop from one slot of its rack to another (D2122)
                 ok = (isinstance(drive, dict) and isinstance(drive.get("to"), str)
-                      and network.has(drive["to"]) and drive["to"] != node
-                      and path(node, drive["to"]) and time(drive.get("started"), True))
+                      and has(drive["to"], name)
+                      and (drive["to"] != node or (name in cranes
+                                                   and node == cranes[name].get("node")))
+                      and path(node, drive["to"], name) and time(drive.get("started"), True))
             if ok and charge is not None:
                 station = chargers.get(charge["charger"]) if isinstance(charge, dict) \
                     and isinstance(charge.get("charger"), str) else None
@@ -1619,6 +1552,7 @@ def _validate_fleets(layout, state, blocks, start, problems, serving) -> None:
                 "fleets", hint="the state shows more than the charger holds")
 
     taken: dict = {}
+    hops: dict = {}         # (crane fleet, unit) -> the slot its trip reserved (#2352)
     for index, entry in trips:
         at, name, trip = f"entities/{index}/trip", entry.get("block"), entry["trip"]
         block = blocks.get(name) if isinstance(name, str) else None
@@ -1627,9 +1561,15 @@ def _validate_fleets(layout, state, blocks, start, problems, serving) -> None:
         ok = (str(block.get("type", "")).upper() == "TRANSPORT" and isinstance(trip, dict)
               and entry.get("count") == 1 and not entry.get("in_service")
               and entry.get("arrives") is None and fleet in said)
-        ok = ok and all(isinstance(trip.get(k), str) and network.has(trip[k])
+        ok = ok and all(isinstance(trip.get(k), str) and has(trip[k], fleet)
                         for k in ("origin", "destination"))
-        ok = ok and path(trip["origin"], trip["destination"])
+        ok = ok and path(trip["origin"], trip["destination"], fleet)
+        if ok and fleet in cranes:      # D2122: the slot its TRANSPORT reserved, by direction
+            ok = trip.get("slot") is None if cranes[fleet].get("name") not in stored \
+                else (_reserves(cranes[fleet], trip) is not None) == (trip.get("slot") is not None) and (
+                    trip.get("slot") is None or _slot_of(cranes[fleet], trip["slot"]))
+        elif ok:
+            ok = trip.get("slot") is None
         ok = ok and isinstance(trip.get("target"), str) \
             and str(blocks.get(trip["target"], {}).get("type", "")).upper() == "STATION"
         unit = trip.get("unit") if ok else None
@@ -1645,11 +1585,19 @@ def _validate_fleets(layout, state, blocks, start, problems, serving) -> None:
             ok = (ok and stage in _STAGES and record.get("charge") is None
                   and (trip.get("unload") is None or (is_finite_number(trip["unload"])
                                                       and trip["unload"] >= 0))
-                  and (drive is None or (stage in ("pickup", "carry") and drive["to"] == goal))
+                  and (drive is None or (stage in ("pickup", "carry") and drive["to"] == goal)
+                       # D2122: a crane granted on its drive home ends that drive first
+                       or (stage == "pickup" and fleet in cranes
+                           and drive["to"] == cranes[fleet].get("io_node")))
                   and (record.get("until") is None or stage in ("load", "unload"))
-                  and path(record["node"], goal)
-                  and (stage in ("pickup", "carry") or record["node"] == goal))
+                  and path(record["node"], goal, fleet)
+                  and (stage in ("pickup", "carry") or record["node"] == goal)
+                  # #2354: a crane loading or unloading at its rack stands at the trip's slot
+                  and (fleet not in cranes or stage not in ("load", "unload")
+                       or record["node"] != cranes[fleet].get("node")
+                       or record.get("slot") == trip.get("slot")))
             taken[(fleet, unit)] = stage
+            hops[(fleet, unit)] = trip.get("slot")
         arm = fleet in arms and str(declared[fleet]["arm"]).strip()
         if ok and not _tends_fits(entry, trip, record if unit is not None else {}, blocks,
                                   layout, start, arm, tended, serving):
@@ -1681,11 +1629,107 @@ def _validate_fleets(layout, state, blocks, start, problems, serving) -> None:
                 bad(f"fleet '{name}', vehicle {unit} drives to '{drive['to']}' for no trip and "
                     f"no charge, which is only its return to its home node under park \"home\"",
                     here, hint="give the entity it drives for a trip with this unit")
-            elif drive is not None and overdue(fleet, record, stage == "carry"):
+            elif drive is not None and (crane_overdue(name, record, hops.get((name, unit)))
+                                        if name in cranes
+                                        else overdue(fleet, record, stage == "carry")):
                 bad(f"fleet '{name}', vehicle {unit}: its drive to '{drive['to']}' was due to end "
                     f"before the clock", here,
                     hint="a drive under way arrives at or after the clock; one that has arrived "
                          "is a vehicle at that node")
+
+
+def _crane_aisles(layout) -> dict:
+    """{crane fleet: its storage row} (D2116)."""
+    cranes = {f.get("name") for f in layout.get("fleets") or []
+              if isinstance(f, dict) and f.get("motion") == "crane"}
+    return {r.get("fleet"): r for r in layout.get("storage") or []
+            if isinstance(r, dict) and r.get("fleet") in cranes}
+
+
+def _ends(aisle: dict) -> tuple:
+    return (aisle.get("io_node"), aisle.get("node"))
+
+
+def _slots(aisle: dict) -> int:
+    try:
+        return storagemap.slot_count(aisle)
+    except (TypeError, ValueError, KeyError):   # a broken row is the storage section's problem
+        return 0
+
+
+def _slot_of(aisle: dict, slot) -> bool:
+    return isinstance(slot, int) and not isinstance(slot, bool) and 0 <= slot < _slots(aisle)
+
+
+def _reserves(aisle: dict, trip: dict) -> str | None:
+    """What a crane trip reserves (`slot_ends`): a store an incoming slot, a retrieval an
+    outgoing one."""
+    rack = aisle.get("node")
+    if trip.get("destination") == rack and trip.get("origin") != rack:
+        return "incoming"
+    if trip.get("origin") == rack and trip.get("destination") != rack:
+        return "outgoing"
+    return None
+
+
+def _validate_storage(layout, state, problems) -> None:
+    """D2122: each aisle's slots, which `apply` writes over the opening fill: slots of the
+    aisle, each in one list, and every reserved one named by exactly one load's trip on its
+    crane in that direction, so no slot is left reserved with nobody to commit it."""
+    said = state.get("storage")
+    if said is None:
+        return
+
+    def bad(text, at):
+        problems.append(problem("E_INITIAL_FLEET", f"initial_state: {text}", f"/{SECTION}/{at}",
+                                hint="see the state page of the documentation: storage aisles",
+                                fields={"case": "storage"}))
+
+    cranes = _crane_aisles(layout)
+    aisles = {a.get("name"): a for a in cranes.values()}
+    if not isinstance(said, dict):
+        return bad("storage must be an object of aisles", "storage")
+    blocks = {b.get("name"): b for b in layout.get("blocks") or [] if isinstance(b, dict)}
+    declared = {lv.get("name"): lv for lv in layout.get("levels") or [] if isinstance(lv, dict)}
+    held: dict = {}
+    for entry in state.get("entities") or []:
+        trip = entry.get("trip") if isinstance(entry, dict) else None
+        fleet = ((blocks.get(entry.get("block")) or {}).get("params") or {}).get("fleet") \
+            if isinstance(trip, dict) else None
+        aisle = cranes.get(fleet)
+        if aisle is not None and trip.get("slot") is not None:
+            key = (aisle.get("name"), _reserves(aisle, trip), trip["slot"])
+            held[key] = held.get(key, 0) + 1
+    for name, spec in said.items():
+        at, aisle = f"storage/{name}", aisles.get(name)
+        lists = {k: spec.get(k) or [] for k in ("full", "incoming", "outgoing")} \
+            if isinstance(spec, dict) else None
+        if aisle is None or lists is None or not all(
+                isinstance(v, list) and all(_slot_of(aisle, n) for n in v)
+                for v in lists.values()):
+            bad(f"'{name}' must be a storage aisle of the model, its slots numbered from 0 to "
+                f"the aisle's slot count", at)
+            continue
+        every = [n for v in lists.values() for n in v]
+        if len(set(every)) != len(every):
+            bad(f"aisle '{name}': a slot is in two lists, or twice in one", at)
+            continue
+        named = {(k, n) for k in ("incoming", "outgoing") for n in lists[k]}
+        trips = {(k, n): c for (a, k, n), c in held.items() if a == name}
+        if set(trips) != named or any(c != 1 for c in trips.values()):
+            bad(f"aisle '{name}': every incoming and outgoing slot is the slot of exactly one "
+                f"load's trip on its crane, a store's incoming and a retrieval's outgoing", at)
+            continue
+        # #2353: each unit of the stock level is a full slot a retrieval can reserve, so fewer
+        # full slots than stock fails mid-run. More is a run's state too: a retrieval takes its
+        # unit of stock before it reserves (in shuttle mode it waits for the lift between), and
+        # which loads those are is the model's, so that side is not refused.
+        stock = str(aisle.get("stock_level", "") or "")
+        if stock in declared:
+            value = (state.get("levels") or {}).get(stock, declared[stock].get("initial", 0))
+            if is_finite_number(value) and len(lists["full"]) < value - 1e-9:
+                bad(f"aisle '{name}': {len(lists['full'])} full slots, fewer than its stock "
+                    f"level '{stock}' ({value:g}); each unit of stock is a full slot", at)
 
 
 _BELT_STAGES = ("cell", "slot", "ride", "packed", "move", "stop")
@@ -1837,61 +1881,6 @@ def _validate_belts(layout, state, blocks, start, problems) -> None:
                 hint="ride ends at entered + the ride; a part past the ride entered at least "
                      "the ride before the clock; move ends within one spacing of it",
                 fields={"case": "times"}))
-
-
-class _OfType:
-    """An item of one entity type, as `Conveyor.cells_of` reads it."""
-    __slots__ = ("e_type",)
-
-    def __init__(self, e_type):
-        self.e_type = e_type
-
-
-def typed_belts(layout) -> dict:
-    """D1576: {name: the built Conveyor} of each typed accumulating CONVEYOR of *layout*,
-    built once by the engine, so a part's cells, the belt's speed and its ride are the belt's
-    own (`occupied`). {} when there is none, or the model does not build (its validation says
-    why)."""
-    if not any(str(b.get("type", "")).upper() == "CONVEYOR" and (b.get("params") or {}).get("type")
-               for b in layout.get("blocks") or [] if isinstance(b, dict)):
-        return {}
-    try:
-        from nagasim.core.session import SimSession
-        session = SimSession(layout, 0)
-    except Exception:       # noqa: BLE001 -- a model that does not build has its own problems
-        return {}
-    return {belt.name: belt for belt in session.ctx.conveyors.values()
-            if belt.type and belt.accumulating}
-
-
-def occupied(belt, e_type) -> tuple:
-    """D1576: (cells, belt length) an item of *e_type* takes on the typed *belt*, as it boards:
-    at most the belt's cells (`_CellSpace.take`)."""
-    cells = min(belt.cells_of(_OfType(e_type)), belt.capacity)
-    return cells, belt.cells_of(_OfType(e_type)) * belt.cell_length
-
-
-def geometry_of(params: dict, units, network) -> tuple | None:
-    """(cells, entry gap, ride) of a belt from its layout, as `Conveyor.capacity`,
-    `spacing / speed` and `travel_time` count them; None when its length cannot be known
-    here (its own validation says why)."""
-    from nagasim.core.blocks.conveyor import SPEC
-
-    def value(key, default):
-        return scaled(float(params.get(key, default) or default),
-                      field_factor(param(SPEC, key), params, units, SPEC.params))
-
-    if params.get("type"):
-        # D1576: a typed belt's cells and entry gaps are each part's own (`cells_of`), which
-        # its entity type says; the belt checks them when it puts the parts back
-        return None
-    try:
-        length, spacing, speed = value("length", 0.0), value("spacing", 1.0), value("speed", 1.0)
-        if not length > 0:
-            length = network.distance(params["from_node"], params["to_node"])
-        return max(int(length // spacing), 1), spacing / speed, length / speed
-    except Exception:       # no network, no path, a unit it does not know
-        return None
 
 
 # D918: the stages a part may be at, by the kind of the point it rides to or stands at (None:

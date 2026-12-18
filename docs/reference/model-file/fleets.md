@@ -11,7 +11,7 @@ A scenario, an experiment or an optimizer can set a field by the path `fleets.<n
 
 ## Typical uses
 
-These sections describe things that move and the floor they move on. `network` is a path network of nodes and segments. `fleets` are pools of vehicles or workers that carry entities on it. `chargers` recharge batteries. `motion_profiles` and `zones` describe robots and their safety areas. Use them when distances and travel times matter.
+These sections describe things that move and the floor they move on. `network` is a path network of nodes and segments. `fleets` are pools of vehicles or workers that carry entities on it. `chargers` recharge batteries. `storage` lays out a rack aisle that a stacker crane serves. `motion_profiles` and `zones` describe robots and their safety areas. Use them when distances and travel times matter.
 
 ## Behaviour and rules
 
@@ -19,7 +19,7 @@ Travel time is exact geometry: the shortest path on the network divided by the s
 
 A fleet is a resource under its own name. A TRANSPORT block requests one of its vehicles, which drives empty to the entity, loads, drives loaded to the destination and unloads. `dispatch` decides whose request is served when a vehicle frees, and `select` decides which idle vehicle serves it. With `park` set to `home`, an idle vehicle drives back to its `home` node.
 
-A fleet with `kind` set to `worker` supplies people to PROCESS and SEIZE blocks through `worker_fleet`. A fleet with a `battery` drains it at its power draw and recharges at a charger when its job is done. A fleet with `motion` set to `gantry` ignores the network. A motion profile gives a robot its speed, acceleration, payload derating and a collaborative speed. A zone slows a robot to that speed when a worker is inside.
+A fleet with `kind` set to `worker` supplies people to PROCESS and SEIZE blocks through `worker_fleet`. A fleet with a `battery` drains it at its power draw and recharges at a charger when its job is done. A fleet with `motion` set to `gantry` ignores the network. A fleet with `motion` set to `crane` serves the one `storage` aisle that names it, and the aisle picks each slot by its `rule`. The crane moves along the aisle and up the rack at once, so a trip takes the longer of the two. A motion profile gives a robot its speed, acceleration, payload derating and a collaborative speed. A zone slows a robot to that speed when a worker is inside.
 
 ## Fields
 
@@ -29,10 +29,12 @@ A fleet with `kind` set to `worker` supplies people to PROCESS and SEIZE blocks 
 | `description` | string |  |  |  | What the fleet carries; the run does not read it. |
 | `count` | integer |  | `1` | count | How many vehicles the fleet has. |
 | `kind` | choice |  | `"vehicle"` |  | "worker" lets a SEIZE/PROCESS summon a unit with `worker_fleet`; the pool is unchanged. One of `vehicle`, `worker`. |
-| `motion` | choice |  | `"network"` |  | "gantry" travels directly between two nodes' coordinates (`speed_x`/`speed_y`/`hoist_time`), ignoring the path network and segment capacity; cannot be kind "worker". One of `network`, `gantry`. |
+| `motion` | choice |  | `"network"` |  | "gantry" travels directly between two nodes' coordinates (`speed_x`/`speed_y`/`hoist_time`), ignoring the path network and segment capacity; cannot be kind "worker". "crane" is a stacker crane in the one storage aisle that names it: one unit and one load, travelling along the aisle (`speed_x`) and up the rack (`speed_y`) to a slot the aisle picks. One of `network`, `gantry`, `crane`. |
 | `speed_x` | number |  |  | speed (`speed_unit`) | Gantry only: speed along x, distance per model time unit. |
-| `speed_y` | number |  |  | speed (`speed_unit`) | Gantry only: speed along y, distance per model time unit. |
+| `speed_y` | number |  |  | speed (`speed_unit`) | Gantry and crane: speed along y (up the rack), distance per model time unit. A crane without it moves along its aisle only: a shuttle on one level. |
 | `hoist_time` | number |  | `0.0` | time (`time_unit`) | Gantry only: fixed time added to every hop (raising and lowering the load), in `time_unit`. |
+| `accel_x` | number |  |  |  | Crane only: acceleration along the aisle, m/s^2; omitted, the axis moves at its speed from the start. |
+| `accel_y` | number |  |  |  | Crane only: acceleration up the rack, m/s^2; omitted, the axis moves at its speed from the start. |
 | `units` | list of object |  |  |  | Named units, replacing `count` when given. |
 | `loads` | integer |  | `1` | count | Entities one vehicle may carry on a tour: up to loads - 1 waiting TRANSPORTs ride with the one granted the vehicle. 1 on a worker fleet. |
 | `arm` | string |  |  |  | Name of a `motion_profiles` record: the fleet is a mobile cobot, which loads and unloads a STATION that declares `tending` with its arm. Empty or absent: an ordinary fleet. Needs kind "vehicle", motion "network" and loads 1. |
@@ -84,9 +86,9 @@ m.add_fleet(name='Forklifts', count=2, speed=1.5)
 
 ## Used in
 
-Bundled models: [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md) and 3 more.
+Bundled models: [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md) and 4 more.
 
-Guides: [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Digital twin](../../digital-twin.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Semantic diff](../../semantic-diff.md).
+Guides: [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Digital twin](../../digital-twin.md), [Semantic diff](../../semantic-diff.md).
 
 ## See also
 

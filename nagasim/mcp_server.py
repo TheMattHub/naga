@@ -20,7 +20,8 @@ Published surface:
 * TOOLS      -- every entry of `agent_tools.TOOLS`, under its own name.
 * RESOURCES  -- naga://reference/{blocks,distributions,expressions,schema},
                 naga://guide/study and naga://examples/{name} for each bundled example model.
-* PROMPTS    -- build_model_from_description, analyse_results.
+* PROMPTS    -- run_simulation_study, study_interview; build_model_from_description and
+                analyse_results where the tools they name are published (D1990).
 
 Both the mcp 1.x `FastMCP` class and the mcp 2.x `MCPServer` it was renamed to
 are supported; they share the decorator/registration API this file uses.
@@ -88,6 +89,9 @@ COMPACT_TOOLS = tool_profiles.COMPACT
 # `--tools NAME` (D1048): the situation profiles of `agent_tools.profiles`. A product adds its
 # own tools to a profile and passes the merged mapping to add_arguments/serve.
 PROFILES = tool_profiles.PROFILES
+# What `naga mcp` publishes without `--tools` (D1990): the shipped Claude plugin's profile, a third of
+# `all`'s bytes on every turn; `--tools all` publishes every tool.
+DEFAULT_PROFILE = "study"
 
 
 class MCPUnavailable(ImportError):
@@ -165,7 +169,7 @@ def _hidden_tool_error(name, exposed, profiles, profile):
 def _suggesting(server_class, profiles=None, profile=None):
     """The SDK class with `call_tool` (public, documented) answering an unknown tool name
     as the engine does, with "did you mean", instead of the SDK's bare "Unknown tool", and
-    `list_tools` publishing each tool's typed output schema from the registry (D1244)."""
+    `list_tools` publishing no output schema (D1991)."""
     class SuggestingServer(server_class):
         async def list_tools(self):
             listed = await super().list_tools()
@@ -174,10 +178,11 @@ def _suggesting(server_class, profiles=None, profile=None):
             fields = type(listed[0]).model_fields
             out_field, in_field = (("output_schema", "input_schema") if "output_schema" in fields
                                    else ("outputSchema", "inputSchema"))
-            # D1244: the registry's typed answer, and the SDK's input schema without its titles
-            # (pydantic's "Model"/"add_blockArguments" restate the names: 10 KB that carry nothing).
-            return [t.model_copy(update={out_field: agent_tools.TOOLS[t.name].output_schema,
-                                         in_field: _untitled(getattr(t, in_field))})
+            # D1991: no output schema in tools/list (27 KB a turn, mostly untyped key lists); the
+            # registry keeps it (`ToolSpec.output_schema`) for the answer checks and find_tool's index.
+            # The SDK's input schema goes without its titles (pydantic's "Model"/"add_blockArguments"
+            # restate the names: 10 KB that carry nothing).
+            return [t.model_copy(update={out_field: None, in_field: _untitled(getattr(t, in_field))})
                     if t.name in agent_tools.TOOLS else t for t in listed]
 
         async def call_tool(self, name, arguments, *args, **kwargs):
@@ -224,8 +229,7 @@ def _summary(name: str, answer: dict) -> str:
 
 def _result(name: str, answer):
     """One tool answer as the MCP result (D1244): the answer once, as structured content, with
-    a one-line text summary; a refusal ({"error": ...}) is flagged isError, so a client does not
-    check it against the tool's output schema. An "image" key ({"mime_type", "data" base64})
+    a one-line text summary; a refusal ({"error": ...}) is flagged isError. An "image" key ({"mime_type", "data" base64})
     becomes image content beside the summary, so the assistant sees the picture, and is left out
     of the structured part. A finished CallToolResult, which the SDK passes through as it is."""
     from mcp.types import CallToolResult, ImageContent, TextContent
@@ -420,6 +424,13 @@ You are reading simulation results for a model in the workspace.
 The question to answer: {question}
 """
 
+# The tools each prompt names (D1990): a prompt is registered only where they are all published, so a
+# profile is never told to call a tool it hides (tests/test_mcp_profiles.py derives these from the texts).
+_BUILD_PROMPT_TOOLS = frozenset({"get_model_format", "write_model", "run_model", "check_model_opens",
+                                 "save_model", "set_simulation_settings"})
+_ANALYSE_PROMPT_TOOLS = frozenset({"run_model", "get_kpi_table", "run_to_precision", "suggest_warmup",
+                                   "upsert_scenario", "run_scenarios", "optimize"})
+
 
 # ---------------------------------------------------------------- server
 def build_server(root: str | Path | None = None, network=None, twin=None, *,
@@ -483,7 +494,7 @@ def build_server(root: str | Path | None = None, network=None, twin=None, *,
             continue
         meta = {"ui": _STUDY_UI[spec.name]} if apps and spec.name in _STUDY_UI else None
         # structured_output=False: the SDK derives no schema of its own (mcp 1.x would publish a
-        # generic one and send each answer twice); list_tools publishes the registry's (D1244).
+        # generic one and send each answer twice); list_tools publishes none (D1991).
         server.add_tool(serialised(spec.fn), name=spec.name, description=_described(spec, hidden),
                         annotations=_annotations(spec), structured_output=False,
                         **({"meta": meta} if meta else {}))
@@ -521,16 +532,18 @@ def build_server(root: str | Path | None = None, network=None, twin=None, *,
     def study_guide_resource() -> str:
         return re.sub(r"\A---\n.*?\n---\n", "", study.skill_text(), count=1, flags=re.S)
 
-    @server.prompt(name="build_model_from_description",
-                   description="Turn a plain-English process description into a validated model.")
-    def build_model_from_description(description: str) -> str:
-        return _BUILD_PROMPT.format(description=description)
+    if tools is None or _BUILD_PROMPT_TOOLS <= set(tools):
+        @server.prompt(name="build_model_from_description",
+                       description="Turn a plain-English process description into a validated model.")
+        def build_model_from_description(description: str) -> str:
+            return _BUILD_PROMPT.format(description=description)
 
-    @server.prompt(name="analyse_results",
-                   description="Read a model's KPIs correctly: confidence intervals, "
-                               "bottlenecks, warm-up and scenario comparison.")
-    def analyse_results(question: str = "What do these results say?") -> str:
-        return _ANALYSE_PROMPT.format(question=question)
+    if tools is None or _ANALYSE_PROMPT_TOOLS <= set(tools):
+        @server.prompt(name="analyse_results",
+                       description="Read a model's KPIs correctly: confidence intervals, "
+                                   "bottlenecks, warm-up and scenario comparison.")
+        def analyse_results(question: str = "What do these results say?") -> str:
+            return _ANALYSE_PROMPT.format(question=question)
 
     @server.prompt(name="run_simulation_study",
                    description="Run a simulation study for a decision: the interview, the "
@@ -553,11 +566,12 @@ def add_arguments(parser, profiles=None) -> None:
                         help="workspace root: the only directory models may be read from or "
                              "written to (default: the current directory)")
     netguard.add_arguments(parser)
-    parser.add_argument("--tools", choices=("all", *(profiles or PROFILES)), default="all",
-                        help="all: every tool (default); compact: only what building, running "
-                             "and saving a model needs (get_model_format, write_model, "
-                             "run_model, ...); build, run, study, twin: the tools of that "
-                             "situation. A client then pays for fewer tool descriptions")
+    parser.add_argument("--tools", choices=("all", *(profiles or PROFILES)), default=DEFAULT_PROFILE,
+                        help="study (default): a decision study and the tools to build, run and "
+                             "compare its model; all: every tool; compact: only what building, "
+                             "running and saving a model needs (get_model_format, write_model, "
+                             "run_model, ...); build, run, twin: the tools of that situation. A "
+                             "smaller list costs a client fewer tool descriptions on every turn")
     parser.add_argument("--room", action="store_true",
                         help="also serve the live control room of the studies on 127.0.0.1 (a random "
                              "port and token); every study answer then carries its address")
@@ -598,7 +612,7 @@ def serve(args, *, twin=None, name: str = "naga", instructions=instructions_for,
         server = build_server(args.root, network=netguard.policy_from_args(args), twin=twin,
                               twin_dir=getattr(args, "twin_dir", None),
                               name=name, instructions=instructions,
-                              tools=(profiles or PROFILES).get(getattr(args, "tools", "all")),
+                              tools=(profiles or PROFILES).get(getattr(args, "tools", DEFAULT_PROFILE)),
                               room=getattr(args, "room", False), profiles=profiles or PROFILES)
     except MCPUnavailable as exc:
         print(str(exc))     # stdout is the transport only once the server runs

@@ -28,11 +28,12 @@ import math
 
 from nagasim.core import network
 from nagasim.core.problems import Problem, problem
+from nagasim.core.utils import is_finite_number
 
 __all__ = ["KEY", "FREES", "slots_of", "held_series", "overflow_instants", "SlotCounter",
            "overflow_count", "DIRECTIONS", "ANCHOR_RANGE", "ROW_SPACING_M", "ROW_SHOWN", "override_problem",
            "count_at_problem", "edit_problem", "count_at_of", "COUNT_AT", "COUNT_AT_MAX_M",
-           "CELL", "cell_problem", "cell_of",
+           "CELL", "cell_problem", "cell_of", "PAD", "pad_problem", "pad_of",
            "parse_override", "direction_vector", "resolve", "default_anchor", "problems"]
 
 KEY = "queue_row"
@@ -56,11 +57,10 @@ COUNT_AT_MAX_M = 1000.0
 # D1517: the 3D pad cell [w, d, h] in metres over the block's own, each above 0 and at most
 # COUNT_AT_MAX_M; editor-only like count_at, so a bad one warns and the run's cell is used.
 CELL = "cell"
-_VIEW_ONLY = (COUNT_AT, CELL)
-
-
-def _number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+# D2087 (#2325): false draws no 3D pad, count label or waiting row for the block (a logic block's
+# copies parked far from the site would sign "N waiting" over it); editor-only like cell.
+PAD = "pad"
+_VIEW_ONLY = (COUNT_AT, CELL, PAD)
 
 
 def override_problem(value) -> str | None:
@@ -70,7 +70,7 @@ def override_problem(value) -> str | None:
     unknown = sorted(set(value) - _GEOMETRY - _SLOTS - set(_VIEW_ONLY))
     if unknown:
         return (f"has unknown key '{unknown[0]}' (it takes \"anchor\", \"direction\", \"slots\", "
-                "\"frees\", \"label\", \"count_at\" and \"cell\")")
+                "\"frees\", \"label\", \"count_at\", \"cell\" and \"pad\")")
     if "slots" in value and not (isinstance(value["slots"], int) and not isinstance(value["slots"], bool)
                                  and value["slots"] >= 1):
         return "slots must be a whole number, 1 or more"
@@ -83,13 +83,13 @@ def override_problem(value) -> str | None:
     if "anchor" in value:
         anchor = value["anchor"]
         low, high = ANCHOR_RANGE
-        if not (isinstance(anchor, list) and len(anchor) == 2 and all(_number(v) for v in anchor)):
+        if not (isinstance(anchor, list) and len(anchor) == 2 and all(is_finite_number(v) for v in anchor)):
             return "anchor must be [x, y], two numbers"
         if not all(low <= v <= high for v in anchor):
             return f"anchor x and y must lie in {low:g}..{high:g} (normalised over the picture)"
     if "direction" in value:
         direction = value["direction"]
-        if not (_number(direction) and 0 <= direction < 360):
+        if not (is_finite_number(direction) and 0 <= direction < 360):
             return "direction must be a number of degrees, 0 or more and under 360"
     return None
 
@@ -101,7 +101,7 @@ def count_at_problem(value) -> str | None:
     if not isinstance(value, dict) or COUNT_AT not in value:
         return None
     at = value[COUNT_AT]
-    if not (isinstance(at, list) and len(at) == 3 and all(_number(v) for v in at)):
+    if not (isinstance(at, list) and len(at) == 3 and all(is_finite_number(v) for v in at)):
         return "count_at must be [dx, dz, h], three numbers in metres"
     if not all(abs(v) <= COUNT_AT_MAX_M for v in at):
         return f"count_at parts must lie within {COUNT_AT_MAX_M:g} m"
@@ -116,17 +116,26 @@ def cell_problem(value) -> str | None:
     if not isinstance(value, dict) or CELL not in value:
         return None
     cell = value[CELL]
-    if not (isinstance(cell, list) and len(cell) == 3 and all(_number(v) for v in cell)):
+    if not (isinstance(cell, list) and len(cell) == 3 and all(is_finite_number(v) for v in cell)):
         return "cell must be [w, d, h], three numbers in metres"
     if not all(0 < v <= COUNT_AT_MAX_M for v in cell):
         return f"cell parts must be above 0 and at most {COUNT_AT_MAX_M:g} m"
     return None
 
 
+def pad_problem(value) -> str | None:
+    """Why an instance's `queue_row` `pad` is not used (W_VIEW_SETTING, D2087), or None when it
+    is fine or absent; as `cell_problem`, it never refuses the row."""
+    if not isinstance(value, dict) or PAD not in value or isinstance(value[PAD], bool):
+        return None
+    return "pad must be true or false"
+
+
 def edit_problem(value) -> str | None:
     """Why an edit refuses *value* as an instance's `queue_row`: `override_problem`, then
-    `count_at_problem` and `cell_problem`; None when it is fine."""
-    return override_problem(value) or count_at_problem(value) or cell_problem(value)
+    `count_at_problem`, `cell_problem` and `pad_problem`; None when it is fine."""
+    return (override_problem(value) or count_at_problem(value) or cell_problem(value)
+            or pad_problem(value))
 
 
 def parse_override(value) -> dict:
@@ -161,6 +170,11 @@ def cell_of(value) -> tuple[float, float, float] | None:
         return None
     w, d, h = (float(v) for v in value[CELL])
     return w, d, h
+
+
+def pad_of(value) -> bool:
+    """False when an instance's valid `queue_row` turns its 3D pad off (D2087), else True."""
+    return not (isinstance(value, dict) and value.get(PAD) is False and not override_problem(value))
 
 
 def slots_of(value) -> dict | None:
@@ -302,7 +316,7 @@ def resolve(graphics, override=None) -> tuple[tuple[float, float], float]:
     anchor = own.get("anchor")
     if anchor is None:
         raw = graphics.get("queue_anchor")
-        if isinstance(raw, (list, tuple)) and len(raw) == 2 and all(_number(v) for v in raw):
+        if isinstance(raw, (list, tuple)) and len(raw) == 2 and all(is_finite_number(v) for v in raw):
             anchor = (float(raw[0]), float(raw[1]))
     direction = own.get("direction")
     if direction is None:
@@ -392,6 +406,12 @@ def problems(layout: dict) -> list[Problem]:
                                    block=block.get("name"), hint="[1, 1, 1], or remove cell",
                                    fields={"case": "cell", "block": block.get("name"),
                                            "reason": reason}))
+            if (reason := pad_problem(block[KEY])):
+                out.append(problem("W_VIEW_SETTING", f"{block.get('name')}: queue_row {reason}; the "
+                                   "3D view draws the pad", f"/blocks/{i}/{KEY}/{PAD}",
+                                   block=block.get("name"), hint="false, or remove pad",
+                                   fields={"case": "pad", "block": block.get("name"),
+                                           "reason": reason}))
     definitions = layout.get("submodels") if isinstance(layout.get("submodels"), dict) else {}
     nodes = {n.get("name"): n for n in ((layout.get("network") or {}).get("nodes") or ())
              if isinstance(n, dict)}
@@ -405,7 +425,7 @@ def problems(layout: dict) -> list[Problem]:
             continue
         graphics = (definition.get("info") or {}).get("graphics")
         size = graphics.get("size_m") if isinstance(graphics, dict) else None
-        if not (isinstance(size, (list, tuple)) and len(size) == 2 and all(_number(v) and v > 0
+        if not (isinstance(size, (list, tuple)) and len(size) == 2 and all(is_finite_number(v) and v > 0
                                                                             for v in size)):
             continue
         try:

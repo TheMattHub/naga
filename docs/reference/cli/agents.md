@@ -32,11 +32,13 @@ options:
                         name: a JSON file of yours, never the model's; without
                         it every live source is refused
   --tools {all,compact,build,run,study,twin}
-                        all: every tool (default); compact: only what
-                        building, running and saving a model needs
-                        (get_model_format, write_model, run_model, ...);
-                        build, run, study, twin: the tools of that situation.
-                        A client then pays for fewer tool descriptions
+                        study (default): a decision study and the tools to
+                        build, run and compare its model; all: every tool;
+                        compact: only what building, running and saving a
+                        model needs (get_model_format, write_model, run_model,
+                        ...); build, run, twin: the tools of that situation. A
+                        smaller list costs a client fewer tool descriptions on
+                        every turn
   --room                also serve the live control room of the studies on
                         127.0.0.1 (a random port and token); every study
                         answer then carries its address

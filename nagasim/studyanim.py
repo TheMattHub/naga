@@ -8,18 +8,17 @@ from __future__ import annotations
 
 import io
 import json
-import os
-import uuid
 from pathlib import Path
 
 from nagasim import api, experiments, flowchart
 from nagasim.core.playback import Timeline
 from nagasim.core.trace import TraceRecorder
+from nagasim.fileio import staged
 from nagasim.study import StudyError, version_id
 
-__all__ = ["gif", "MAX_BYTES", "MAX_WIDTH"]
+__all__ = ["record", "gif", "glb", "FRAMES", "MAX_BYTES", "MAX_WIDTH"]
 
-MAX_BYTES, MAX_WIDTH = 1_000_000, 900
+MAX_BYTES, MAX_WIDTH, FRAMES = 1_000_000, 900, 40
 _PLOT = "pip install 'nagasim[plot]'"
 
 
@@ -41,13 +40,13 @@ def _check_scenario(layout: dict, scenario: str | None) -> None:
             raise StudyError("E_STUDY_BAD_VALUE", f"no scenario {scenario!r}", f"Use one of {names}.")
 
 
-def _record(layout: dict, scenario: str | None, seed: int) -> tuple[dict, TraceRecorder]:
+def _record(layout: dict, scenario: str | None, seed: int) -> tuple[dict, TraceRecorder, float]:
     if scenario:
         layout = experiments._scenario_layouts(layout, [scenario], baseline=False)[scenario]
     _n, length, warm = experiments._window(layout, 1, None, None)
     recorder = TraceRecorder()
     api.run_single_simulation(layout, seed=seed, run_len=length, warmup=warm, subscribers=(recorder,))
-    return layout, recorder
+    return layout, recorder, warm
 
 
 def _sample(timeline: Timeline, layout: dict, times: list[float]) -> list[dict]:
@@ -98,18 +97,47 @@ def _render(geom: dict, rows: dict, clock: str, width: int, parts) -> "Image":
                             "raw", "RGBA", 0, 1).convert("P", palette=Image.ADAPTIVE)
 
 
-def gif(folder, study: dict, version: str | None = None, scenario: str | None = None,
-        frames: int = 40) -> tuple[Path, int]:
-    """Write `versions/<id>/animation.gif` (<= MAX_BYTES, <= MAX_WIDTH px wide) and answer (its path, the frame count used).
-    The run is the version's first replication (its stored seed), so the same folder gives the
-    same animation."""
-    folder, frames = Path(folder), max(int(frames), 2)
-    base = folder / "versions" / version_id(study, version)
+def glb(base: Path, layout: dict, recorder: TraceRecorder, warm: float, notes: list[str]) -> Path | None:
+    """Write `animation.glb` beside the GIF from the same recording and seed, over the writer's
+    default window (final review I3): from the warm-up's end that replication used, the period the
+    study's numbers describe, for the page's real-time default, as `naga run --export gltf`. The
+    GIF still spans the whole run. The path is the workspace's (the study version's folder), never
+    a caller's. A refusal of the writer is a note, not an error."""
+    from nagasim._cli import cap_line
+    from nagasim.core.document import ModelDocument
+    from nagasim.core.timeunits import units_of
+    from nagasim.player import page_title
+    from nagasim.scene.animated import write_animated
+
+    target = base / "animation.glb"
+    try:
+        with staged(target) as temporary:
+            document = ModelDocument(layout)
+            document.path = base / "model.json"
+            write_animated(document, recorder.events, temporary, window=None,
+                           title=page_title(layout, "Model"), warmup=warm, notes=notes,
+                           capped=cap_line(recorder, units_of(layout.get("simulation")).time, command=False))
+    except ValueError as exc:
+        notes.append(f"The .glb was not written: {exc}")
+        return None
+    return target
+
+
+def record(folder, study: dict, version: str | None = None, scenario: str | None = None):
+    """Record the version's first replication (its stored seed), so the same folder gives the same
+    animation. Answers (the version's folder, its layout, the recorder, the warm-up)."""
+    base = Path(folder) / "versions" / version_id(study, version)
     layout = json.loads((base / "model.json").read_text(encoding="utf-8"))
     _check_scenario(layout, scenario)
-    parts = _imports()      # after the arguments: a bad version or scenario is refused with or without the extra
     seed = (json.loads((base / "step.json").read_text(encoding="utf-8"))).get("seed") or 0
-    layout, recorder = _record(layout, scenario, seed)
+    return (base, *_record(layout, scenario, seed))
+
+
+def gif(base: Path, layout: dict, recorder: TraceRecorder, frames: int = FRAMES) -> Path:
+    """Write `animation.gif` (<= MAX_BYTES, <= MAX_WIDTH px wide) of the recording and answer its
+    path. Needs matplotlib, else a `StudyError` coded E_STUDY_NEEDS_EXTRA."""
+    parts = _imports()
+    frames = max(int(frames), 2)
     timeline = Timeline(recorder.events)
     times = [timeline.duration * k / (frames - 1) for k in range(frames)]
     rows = _sample(timeline, layout, times)
@@ -123,7 +151,6 @@ def gif(folder, study: dict, version: str | None = None, scenario: str | None = 
             break
         width = int(width * 0.75)       # a long model on a big canvas: shrink until it fits
     target = base / "animation.gif"
-    temporary = target.with_name(f"{target.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
-    temporary.write_bytes(buf.getvalue())
-    os.replace(temporary, target)
-    return target, frames
+    with staged(target) as temporary:
+        temporary.write_bytes(buf.getvalue())
+    return target

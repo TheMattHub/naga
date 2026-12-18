@@ -21,7 +21,7 @@ A resource set is seized by its own name. The `rule` picks one member for each r
 
 A schedule is a list of `[duration, value]` points. The value holds for the duration. With `repeat`, the pattern starts over, and without it the last value holds for ever. For a `capacity` schedule the value is a number of units. For an `arrival` schedule it is a rate per time unit. A weekly grid needs `simulation.calendar`.
 
-A schedule or a failure never interrupts a job in service. The unit goes out of service when the job frees it. A resource is built at its full `capacity`, which must cover the highest value its schedule asks for. Each failure draws its own uptime and downtime for each resource it lists.
+A schedule never interrupts a job in service, and a failure does not either unless its `interrupt` says so: the unit goes out of service when the job frees it. With `interrupt` `leave` the job in a PROCESS service ends at once and moves on with `failed` set to the failure's name. With `hold` it keeps its units, waits until every failure of them is repaired and runs its whole service again. So an uptime shorter than the service never lets it finish. While it waits for the repair, its units count as down, not busy. A job that holds the unit through a SEIZE block, outside a PROCESS service, is not interrupted, and validation warns of it. A resource is built at its full `capacity`, which must cover the highest value its schedule asks for. Each failure draws its own uptime and downtime for each resource it lists.
 
 ## Fields
 
@@ -31,6 +31,11 @@ A schedule or a failure never interrupts a job in service. The unit goes out of 
 | `resources` | list of string | yes |  |  | The resources that fail; each one fails and recovers on its own, drawing its own times. |
 | `uptime` | duration | yes |  | time (`uptime.time_unit`) | A duration spec: a distribution, its parameters and an optional unit. Used by link delays and failure uptime/downtime. |
 | `downtime` | duration | yes |  | time (`downtime.time_unit`) | A duration spec: a distribution, its parameters and an optional unit. Used by link delays and failure uptime/downtime. |
+| `accrue` | choice |  | `"clock"` |  | What the uptime counts: clock time, or only the time the unit is in service (capacity 1). One of `clock`, `busy`. |
+| `interrupt` | choice |  | `"none"` |  | none: a job in service finishes first (WAIT). leave: the job in a PROCESS service ends at once and moves on with `failed` = the failure's name. hold: it keeps its units, waits for the repair and runs its whole service again. One of `none`, `leave`, `hold`. |
+| `repair_by` | string |  |  |  | A resource whose unit repairs: the one the job holds, else one seized at repair_priority. |
+| `repair_fixed` | number |  | `0.0` | time (`downtime.time_unit`) | Added to each drawn downtime, in its unit. |
+| `repair_priority` | integer |  | `-1` |  | Priority of the repair's seize; lower goes first. |
 | `meta` | meta |  |  |  | Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
@@ -59,7 +64,7 @@ m.add_failure(name='Breakdowns', resources=['Server'], uptime={'distribution': '
 
 ## Used in
 
-Bundled models: [Biogas digester, holder and CHP](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Line with finite buffers](../../gallery/manufacturing.md), [Machine with breakdowns](../../gallery/manufacturing.md), [Job shop with MES digital twin](../../gallery/manufacturing.md), [Make-to-order line (library assets)](../../gallery/manufacturing.md).
+Bundled models: [Biogas digester, holder and CHP](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Line with finite buffers](../../gallery/manufacturing.md), [Machine with breakdowns](../../gallery/manufacturing.md), [Job shop with MES digital twin](../../gallery/manufacturing.md), [Make-to-order line (library assets)](../../gallery/manufacturing.md) and 1 more.
 
 Guides: [Model file format](../../model-file-format.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Coming from SimPy](../../coming-from/simpy.md), [How do I model a machine that wears out?](../../how-to/recipes/weibull-wear-out.md), [Semantic diff](../../semantic-diff.md).
 

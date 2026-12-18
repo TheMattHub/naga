@@ -30,6 +30,7 @@ from __future__ import annotations
 from nagasim._cli import add_model_argument
 
 import argparse
+import copy
 import json
 from pathlib import Path
 
@@ -119,7 +120,9 @@ def _param_schema(param, unit_quantity: str | None = None) -> dict:
     kinds pick the type, min/max the bounds, a unit key its unit table."""
     json_type = _PY_TYPES.get(param.type, "string")
     kinds = param.field_kinds
-    if unit_quantity is not None:
+    if param.schema is not None:       # the block's own declaration (D1935)
+        out = copy.deepcopy(param.schema)
+    elif unit_quantity is not None:
         out = _unit_schema(unit_quantity, param.description or "Unit of its field.",
                            param.default)
     elif param.name == "distribution":
@@ -160,6 +163,47 @@ def _param_schema(param, unit_quantity: str | None = None) -> dict:
         from nagasim.core.conveyor_look import look_set_schema
         out = look_set_schema()
         out["description"] = param.description or out["description"]
+    elif param.name == "release_plan" and param.type is list:       # CREATE's (D1968)
+        def whole(minimum):
+            return {"type": "integer", "minimum": minimum}
+        out = {"type": "array",
+               "items": {"type": "object",
+                         "properties": {"e_type": {"type": "string", "minLength": 1},
+                                        "target": whole(1),
+                                        "per_day": {"type": "number", "exclusiveMinimum": 0},
+                                        "lot": whole(1), "wip_cap": whole(1)},
+                         "required": ["e_type", "target"], "additionalProperties": False}}
+    elif param.name == "areas" and param.type is list:              # LOT_DISPATCH's (D1971)
+        out = {"type": "array",
+               "items": {"type": "object",
+                         "properties": {"name": {"type": "string", "minLength": 1},
+                                        "stations": {"type": "string", "minLength": 1},
+                                        "plates": {"type": "string", "minLength": 1}},
+                         "required": ["name", "stations"], "additionalProperties": False}}
+    elif param.name == "operators" and param.type is list:          # LOT_DISPATCH's (D1974)
+        out = {"type": "array",
+               "items": {"type": "object",
+                         "properties": {"e_type": {"type": "string", "minLength": 1},
+                                        "pools": {"type": "array", "minItems": 1,
+                                                  "items": {"type": "string", "minLength": 1}}},
+                         "required": ["e_type", "pools"], "additionalProperties": False}}
+    elif param.name == "variants" and param.type is list:           # LOT_DISPATCH's (D1971, D1976)
+        from nagasim.core.lots import FIT_KEYS, STATION_KINDS
+        names = {"type": "array", "items": {"type": "string", "minLength": 1}}
+        time = {"type": "number", "minimum": 0}
+        out = {"type": "array",
+               "items": {"type": "object",
+                         "properties": {"phase": {"type": "string", "minLength": 1},
+                                        "area": {"type": "string", "minLength": 1},
+                                        "stations": names, "equipment": names,
+                                        "lot_size": {"type": "integer", "minimum": 1},
+                                        "time": time,
+                                        "kind": {"type": "string", "enum": list(STATION_KINDS)},
+                                        "attended": {"type": "boolean"},
+                                        **{key: time for key in FIT_KEYS}},
+                         "required": ["phase", "area"], "additionalProperties": False}}
+    elif param.name == "with_resources" and param.type is list:     # SEIZE's, PROCESS's (D1965)
+        out = {"type": "array", "items": {"type": "string"}}
     elif param.name == "mechanism" and param.type is str:   # CONVEYOR_TRANSFER's (A8)
         out = {"type": "string", "enum": list(TRANSFER_MECHANISMS)}
     elif param.name == "rule" and param.type is dict:       # a routing rule (D1358, D1359)
@@ -337,7 +381,13 @@ def _block_variant(type_name: str, spec) -> dict:
                                                  "maximum": 1000},
                                        "minItems": 3, "maxItems": 3,
                                        "description": "The 3D pad cell, [w, d, h] in metres, "
-                                                      "over the block's own."}},
+                                                      "over the block's own."},
+                              # D2087: display only, like cell.
+                              "pad": {"type": "boolean",
+                                      "description": "False draws no 3D pad, count label or "
+                                                     "waiting row for the block (default "
+                                                     "true), e.g. for a logic block placed "
+                                                     "away from the site."}},
                           "description": "A placed asset's own queue row: where its waiting "
                                          "entities line up past its seats, over the picture's "
                                          "queue_anchor and queue_direction, so a row can be "
@@ -2248,6 +2298,50 @@ def _defs() -> dict:
             "required": ["name", "node", "radius_m"],
             "additionalProperties": False,
         },
+        "aisle": {
+            "type": "object",
+            "description": "A storage aisle (D2116): a rack of `bays` x `slots_per_bay` slots "
+                           "on each of `levels` levels, served by one crane fleet between the "
+                           "input/output node and the rack node. Slots are numbered level by "
+                           "level from the bottom, then along the rack; the storage rule picks "
+                           "the slot a store goes to.",
+            "properties": {
+                "name": {"type": "string", "minLength": 1},
+                "description": {"type": "string"},
+                "fleet": {"type": "string", "description": "The fleet with motion \"crane\" "
+                                                           "that serves this aisle."},
+                "io_node": {"type": "string", "description": "The input/output point's node, "
+                                                             "the aisle's end on the bottom "
+                                                             "level; the crane's home."},
+                "node": {"type": "string", "description": "The rack's node: a TRANSPORT to it "
+                                                          "stores, one from it retrieves."},
+                "bays": {"description": "Bays along the rack, an integer >= 1."},
+                "levels": {"description": "Levels, an integer >= 1."},
+                "slots_per_bay": {"description": "Slots in each bay on a level, an integer "
+                                                 ">= 1."},
+                "slot_length_m": {"description": "Length of one slot along the aisle, metres."},
+                "slot_height_m": {"description": "Height of one level, metres."},
+                "rule": {"type": "string", "enum": ["random", "class", "turnover"],
+                         "default": "random",
+                         "description": "random: any free slot; class: a band of the slots "
+                                        "nearest in travel time, by the entity's class; "
+                                        "turnover: the free slot nearest the entity's rank in "
+                                        "travel time (0 = nearest)."},
+                "classes": {"type": "string", "description": "class rule: the bands' shares, "
+                                                             "fastest first, e.g. "
+                                                             "\"0.2,0.3,0.5\"."},
+                "class_attr": {"type": "string", "description": "class or turnover rule: the "
+                                                                "entity attribute holding its "
+                                                                "class (0, 1, ...) or rank "
+                                                                "(0 to 1)."},
+                "stock_level": {"type": "string", "description": "The level counting the "
+                                                                 "aisle's full slots; its start "
+                                                                 "value is the opening stock."},
+            },
+            "required": ["name", "fleet", "io_node", "node", "bays", "levels", "slots_per_bay",
+                         "slot_length_m", "slot_height_m"],
+            "additionalProperties": False,
+        },
         "fleet": {
             "type": "object",
             "description": "A pool of vehicles that carry entities on the network. A "
@@ -2260,20 +2354,32 @@ def _defs() -> dict:
                 "kind": {"type": "string", "enum": ["vehicle", "worker"], "default": "vehicle",
                          "description": "\"worker\" lets a SEIZE/PROCESS summon a "
                                         "unit with `worker_fleet`; the pool is unchanged."},
-                "motion": {"type": "string", "enum": ["network", "gantry"], "default": "network",
+                "motion": {"type": "string", "enum": ["network", "gantry", "crane"],
+                           "default": "network",
                           "description": "\"gantry\" travels directly between two "
                                          "nodes' coordinates (`speed_x`/`speed_y`/`hoist_time`), "
                                          "ignoring the path network and segment capacity; cannot "
-                                         "be kind \"worker\"."},
+                                         "be kind \"worker\". \"crane\" is a stacker crane in "
+                                         "the one storage aisle that names it: one unit and one "
+                                         "load, travelling along the aisle (`speed_x`) and up the "
+                                         "rack (`speed_y`) to a slot the aisle picks."},
                 "speed_x": {
                            "description": "Gantry only: speed along x, distance per model time "
                                           "unit."},
                 "speed_y": {
-                           "description": "Gantry only: speed along y, distance per model time "
-                                          "unit."},
+                           "description": "Gantry and crane: speed along y (up the rack), "
+                                          "distance per model time unit. A crane without it "
+                                          "moves along its aisle only: a shuttle on one level "
+                                          "(D2118)."},
                 "hoist_time": {
                               "description": "Gantry only: fixed time added to every hop (raising "
                                              "and lowering the load), in `time_unit`."},
+                "accel_x": {"description": "Crane only: acceleration along the aisle, m/s^2; "
+                                           "omitted, the axis moves at its speed from the "
+                                           "start."},
+                "accel_y": {"description": "Crane only: acceleration up the rack, m/s^2; "
+                                           "omitted, the axis moves at its speed from the "
+                                           "start."},
                 "units": {
                     "type": "array", "minItems": 1,
                     "description": "Named units, replacing `count` when given.",
@@ -2422,6 +2528,24 @@ def _defs() -> dict:
                 "resources": {"type": "array", "items": {"type": "string"}, "minItems": 1},
                 "uptime": {"$ref": "#/$defs/duration"},
                 "downtime": {"$ref": "#/$defs/duration"},
+                "accrue": {"type": "string", "enum": ["clock", "busy"], "default": "clock",
+                           "description": "What the uptime counts: clock time, or only the "
+                                          "time the unit is in service (capacity 1)."},
+                "interrupt": {"type": "string", "enum": ["none", "leave", "hold"],
+                              "default": "none",
+                              "description": "none: a job in service finishes first (WAIT). "
+                                             "leave: the job in a PROCESS service ends at once "
+                                             "and moves on with `failed` = the failure's name. "
+                                             "hold: it keeps its units, waits for the repair and "
+                                             "runs its whole service again."},
+                "repair_by": {"type": "string",
+                              "description": "A resource whose unit repairs: the one the job "
+                                             "holds, else one seized at repair_priority."},
+                "repair_fixed": {"type": "number", "minimum": 0, "default": 0,
+                                 "description": "Added to each drawn downtime, in its unit."},
+                "repair_priority": {"type": "integer", "default": -1,
+                                    "description": "Priority of the repair's seize; lower "
+                                                   "goes first."},
             },
             "required": ["name", "resources", "uptime", "downtime"],
             "additionalProperties": False,
@@ -3148,6 +3272,10 @@ def _defs() -> dict:
                                              "description": "The network node it stands at, or "
                                                             "left from when it drives."},
                                     "idle_since": {"type": "number"},
+                                    "slot": {"type": "integer", "minimum": 0,
+                                             "description": "A crane or shuttle at its "
+                                                            "aisle's rack node: the slot it "
+                                                            "stands at, or drives from."},
                                     "soc": {"type": "number", "maximum": 1,
                                             "description": "Its battery's state of charge."},
                                     "until": {"type": "number",
@@ -3168,6 +3296,17 @@ def _defs() -> dict:
                                         "additionalProperties": False}},
                                 "required": ["node"], "additionalProperties": False}}},
                         "required": ["vehicles"], "additionalProperties": False}},
+                "storage": {
+                    "type": "object",
+                    "description": "Per storage aisle: the slots that are full, and those a "
+                                   "store (incoming) or a retrieval (outgoing) has reserved; "
+                                   "every other slot is free.",
+                    "additionalProperties": {
+                        "type": "object",
+                        "properties": {k: {"type": "array",
+                                           "items": {"type": "integer", "minimum": 0}}
+                                       for k in ("full", "incoming", "outgoing")},
+                        "required": ["full"], "additionalProperties": False}},
                 "levels": {"type": "object", "additionalProperties": {"type": "number"},
                            "description": "Level values to start from: the state of "
                                           "charge of a battery, the stock on hand in a warehouse."},
@@ -3272,6 +3411,20 @@ def _defs() -> dict:
                                       "description": "false: the entity waits for a place of the "
                                                      "block (a BUFFER, a queue_capacity) and has "
                                                      "none yet."},
+                            # #2351: what `state.take` writes; none was listed, so each start
+                            # from such a state warned of an unknown key
+                            "members": {"type": "array", "items": {"type": "object"},
+                                        "description": "A formed batch's members, in its own "
+                                                       "order: e_type, age, attributes, holds."},
+                            "transfer": {"type": "object",
+                                         "properties": {"amount": {"type": "number"}},
+                                         "required": ["amount"], "additionalProperties": False,
+                                         "description": "Waiting at a TRANSFER for room or "
+                                                        "stock: the amount it moves."},
+                            "cycle": {"type": "object",
+                                      "description": "A MOTION job mid-way: the segment in "
+                                                     "progress (stage), when it ends (until), "
+                                                     "the segment times and the slowed moves."},
                             "trip": {"type": "object",
                                      "description": "A load's trip, at its TRANSPORT block: the "
                                                     "origin and destination nodes, the target "
@@ -3284,7 +3437,14 @@ def _defs() -> dict:
                                          "target": {"type": "string"},
                                          "unit": {"type": "integer", "minimum": 0},
                                          "stage": {"enum": ["pickup", "load", "carry", "unload"]},
-                                         "unload": {"type": "number", "minimum": 0}},
+                                         "unload": {"type": "number", "minimum": 0},
+                                         "cycle": {"type": ["number", "null"],
+                                                   "description": "A cobot's pick or place in "
+                                                                  "progress: its cycle time."},
+                                         "slot": {"type": "integer", "minimum": 0,
+                                                  "description": "On a crane or shuttle: the "
+                                                                 "rack slot its TRANSPORT "
+                                                                 "reserved."}},
                                      "required": ["origin", "destination", "target"],
                                      "additionalProperties": False},
                         },
@@ -3330,7 +3490,8 @@ def _defs() -> dict:
                                   "description": "Deterministic run mode: "
                                                  "every distribution samples its mean, "
                                                  "DECIDE-by-chance uses largest-remainder "
-                                                 "allocation, a failure's TTF/TTR use their mean, "
+                                                 "allocation and a failure's TTF/TTR use their mean. "
+                                                 "A storage rule picks its median slot "
                                                  "and replications are forced to 1. A mean-value "
                                                  "model, not a fluid limit; agent-based and "
                                                  "system-dynamics parts are unaffected."},
@@ -3472,7 +3633,9 @@ _FILLED_DESCRIPTIONS = {
     "resource_set": {
         "name": "The set's name; a block seizes the set by this name.",
         "members": "The resources in the set, in the order the rule \"PreferredOrder\" tries them.",
-        "rule": "How the set picks a member when a request arrives."},
+        "rule": "How the set picks a member when a request arrives. LeastBusyTime: the "
+                "free member with the least busy time per unit of capacity since the "
+                "statistics reset (warm-up); a tie goes to member order."},
     "schedule": {
         "name": "The schedule's name; a block or a resource names it to follow the calendar.",
         "description": "What the schedule stands for; the run does not read it.",
@@ -3535,6 +3698,9 @@ _FILLED_DESCRIPTIONS = {
         "name": "The charger's name.",
         "description": "What the charger stands for; the run does not read it.",
         "kind": "\"charge\" refills the battery in place, \"swap\" exchanges it for a full one."},
+    "aisle": {
+        "name": "The aisle's name.",
+        "description": "What the aisle stores; the run does not read it."},
     "auxiliary": {
         "name": "The auxiliary's name, the argument of AUX(\"name\").",
         "description": "What the auxiliary computes; the run does not read it."},
@@ -3912,6 +4078,13 @@ def build_json_schema() -> dict:
                                    "the schedule Gantt and the plan export. "
                                    "Off by default; forced on in "
                                    "deterministic mode (\"simulation.deterministic\").",
+                },
+                "wip_by_type": {
+                    "type": "boolean", "default": False,
+                    "description": "Count the items in the system per entity type, a batch or "
+                                   "lot as its members (\"wip_summary\": time-weighted average "
+                                   "and maximum after the warm-up, and the total). Off by "
+                                   "default: it costs a count on every entity's entry and exit.",
                 },
             },
             "additionalProperties": False,

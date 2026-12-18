@@ -5,7 +5,6 @@ from __future__ import annotations
 import numpy as np
 
 from nagasim import experiments
-from nagasim.core.stats import ci95
 
 _RESOURCE_COLUMNS = ("Usage % (snapshot)", "Queue Length Avg", "Queue Length Max",
                      "Time in Queue Avg", "Total Seizes")
@@ -26,7 +25,13 @@ def finite(value) -> float | None:
 _DIGEST_EXTRA = {"entity": ("entities", ("Avg Time", "Total Completed")),
                  "level": ("levels", ("Average", "Final", "Time Empty %", "Time Full %")),
                  "queue": ("queues", ("Balked", "Reneged")),
-                 "agent": ("agents", ("Avg Count",))}
+                 "agent": ("agents", ("Avg Count",)),
+                 # the test plant's (D1982-D1985), when the model has them
+                 "wip": ("wip", ("Avg Items", "Max Items")),
+                 "station": ("stations", ("Occupied %", "Working %", "Operator Wait Avg",
+                                          "Operator Wait Total")),
+                 "release": ("release", ("Finished", "Target Met Day")),
+                 "plate": ("plates", ("Peak Plates", "Plate Use %"))}
 
 
 def digest(results) -> dict:
@@ -42,10 +47,9 @@ def digest(results) -> dict:
     resources: dict[str, dict] = {}
     user_stats: dict[str, dict] = {}
     extra: dict[str, dict] = {}
-    for key, group in flat.groupby("KPI"):
-        stat = ci95(group["Value"].to_numpy(dtype=float))
-        entry = {"mean": finite(stat["mean"]),
-                 "ci_half_width": finite(stat["ub"] - stat["mean"])}
+    for row in sorted(experiments.kpi_table(results, flat), key=lambda r: r["key"]):
+        key = row["key"]
+        entry = {"mean": finite(row["mean"]), "ci_half_width": finite(row["ci95"])}
         section, _, rest = key.partition("/")
         name, _, column = rest.rpartition("/")
         if section == "system":

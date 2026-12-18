@@ -28,6 +28,7 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
+from nagasim.fileio import staged
 from nagasim.settings.userpaths import user_data_dir
 
 __all__ = ["VERSION", "ENV_VAR", "CORE_FILES", "PACKAGES", "ViewerRuntimeError", "Cancelled",
@@ -228,9 +229,8 @@ def _download(url: str, limit: int, opener) -> bytes:
 
 def _keep(directory: Path, name: str, data: bytes) -> None:
     """Written whole or not at all: a temporary name, then a rename."""
-    temporary = directory / (name + ".part")
-    temporary.write_bytes(data)
-    os.replace(temporary, directory / name)
+    with staged(directory / name) as temporary:
+        temporary.write_bytes(data)
 
 
 def fetch(directory=None, *, opener=_open, say=lambda text: None, should_stop=None) -> Path:

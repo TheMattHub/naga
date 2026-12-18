@@ -12,7 +12,9 @@ from nagasim.core.arealink import is_area_link
 from nagasim.core.utils import is_number
 from nagasim.core.block_registry import BLOCK_REGISTRY, duration_types, validate_params
 from nagasim.core.blocks.conveyor import exposed_variables
-from nagasim.core.blocks.create import ARRIVAL_MODES, LANES_MODE
+from nagasim.core.blocks import process
+from nagasim.core.blocks.create import ARRIVAL_MODES, LANES_MODE, RELEASE_MODE
+from nagasim.core.release import RELEASE_RULES, plan_faults
 from nagasim.core.flowbelt import check_lanes
 from nagasim.core.calendar import run_horizon, validate_calendar_structured
 from nagasim.core.conversions import (validate_conversion_expressions,
@@ -401,6 +403,96 @@ def _validate_failures(layout: dict, problems: list) -> None:
                                       f"failure '{name}': {key}", f"{at}/{key}/dist_params")
             _check_dist_param_keys(problems, dist, entry.get(key, {}).get("dist_params"),
                                    f"failure '{name}': {key}", f"{at}/{key}/dist_params")
+        _check_failure_options(layout, entry, name, at, problems)
+
+
+def _check_failure_options(layout: dict, entry: dict, name: str, at: str, problems: list) -> None:
+    """The options of D1978-D1980: known values; a repair by one declared resource; busy time
+    per unit (capacity 1, no fleet); no warm start of a busy-time clock, whose `next` is a clock
+    time."""
+    from nagasim.core.resource_manager import FAILURE_ACCRUE, FAILURE_INTERRUPT
+
+    def bad(text, key):
+        problems.append(problem("E_FAILURE_OPTION", f"failure '{name}': {text}", f"{at}/{key}",
+                                hint="see the failures section: accrue, interrupt, repair_by, "
+                                     "repair_fixed, repair_priority",
+                                fields={"case": "option", "name": name, "why": text}))
+    accrue = entry.get("accrue", "clock")
+    if accrue not in FAILURE_ACCRUE:
+        bad(f"accrue must be one of {', '.join(FAILURE_ACCRUE)}", "accrue")
+    if entry.get("interrupt", "none") not in FAILURE_INTERRUPT:
+        bad(f"interrupt must be one of {', '.join(FAILURE_INTERRUPT)}", "interrupt")
+    records = {r.get("name"): r for r in layout.get("resources", []) or [] if isinstance(r, dict)}
+    fleets = {f.get("name") for f in layout.get("fleets", []) or [] if isinstance(f, dict)}
+    repairer = entry.get("repair_by")
+    if repairer not in (None, "") and repairer not in records:
+        bad(f"repair_by '{repairer}' is not a declared resource (one resource, not a set or "
+            f"a fleet)", "repair_by")
+    elif repairer and repairer in (entry.get("resources") or []):
+        bad(f"repair_by '{repairer}' is a resource this failure takes down: its repair would "
+            f"wait for itself", "repair_by")
+    fixed = entry.get("repair_fixed", 0.0)
+    if not isinstance(fixed, (int, float)) or isinstance(fixed, bool) \
+            or not 0 <= fixed < float("inf"):
+        bad("repair_fixed must be a finite number, 0 or more", "repair_fixed")
+    rank = entry.get("repair_priority", -1)
+    if not isinstance(rank, int) or isinstance(rank, bool):
+        bad("repair_priority must be a whole number (lower goes first)", "repair_priority")
+    options = ("accrue", "interrupt", "repair_by", "repair_fixed", "repair_priority")
+    for resource in entry.get("resources", []) or []:
+        if resource in fleets and any(k in entry for k in options):
+            bad(f"'{resource}' is a fleet: the failure options are for resources", "resources")
+        elif accrue == "busy" and _units(layout, records.get(resource) or {}) not in (None, 1):
+            bad(f"accrue \"busy\" counts the busy time of one unit: '{resource}' has more",
+                "accrue")
+    if entry.get("interrupt", "none") in ("leave", "hold"):
+        _warn_seized_outside_service(layout, entry, name, at, problems)
+    state = layout.get("initial_state")
+    if accrue == "busy" and isinstance(state, dict):
+        for resource in entry.get("resources", []) or []:
+            held = (((state.get("resources") or {}).get(resource) or {}).get("failures") or {})
+            if isinstance(held, dict) and name in held:
+                bad(f"a warm start of '{resource}' cannot set a busy-time clock", "accrue")
+
+
+def _units(layout: dict, record: dict):
+    """A resource's units as the run builds them: its `capacity`, else its schedule's highest
+    value, else 1 (`ResourceManager`); None when it is no number, which E_FIELD_TYPE reports."""
+    if "capacity" in record:
+        value = record["capacity"]
+        return value if is_number(value) else None
+    schedule = next((s for s in layout.get("schedules") or [] if isinstance(s, dict)
+                     and s.get("name") == record.get("capacity_schedule")), None)
+    if schedule is None:
+        return 1
+    values = [p[1] for p in schedule.get("points") or []
+              if isinstance(p, (list, tuple)) and len(p) == 2 and is_number(p[1])]
+    return max(values, default=1)
+
+
+def _warn_seized_outside_service(layout: dict, entry: dict, name: str, at: str,
+                                 problems: list) -> None:
+    """Review m3: interrupt reaches a job only in a PROCESS service; a SEIZE that takes a unit
+    of the failure (itself, or through a set) leaves its holder running through the failure."""
+    sets = {s.get("name"): set(s.get("members") or []) for s in layout.get("resource_sets") or []
+            if isinstance(s, dict)}
+    failing = set(entry.get("resources") or [])
+    for blk in layout.get("blocks") or []:
+        if not isinstance(blk, dict) or str(blk.get("type", "")).upper() != "SEIZE":
+            continue
+        params = blk.get("params") or {}
+        names = [params.get("resource_name"), *(params.get("with_resources") or [])]
+        taken = {n for n in names if isinstance(n, str)}
+        taken |= {m for n in taken for m in sets.get(n, ())}
+        for resource in sorted(taken & failing):
+            problems.append(problem(
+                "W_FAILURE_INTERRUPT",
+                f"failure '{name}': SEIZE block '{blk.get('name')}' takes '{resource}': a job "
+                f"holding it outside a PROCESS service is not interrupted",
+                f"{at}/interrupt", block=blk.get("name"),
+                hint="seize it in a PROCESS (with_resources), or set interrupt to none",
+                fields={"case": "seize", "name": name, "block": blk.get("name"),
+                        "resource": resource}))
 
 
 def _validate_entities(layout: dict, problems: list) -> None:
@@ -477,6 +569,16 @@ def _check_arrival_mode(problems: list, name: str, params: dict,
             f"{name}: unknown arrival_mode '{mode}' (expected one of {', '.join(ARRIVAL_MODES)})",
             f"{at}/arrival_mode", block=name, hint=f"use one of: {', '.join(ARRIVAL_MODES)}",
             fields={"case": "mode", "mode": mode}))
+        return
+    if mode == RELEASE_MODE:
+        rule = params.get("release_rule", RELEASE_RULES[0])
+        where = "release_rule" if rule not in RELEASE_RULES else "release_plan"
+        for fault in plan_faults(rule, params.get("release_plan")):
+            problems.append(problem(
+                "E_RELEASE_PLAN", f"{name}: {fault}", f"{at}/{where}", block=name,
+                hint="one row per type: e_type and target, per_day for Levelled, wip_cap for "
+                     "CONWIP; release_rule Levelled or CONWIP",
+                fields={"case": "fault", "fault": fault}))
         return
     if mode == LANES_MODE:
         for fault in check_lanes(params.get("lanes")):
@@ -568,6 +670,9 @@ def _check_block_expressions(problems: list, name: str, btype: str, params: dict
                 check(problems, name, text, variables, f"{path}/conditions/{index}",
                       tables=tables, refs=refs)
 
+    if btype == "CREATE" and params.get("release_when"):     # a pull, read with no entity (D1969)
+        check(problems, name, params["release_when"], variables, f"{at}/release_when",
+              tables=tables, refs=refs)
     if btype in blocking.PROCESS_TYPES:
         # The setup expression (PHASE4 A2) is the one place `previous_key` and
         # `key` are legal names; `setup_key` is an ordinary expression.
@@ -767,8 +872,8 @@ def _service_owner(block: dict) -> bool:
     service time to give back. A SEIZE (or a "Seize Delay" PROCESS) hands the
     hold to a later RELEASE, with arbitrary blocks in between (ARCHITECTURE D55).
     """
-    return (block.get("type", "").upper() in blocking.PROCESS_TYPES
-            and block.get("params", {}).get("action", "Seize Delay Release") == "Seize Delay Release")
+    params = block.get("params", {})
+    return block.get("type", "").upper() in blocking.PROCESS_TYPES and process.seizes(params) and process.releases(params)
 
 
 _RESOURCE_NAME_BLOCK_TYPES = (*QUEUEING_BLOCK_TYPES, "RELEASE")
@@ -797,8 +902,7 @@ def _validate_resource_refs(layout: dict, problems: list) -> None:
         # DEVLOG #411: a block that seizes or releases with nothing to name used to
         # validate and then raise in the run (the blocks' own "has no resource" check).
         btype = block.get("type", "").upper()
-        action = str(params.get("action") or "Seize Delay Release")
-        uses = btype != "PROCESS" or action.startswith("Seize") or action.endswith("Release")
+        uses = btype != "PROCESS" or process.seizes(params) or process.releases(params)
         if not name and uses and not (params.get("worker_fleet") and btype != "RELEASE"):
             problems.append(problem(
                 "E_RESOURCE_UNKNOWN",
@@ -818,6 +922,127 @@ def _validate_resource_refs(layout: dict, problems: list) -> None:
                 hint=(f"{said} " if said else "")
                 + "declare it under \"resources\"/\"resource_sets\", or fix the typo",
                 fields={"case": "undeclared", "resource": name}))
+        together = params.get("with_resources") or []
+        if btype != "RELEASE" and isinstance(together, list):
+            for k, other in enumerate(together):
+                if isinstance(other, str) and other and other not in declared:
+                    said = did_you_mean(other, (d for d in declared if d))
+                    problems.append(problem(
+                        "E_RESOURCE_UNKNOWN",
+                        f"{block.get('name')}: with_resources '{other}' names no declared "
+                        f"resource or resource set",
+                        f"/blocks/{index}/params/with_resources/{k}", block=block.get("name"),
+                        hint=(f"{said} " if said else "")
+                        + "declare it under \"resources\"/\"resource_sets\", or fix the typo",
+                        fields={"case": "undeclared", "resource": other}))
+            _check_together(layout, block, index, btype, params, together, problems,
+                            units_by_name(layout))
+    _check_together_model(layout, problems)
+
+
+def units_by_name(layout: dict) -> dict:
+    """{set name: its member names}; a resource's units are its own name."""
+    return {s.get("name"): [m for m in s.get("members") or [] if isinstance(m, str)]
+            for s in layout.get("resource_sets", []) or [] if isinstance(s, dict)}
+
+
+def _check_together(layout, block, index, btype, params, together, problems,
+                    sets) -> None:
+    """What a seize together does not do: it takes one unit of each, never preempts, and no two
+    of its names can give the same unit (a set gives one member; list it twice for two)."""
+    if not together:
+        return
+    name = block.get("name")
+    main = params.get("resource_name")
+    why = ("with_resources must list resource or set names"
+           if not all(isinstance(n, str) and n for n in together)
+           else shared_unit([main, *together], sets) or odd_unit(layout, [main, *together], sets))
+    if why is not None:
+        pass
+    elif int(params.get("quantity", 1) or 1) != 1:
+        why = "a seize together takes one unit of each resource: quantity must be 1"
+    elif params.get("preempt"):
+        why = "a seize together cannot preempt"
+    elif btype == "PROCESS" and not process.seizes(params):
+        why = f"action \"{params.get('action')}\" seizes nothing, so with_resources has nothing to join"
+    if why is not None:
+        problems.append(problem(
+            "E_SEIZE_TOGETHER", f"{name}: {why}", f"/blocks/{index}/params/with_resources",
+            block=name, hint="drop the option the seize together does not support, or empty "
+                             "with_resources", fields={"case": "why", "why": why}))
+
+
+def shared_unit(names, sets):
+    """Why two of *names* could be offered the same unit (review probe 2), or None."""
+    owner = {}
+    for n in names:
+        if names.count(n) > 1:
+            return f"with_resources repeats '{n}' (resource_name included)"
+        shared = next((u for u in sets.get(n, [n]) if u in owner), None)
+        if shared is not None:
+            return f"'{shared}' could be taken twice: it is in both '{owner[shared]}' and '{n}'"
+        owner.update((u, n) for u in sets.get(n, [n]))
+    return None
+
+
+def odd_unit(layout, names, sets):
+    """Why a unit of *names* cannot wait in a group, or None. A group waits at rank 0 in one
+    order on every unit (D1967): a ranking discipline would put singles ahead of it for ever,
+    and a fleet hands out vehicles by its own dispatch."""
+    fleets = {f.get("name") for f in layout.get("fleets", []) or [] if isinstance(f, dict)}
+    rules = {r.get("name"): r.get("discipline") or "FIFO"
+             for r in layout.get("resources", []) or [] if isinstance(r, dict)}
+    for n in names:
+        if n in fleets:
+            return f"'{n}' is a fleet: a seize together takes FIFO resources only, no fleets"
+        for unit in sets.get(n, [n]):
+            if rules.get(unit, "FIFO") != "FIFO":
+                return (f"'{unit}' queues by \"{rules[unit]}\": a seize together takes FIFO "
+                        f"resources only, no fleets")
+    return None
+
+
+def _check_together_model(layout: dict, problems: list) -> None:
+    """Rulings R4 and R5 (D1965): a preempted group member, and a warm start into a group, are
+    not restored yet, so a model with a seize together allows neither."""
+    blocks = [b for b in layout.get("blocks", []) or [] if isinstance(b, dict)]
+    sets = units_by_name(layout)
+    grouped = {}          # unit -> the block that takes it in a group
+    for block in blocks:
+        params = block.get("params") or {}
+        together = params.get("with_resources")
+        if not together or not isinstance(together, list):
+            continue
+        for n in [params.get("resource_name"), *together]:
+            if isinstance(n, str):
+                for unit in sets.get(n, [n]):
+                    grouped.setdefault(unit, block.get("name"))
+    if not grouped:
+        return
+    for index, block in enumerate(blocks):
+        params = block.get("params") or {}
+        target = params.get("resource_name")
+        if not params.get("preempt") or not isinstance(target, str):
+            continue
+        unit = next((u for u in sets.get(target, [target]) if u in grouped), None)
+        if unit is None or params.get("with_resources"):    # its own preempt: `_check_together`
+            continue
+        why = (f"it would preempt '{unit}', which '{grouped[unit]}' seizes together with "
+               f"other resources; a preempted group cannot be resumed yet")
+        problems.append(problem(
+            "E_SEIZE_TOGETHER", f"{block.get('name')}: {why}", f"/blocks/{index}/params/preempt",
+            block=block.get("name"), hint="turn preempt off, or seize that resource alone",
+            fields={"case": "why", "why": why}))
+    state = layout.get("initial_state")
+    if isinstance(state, dict) and state.get("entities"):
+        name = next(iter(grouped.values()))
+        index = next(i for i, b in enumerate(blocks) if b.get("name") == name)
+        why = ("initial_state entities are refused in any model with a seize together, "
+               "wherever they start: a warm start restores one resource per entity")
+        problems.append(problem(
+            "E_SEIZE_TOGETHER", f"{name}: {why}", f"/blocks/{index}/params/with_resources",
+            block=name, hint="drop initial_state entities, or empty with_resources",
+            fields={"case": "why", "why": why}))
 
 
 def _validate_queue_behaviour(layout: dict, problems: list) -> None:
@@ -829,13 +1054,22 @@ def _validate_queue_behaviour(layout: dict, problems: list) -> None:
     for block in blocks:
         params = block.get("params", {})
         if block.get("type", "").upper() in QUEUEING_BLOCK_TYPES and params.get("resource_name"):
-            if block.get("type", "").upper() == "SEIZE" or params.get("action", "Seize Delay Release").startswith("Seize"):
+            if block.get("type", "").upper() == "SEIZE" or process.seizes(params):
                 seizers.setdefault(params["resource_name"], []).append(block)
 
     for index, block in enumerate(blocks):
         params = block.get("params", {})
         name = block.get("name", "<unnamed>")
         at = f"/blocks/{index}"
+        action = params.get("action")
+        # #2313: an action the block does not know ran as a plain Delay (a null one is
+        # E_PARAM_TYPE's, from the param types)
+        if block.get("type", "").upper() == "PROCESS" and isinstance(action, str) \
+                and action not in process.ACTIONS:
+            problems.append(problem(
+                "E_PROCESS_ACTION", f"{name}: unknown action '{action}'", f"{at}/params/action",
+                block=name, hint=f"use one of: {', '.join(process.ACTIONS)}",
+                fields={"case": "action", "action": action}))
         # `on_preempt` belongs to the block whose job is INTERRUPTED, so it is
         # checked on every block that sets it, not only on preempting ones.
         mode = params.get("on_preempt") or ON_PREEMPT_MODES[0]
@@ -906,7 +1140,7 @@ def _validate_belt_stop_holds(layout: dict, problems: list) -> None:
         btype = block.get("type", "").upper()
         if btype == "CONVEYOR":
             return str(params.get("exit_resource") or "")
-        if btype == "SEIZE" or (btype == "PROCESS" and params.get("action") == "Seize Delay"):
+        if btype == "SEIZE" or (btype == "PROCESS" and process.seizes(params) and not process.releases(params)):
             return str(params.get("resource_name") or "")
         return ""
 
@@ -914,7 +1148,7 @@ def _validate_belt_stop_holds(layout: dict, problems: list) -> None:
         params = block.get("params") or {}
         btype = block.get("type", "").upper()
         return params.get("resource_name") == resource and (
-            btype == "RELEASE" or (btype == "PROCESS" and params.get("action") == "Delay Release"))
+            btype == "RELEASE" or (btype == "PROCESS" and process.releases(params) and not process.seizes(params)))
 
     reported: set[tuple[str, int]] = set()
     for start in blocks:

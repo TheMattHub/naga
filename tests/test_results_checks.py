@@ -51,7 +51,8 @@ def test_checks_are_not_a_frame():
 def test_hand_built_results_have_no_layout(overloaded):
     found = Results(dict(overloaded)).checks()
     assert found.note == "no layout" and found.found == () and found.passed == 0
-    assert found.as_dict() == {"passed": 0, "partial": [], "note": "no layout"}
+    assert found.as_dict() == {"passed": 0, "partial": [], "not_run": {"count": 0, "names": []},
+                               "note": "no layout"}
 
 
 def test_a_failing_check_becomes_a_note(overloaded, monkeypatch):
@@ -103,7 +104,8 @@ def test_digest_with_another_warmup_judges_afresh(overloaded):
     fresh = Results(dict(overloaded))
     fresh._layout, fresh._warmup = overloaded._layout, overloaded._warmup
     layout = dict(overloaded._layout)
+    not_run: list = []
     direct = laws.summary(laws.checks({**layout, "simulation": {**layout["simulation"], "warmup": 50}},
-                                      fresh))
+                                      fresh, not_run=not_run), not_run)
     assert _run_laws(layout, fresh, warmup=50) == direct
     assert "_checks" not in fresh.__dict__           # another warm-up: not the run's own checks

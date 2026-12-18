@@ -44,7 +44,7 @@ An expression has its own call for it: `TRIA(low, mode, high)`.
 
 ## Used in
 
-Bundled models: [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Palletizing line](../../gallery/manufacturing.md), [Emergency department: bedside scan (film template)](../../gallery/services.md), [Chance-based branching (DECIDE)](../../gallery/teaching.md) and 1 more.
+Bundled models: [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Coil yard with a gantry crane](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Palletizing line](../../gallery/manufacturing.md), [Emergency department: bedside scan (film template)](../../gallery/services.md) and 2 more.
 
 Guides: [Python API](../../python-api.md).
 

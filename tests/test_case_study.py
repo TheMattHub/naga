@@ -30,7 +30,7 @@ from nagasim.core.document import ModelDocument
 from nagasim import api, experiments
 from nagasim.report import build_report
 
-from nagasim.verify import _erlang_c_lq
+from analytic_models.queues import mmc
 from test_oracles import _assert_theory_in_ci
 from conftest import metric_value as _metric, resource_row as _resource_row
 
@@ -57,7 +57,7 @@ def _jackson_theory(gamma: dict, routing: dict, rates: dict, capacities: dict) -
     """Exact open-Jackson-network results.
 
     Solves the traffic equations lambda_i = gamma_i + sum_j lambda_j p_ji with
-    numpy, then gets each station's rho/Lq (Erlang-C, `_erlang_c_lq` handles
+    numpy, then gets each station's rho/Lq (Erlang-C, analytic-models' `mmc` handles
     any server count including 1) and L = Lq + lambda/mu. The system's mean
     time in system follows from Little's law applied to the WHOLE network:
     W = sum_i(L_i) / gamma_total, gamma_total being the external arrival rate.
@@ -81,7 +81,7 @@ def _jackson_theory(gamma: dict, routing: dict, rates: dict, capacities: dict) -
     per_station, total_l = {}, 0.0
     for s in stations:
         lam_s, mu_s, c_s = lambdas[s], rates[s], capacities[s]
-        lq, rho = _erlang_c_lq(lam_s, mu_s, c_s), lam_s / (c_s * mu_s)
+        lq, rho = mmc(lam_s, mu_s, c_s).Lq, lam_s / (c_s * mu_s)
         l = lq + lam_s / mu_s
         per_station[s] = {"lambda": lam_s, "rho": rho, "Lq": lq, "L": l}
         total_l += l

@@ -87,7 +87,7 @@ print(int(results.kpi("system/Total Entities Completed")), "entities completed: 
 
 ## Used in
 
-Bundled models: [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Make-to-order line (library assets)](../../gallery/manufacturing.md).
+Bundled models: [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Make-to-order line (library assets)](../../gallery/manufacturing.md), [Robot test line (test rooms, temperature machines, mobile cobots)](../../gallery/manufacturing.md), [Test plant (push against CONWIP release)](../../gallery/manufacturing.md).
 
 Guides: [Batching and matching](../../modelling-guide/batching-matching.md), [How do I pack parts on a pallet and unpack them later?](../../how-to/recipes/unpack-pallet.md), [Coming from Arena](../../coming-from/arena.md), [Costing](../../modelling-guide/costing.md), [Entities and attributes](../../modelling-guide/entities-attributes.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md) and 2 more.
 

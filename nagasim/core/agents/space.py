@@ -8,7 +8,6 @@ import math
 from typing import TYPE_CHECKING
 
 import numpy as np
-from scipy.spatial import cKDTree
 
 from nagasim.core.agents.common import (_NEIGHBOURHOODS, _NETWORK_TAG, _PATCH_TAG, _norm360,
                                         _number, _table_column, stream_seed)
@@ -629,6 +628,8 @@ class _SpaceMixin:
             return cached[1:]
         idx = pop.members()
         points = np.array([self._position(pop, int(i), t) for i in idx]).reshape(len(idx), 2)
+        # late: scipy.spatial (and the scipy it pulls, about 240 modules) only loads for a NEAR/NEAREST model
+        from scipy.spatial import cKDTree
         tree = cKDTree(points) if len(idx) else None
         self._tree_cache[pop.index] = (t, idx, points, tree)
         return idx, points, tree

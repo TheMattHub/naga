@@ -49,7 +49,7 @@ Example: `KNN_SUM("Pop", "w", 2)` gives 5.
 
 `NEAR("pop", r[, "state"])`: 2 to 3 arguments.
 
-how many of pop's agents are within r of self (inclusive), self excluded when pop is self's own population.
+pop's agents within r of self (inclusive); self excluded when pop is self's own population.
 
 Example: `NEAR("Pop", 1.5)` gives 2.
 

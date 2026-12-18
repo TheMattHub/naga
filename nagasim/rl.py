@@ -30,7 +30,6 @@ from pathlib import Path
 
 import numpy as np
 
-from nagasim import api
 from nagasim.core.context import build_context
 from nagasim.core.control import (
     CallablePolicy, Controller, PausingController, RandomPolicy, RoundRobinPolicy,
@@ -40,10 +39,9 @@ from nagasim.core.expressions import ExpressionScope, compile_expression
 from nagasim.core.outputs import calc_kpis
 from nagasim.core.schema import ModelValidationError, prepare, fatal_problems, format_problems
 from nagasim.core.sim_runner import prepare_model
-from nagasim.core.stats import ci95
 from nagasim.policyfile import load_policy_file
 
-__all__ = ["Space", "Discrete", "Box", "SimEnv", "evaluate_policy", "BUILTIN_REWARDS", "main"]
+__all__ = ["Space", "Discrete", "Box", "SimEnv", "BUILTIN_REWARDS"]
 
 
 def _import_gymnasium():
@@ -137,8 +135,9 @@ class SimEnv:
 
     *others* names a controller for the model's other Policy DECIDEs, so one
     policy trains at a time: `{key: controller}`, the key a policy name or a
-    Policy DECIDE's block name, the controller anything `evaluate_policy`
-    accepts. A Policy DECIDE not named runs the shortest queue (reading its
+    Policy DECIDE's block name, the controller a `Controller`, a bare
+    `fn(request) -> int`, "random"/"shortest"/"roundrobin" or the `Path` of a
+    data-only policy file. A Policy DECIDE not named runs the shortest queue (reading its
     own `observation`), not its fallback.
 
     Parameters
@@ -158,7 +157,7 @@ class SimEnv:
 
     See Also
     --------
-    nagasim.rl.evaluate_policy : Scores a controller over several episodes.
+    nagasim.experiments.run_scenarios : Compares controllers as scenarios (``policies=``).
     nagasim.core.session.SimSession : The same stepping for a person instead of a policy.
 
     Examples
@@ -455,7 +454,8 @@ class SimEnv:
 # ---------------------------------------------------------------- evaluation
 def _resolve_controller(policy_or_controller, seed: int):
     """A Controller instance, a bare callable, or one of the built-in names
-    ("random"/"shortest"/"roundrobin") the CLI/agent tool take by string."""
+    ("random"/"shortest"/"roundrobin") `SimEnv(others=)` and the `run_scenarios` agent tool take by
+    string."""
     if isinstance(policy_or_controller, Controller):
         return policy_or_controller
     if isinstance(policy_or_controller, Path):
@@ -469,75 +469,3 @@ def _resolve_controller(policy_or_controller, seed: int):
     if callable(policy_or_controller):
         return CallablePolicy(policy_or_controller)
     raise TypeError(f"not a controller: {policy_or_controller!r}")
-
-
-def evaluate_policy(layout, policy_or_controller, episodes: int, seed: int = 0, *,
-                    policy: str, reward: str = "neg_wip", horizon: float = 1000.0,
-                    observation_extra: list[str] | None = None,
-                    others: dict | None = None) -> dict:
-    """Run *episodes* episodes of `SimEnv(layout, policy=policy, ...)`, driving
-    the pending decision at each step with *policy_or_controller*.
-
-    *policy_or_controller* is a `Controller` (e.g. `ShortestQueuePolicy()`), a
-    bare `fn(request) -> int`, one of "random"/"shortest"/"roundrobin", or a
-    `pathlib.Path` to a data-only policy file (`nagasim.policyfile`). *others*
-    is passed to `SimEnv`.
-    Episode *i* uses `seed + i`.
-
-    Returns {"mean", "lb", "ub", "episodes", "returns": [one per episode]} --
-    the mean episode return with its 95% CI over episodes.
-    """
-    controller = _resolve_controller(policy_or_controller, seed)
-    env = SimEnv(layout, policy=policy, reward=reward, horizon=horizon,
-                observation_extra=observation_extra, others=others)
-    returns = []
-    for i in range(int(episodes)):
-        env.reset(seed=seed + i)
-        total = 0.0
-        terminated = truncated = False
-        while not (terminated or truncated):
-            action = controller.decide(env.last_request)
-            _obs, r, terminated, truncated, _info = env.step(action)
-            total += r
-        returns.append(total)
-    stat = ci95(np.asarray(returns, dtype=float))
-    return {"mean": stat["mean"], "lb": stat["lb"], "ub": stat["ub"],
-            "episodes": int(episodes), "returns": returns}
-
-
-# ---------------------------------------------------------------- CLI
-def main(argv=None) -> int:
-    """`naga policy-eval model.json --policy NAME --controller shortest|random|roundrobin
-    --episodes N --horizon T`; prints the mean return and KPI digest of the last episode."""
-    import argparse
-
-    from nagasim._cli import add_model_argument, setup_cli
-
-    setup_cli(level=None)
-
-    parser = argparse.ArgumentParser(prog="naga policy-eval",
-                                     description="Evaluate a controller against a Policy-mode DECIDE.")
-    add_model_argument(parser)
-    parser.add_argument("--policy", required=True, help="decision-point name")
-    who = parser.add_mutually_exclusive_group(required=True)
-    who.add_argument("--controller", choices=sorted(_BUILTIN_CONTROLLERS),
-                     help="built-in controller to evaluate")
-    who.add_argument("--policy-file", type=Path,
-                     help="data-only JSON policy (table or linear, see nagasim.policyfile)")
-    parser.add_argument("--reward", default="neg_wip", choices=list(BUILTIN_REWARDS))
-    parser.add_argument("--episodes", type=int, default=20)
-    parser.add_argument("--horizon", type=float, required=True)
-    parser.add_argument("--seed", type=int, default=0)
-    args = parser.parse_args(argv)
-
-    layout = api.load_layout(args.model)
-    who_name = args.controller or args.policy_file.name
-    result = evaluate_policy(layout, args.controller or args.policy_file, args.episodes, args.seed,
-                             policy=args.policy, reward=args.reward, horizon=args.horizon)
-    print(f"{who_name}: mean return = {result['mean']:.6g} "
-         f"[{result['lb']:.6g}, {result['ub']:.6g}] over {result['episodes']} episodes")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

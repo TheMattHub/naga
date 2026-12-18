@@ -121,6 +121,7 @@ class Transport(BaseProcess):
             self.forward(entity, 0)
             return
         origin = self._origin(entity)
+        fleet.slot_ends(entity, origin, destination)     # a crane's rack slot (D2117); else nothing
         job = (self, entity, origin, destination, target)
 
         # Tending (D169): an arm fleet picks the part out of a station that
@@ -170,7 +171,7 @@ class Transport(BaseProcess):
             return None       # attached to another vehicle's tour or exchange, which carries it
         jobs = [] if self.keep_vehicle else fleet.attach(mover)
         if jobs:
-            yield from self._tour(fleet, mover, [job] + jobs)
+            yield from self._tour(fleet, mover, [(job, request.time)] + jobs)
             fleet.free(request, mover, block=self, entity=entity)
             fleet.park_home(mover, block=self)
             return None
@@ -212,6 +213,12 @@ class Transport(BaseProcess):
             until = None
             if stage == "pickup":
                 mover.task = ("pickup", job, None)
+                home = (record.get("drive") or {}).get("to")
+                if fleet.motion == "crane" and started is not None and home != origin:
+                    # D2122: granted on its drive home, which it ends first (D2117)
+                    yield from fleet.drive(mover, home, loaded=False, block=self,
+                                           started=started)
+                    started = None
                 yield from fleet.drive(mover, origin, loaded=False, block=self, started=started)
             else:
                 until = record.get("until")        # a load under way ends when it was due
@@ -235,7 +242,8 @@ class Transport(BaseProcess):
             path, travel = fleet.leg(mover.node, destination, fleet.speed)
             self.emit("entity_moved", entity=entity, next_index=0, target=target.name,
                       duration=max(started + travel + unload - env.now, 0.0), path=tuple(path),
-                      travel=max(started + travel - env.now, 0.0))
+                      travel=max(started + travel - env.now, 0.0), resource=fleet.name,
+                      unit=mover.unit)
             yield from fleet.drive(mover, destination, loaded=True, block=self, started=started)
             job = yield from self._arrive(fleet, request, mover, entity, target, unload)
             yield from self._deliveries(fleet, request, mover, job)
@@ -282,7 +290,8 @@ class Transport(BaseProcess):
         else:
             path, travel = (destination,), 0.0
         self.emit("entity_moved", entity=entity, next_index=0, target=target.name,
-                  duration=travel + unload, path=tuple(path), travel=travel)
+                  duration=travel + unload, path=tuple(path), travel=travel,
+                  resource=fleet.name, unit=mover.unit)
 
         mover.task = ("carry", (self, entity, origin, destination, target), unload)
         yield from fleet.drive(mover, destination, loaded=True, block=self)
@@ -320,7 +329,8 @@ class Transport(BaseProcess):
         return None
 
     def _tour(self, fleet, mover, jobs):
-        """Generator: one vehicle carries every job in *jobs* (W3-M4, D116).
+        """Generator: one vehicle carries every job in *jobs*, `(job, asked at)` pairs (W3-M4,
+        D116).
 
         Stops: the pick-ups in nearest-neighbour order from the vehicle's
         position, then the drops in nearest-neighbour order from the last
@@ -328,8 +338,18 @@ class Transport(BaseProcess):
         travel time, D118). Load and unload times are sampled up front, so the
         timetable -- and with it each entity's `entity_moved` ride over the
         legs it shares -- is known at dispatch.
+
+        A mobile cobot's stop at a tending station is that station's pick or place cycle
+        (D1959), timed up front as well: the pick frees the machine as it ends, and a placed
+        part goes into the station as its place starts, where its ride ends. A machine that
+        keeps the cobot waiting to place delays the stops after it, and the rides of the parts
+        still aboard then end before the cobot gets there. A station whose cobot "stay"s keeps it
+        on a single trip only: a tour places the part and drives on to its next stop (D1959).
         """
-        stops = []                            # (node, job, handling seconds, is_drop)
+        since = {id(job): asked for job, asked in jobs}
+        jobs = [job for job, _asked in jobs]
+        stations = self.ctx.stations
+        stops = []                            # (node, job, handling seconds, is_drop, tended at)
         # A gantry diverted mid-hop starts from `mover.pos`, not its node (#194).
         here, pos = mover.node, mover.pos
         for is_drop in (False, True):
@@ -339,11 +359,18 @@ class Transport(BaseProcess):
                 job = min(left, key=lambda j: fleet.leg_distance(here, j[3 if is_drop else 2], pos))
                 left.remove(job)
                 here, pos = job[3 if is_drop else 2], None
-                expr = fleet.unload_time if is_drop else fleet.load_time
-                stops.append((here, job, fleet.duration(job[0], job[1], expr), is_drop))
+                at = job[4] if is_drop else stations.get(getattr(job[1], "station", "") or "")
+                tended = at if tending.applies(fleet, at) else None
+                if tended is not None:
+                    seconds = tending.cycle_or_flat(job[0], job[1], fleet, tended,
+                                                    "place" if is_drop else "pick")
+                else:
+                    seconds = fleet.duration(job[0], job[1],
+                                             fleet.unload_time if is_drop else fleet.load_time)
+                stops.append((here, job, seconds, is_drop, tended))
         # Timetable: per stop the path driven to it, the arrival and the end of handling.
         legs, t, here, pos, speed = [], self.env.now, mover.node, mover.pos, fleet.speed_empty
-        for node, _job, handling, _drop in stops:
+        for node, _job, handling, _drop, _tended in stops:
             if node != here or pos is not None:
                 path, leg_time = fleet.leg(here, node, speed, pos)
                 t += leg_time
@@ -353,22 +380,40 @@ class Transport(BaseProcess):
             t, here, pos, speed = t + handling, node, None, fleet.speed
         drop_at = {id(stop[1]): n for n, stop in enumerate(stops) if stop[3]}
 
-        for n, (node, job, handling, is_drop) in enumerate(stops):
-            block, entity, _origin, _destination, target = job
-            yield from fleet.drive(mover, node, loaded=n > 0, block=self)
-            yield from fleet.handle(mover, handling)
-            if not is_drop:
-                last = drop_at[id(job)]
-                ride = [node]
-                for path, _arrive, _end in legs[n + 1:last + 1]:
-                    ride.extend(path[1:])
-                start = legs[n][2]
-                block.emit("entity_moved", entity=entity, next_index=0, target=target.name,
-                           duration=legs[last][2] - start, path=tuple(ride),
-                           travel=legs[last][1] - start)
-                continue
-            block.trip_count += 1
-            target.self_run(entity)
+        mover.touring = True
+        # Cleared however the tour ends: one ended by an exception inside it (an interrupt, a
+        # stop with a deadlock) must not leave the vehicle read as touring (state.py) afterwards.
+        # A tour merely suspended at the run's end keeps the flag, as a state needs.
+        try:
+            for n, (node, job, handling, is_drop, tended) in enumerate(stops):
+                block, entity, _origin, _destination, target = job
+                yield from fleet.drive(mover, node, loaded=n > 0, block=self)
+                mover.task = ("unload" if is_drop else "load", job, handling)    # D383
+                if not is_drop:
+                    if tended is not None:
+                        yield from tending.pick(block, entity, fleet, mover, tended, since[id(job)],
+                                                seconds=handling)
+                    else:
+                        yield from fleet.handle(mover, handling)
+                    last = drop_at[id(job)]
+                    ride = [node]
+                    for path, _arrive, _end in legs[n + 1:last + 1]:
+                        ride.extend(path[1:])
+                    start = legs[n][2]
+                    # A placed part is the station's from the start of its place, as on a trip.
+                    end = legs[last][1] if stops[last][4] is not None else legs[last][2]
+                    block.emit("entity_moved", entity=entity, next_index=0, target=target.name,
+                               duration=end - start, path=tuple(ride),
+                               travel=legs[last][1] - start, resource=fleet.name, unit=mover.unit)
+                    continue
+                block.trip_count += 1
+                if tended is not None:
+                    yield from tending.place(block, entity, fleet, mover, tended, seconds=handling)
+                    continue
+                yield from fleet.handle(mover, handling)
+                target.self_run(entity)
+        finally:
+            mover.touring = False
 
     def self_run(self, entity):
         self.env.process(self.self_process(entity))

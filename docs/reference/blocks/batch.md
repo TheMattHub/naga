@@ -98,7 +98,7 @@ print(int(results.kpi("system/Total Entities Completed")), "completed: 30 parts 
 
 ## Used in
 
-Bundled models: [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md), [Make-to-order line (library assets)](../../gallery/manufacturing.md), [Palletizing line](../../gallery/manufacturing.md), [HOLD on a store's contents](../../gallery/teaching.md).
+Bundled models: [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md), [Make-to-order line (library assets)](../../gallery/manufacturing.md), [Palletizing line](../../gallery/manufacturing.md), [Robot test line (test rooms, temperature machines, mobile cobots)](../../gallery/manufacturing.md), [HOLD on a store's contents](../../gallery/teaching.md).
 
 Guides: [Digital twin](../../digital-twin.md), [How do I pack parts on a pallet and unpack them later?](../../how-to/recipes/unpack-pallet.md), [Batching and matching](../../modelling-guide/batching-matching.md), [Pick-and-place lines](../../modelling-guide/pick-and-place.md), [Appearance](../../appearance.md), [Coming from AnyLogic](../../coming-from/anylogic.md) and 11 more.
 

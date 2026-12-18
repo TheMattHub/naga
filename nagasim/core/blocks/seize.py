@@ -3,10 +3,10 @@ import logging
 from nagasim.core import blocking
 from nagasim.core.base_process import BaseProcess
 from nagasim.core.block_spec import (BlockSpec, DIST_PARAMS, HOLD_SPACE_PARAMS, QUEUE_PARAMS,
-                                     WORKER_PARAMS, ParamSpec)
+                                     WITH_RESOURCES, WORKER_PARAMS, ParamSpec)
 from nagasim.core.distributions import StochasticDistribution
-from nagasim.core.seizing import (QueueBehaviour, acquire, acquire_worker, balks, leave,
-                                  patience_of)
+from nagasim.core.seizing import (QueueBehaviour, acquire, acquire_together, acquire_worker,
+                                  balks, leave, patience_of)
 from nagasim.core.stats import TimeWeighted
 
 log = logging.getLogger(__name__)
@@ -40,6 +40,7 @@ class Seize(QueueBehaviour, BaseProcess):
             else StochasticDistribution("Constant", {"value": delay})
         )
         self.priority = priority
+        self.with_resources = []      # seized together with `resource`, or none while waiting
         self.init_queue_behaviour()
         self.queue_capacity = 0       # PHASE4 T5: 0 = unlimited, today's default
         self.blocked = TimeWeighted(env.now, level=0.0)   # PHASE5 O4, hold_until_space
@@ -80,9 +81,12 @@ class Seize(QueueBehaviour, BaseProcess):
         slot = None
         if self.space is not None:          # a finite input queue (PHASE4 T5)
             slot = yield from self.space.take(entity)
-        if self.resource is not None and not (yield from acquire(
-                self, entity, self.resource.name, self.quantity, self.priority,
-                patience=patience_of(self, entity))):
+        if self.resource is not None and not (yield from (
+                acquire_together(self, entity, [self.resource.name, *self.with_resources],
+                                 self.priority, patience=patience_of(self, entity))
+                if self.with_resources else
+                acquire(self, entity, self.resource.name, self.quantity, self.priority,
+                        patience=patience_of(self, entity)))):
             if slot is not None:
                 self.space.give_back(slot)
             self.renege_wait.add(self.env.now - arrival_time)
@@ -119,6 +123,7 @@ class Seize(QueueBehaviour, BaseProcess):
             "priority": self.priority,
             "quantity": self.quantity,
             "resource_name": self.resource.name if self.resource else None,
+            "with_resources": list(self.with_resources),
             "queue_capacity": self.queue_capacity,
             "hold_until_space": self.hold_until_space,
             "space_of": self.space_of,
@@ -138,6 +143,7 @@ class Seize(QueueBehaviour, BaseProcess):
 
         self.priority = param_dict.get("priority", 0)
         self.quantity = param_dict.get("quantity", 1)
+        self.with_resources = [str(n) for n in param_dict.get("with_resources") or []]
         self.set_queue_params(param_dict)
         self.queue_capacity = max(int(param_dict.get("queue_capacity", 0) or 0), 0)
         self.space = (blocking.Space(self.env, self.queue_capacity, self)
@@ -167,6 +173,7 @@ SPEC = BlockSpec(
         ParamSpec("priority", int, 0, description="Lower draws first when the resource's queue is contested. One number for the block (an entity attribute is not read): to rank entity types, route each to its own block on the shared resource.", quantity="none"),
         ParamSpec("quantity", int, 1, description="Number of resource units requested.", quantity="count", min=1),
         ParamSpec("resource_name", str, "", required=True, description="Name of the resource or resource set to seize.", quantity="none"),
+        WITH_RESOURCES,
         ParamSpec("queue_capacity", int, 0,
                   description="Places in this block's own input queue. 0 (the default) "
                               "is an unlimited queue; with a positive value a part takes a place "

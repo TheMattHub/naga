@@ -235,7 +235,7 @@ E_DISTANCE_UNKNOWN: Correct the place in the `DISTANCE` call to a node under `ne
 E_FLEET_ARM: Set the fleet's `arm` to a profile declared under `motion_profiles`, or remove `arm` from a worker fleet, a gantry fleet or one with `loads` above 1. Drop `exchange` on a fleet without an `arm`.
 E_FLEET_FIELD: Correct the fleet field the message names: an integer `count` of 1 or more, `kind` `vehicle` or `worker`, and a `speed` above 0. Use known `dispatch`, `select` and `park` rules, and a `capacity_schedule` naming a schedule of kind `capacity`.
 E_FLEET_LOADS: Set the fleet's `loads` to an integer of 1 or more, or drop it for 1. A fleet of kind `worker` carries one load at a time: drop `loads` there, or make the fleet kind `vehicle`.
-E_FLEET_MOTION: Set the fleet's `motion` to `network` or `gantry`. A gantry fleet needs `speed_x` and `speed_y` above 0 and a `hoist_time` of 0 or more, and cannot be of kind `worker`.
+E_FLEET_MOTION: Set the fleet's `motion` to `network`, `gantry` or `crane`. A gantry or crane fleet needs `speed_x` and `speed_y` above 0 and a `hoist_time` of 0 or more, and cannot be of kind `worker`. A crane has `count` 1, `loads` 1, no `arm` or `battery`, and `accel_x`/`accel_y` above 0 if given.
 E_FLEET_NAME: Give every entry under `fleets` a unique, non-empty `name` that no resource or resource set uses. A fleet is itself a resource, so do not also declare it under `resources`.
 E_FLEET_NODE: Set the fleet's `home`, and each unit's `home`, to a node declared under `network.nodes`, or add that node. A fleet also needs a `network` section with nodes and segments to drive on.
 E_FLEET_POWER: Write the fleet's `power` as an object of kW per vehicle for each state, such as `{"busy": 5.0, "idle": 1.0}`, with every value a number of 0 or more.
@@ -252,9 +252,11 @@ E_NETWORK_NODE: Give every entry under `network.nodes` a unique, non-empty `name
 E_NETWORK_NODE_UNKNOWN: Add the node under `network.nodes`, or correct the block's `node` parameter to a declared node. For a TRANSPORT `destination`, set the `node` of that STATION.
 E_NETWORK_SEGMENT: Give each entry under `network.segments` a `from` and `to` naming two different declared nodes, and a `length` and `speed` above 0 or null. Its `capacity` is an integer of 1 or more or null, and `two_way` is a boolean.
 E_NETWORK_SHAPE: Write `network` as an object with `nodes` and `segments` lists, and set `length_factor` to a number above 0 (1.0 is the straight-line distance) or remove it.
+E_NETWORK_SPACING_CAPACITY: Give the network one traffic rule. Remove `capacity` from the segments the message names, since vehicle spacing already keeps vehicles apart, or set `traffic.spacing` to false to keep the zone limits.
 E_NETWORK_UNREACHABLE: Add segments under `network.segments` so a path joins the two places the message names, or make a one-way segment on the way two-way (`two_way` true).
 E_TENDING: Correct the STATION's `tending` field the message names: only `place`, `pick`, `time_unit`, `hrc`, `zone` and `cobot`, with segments as in a MOTION block. Set `cobot` to `leave` or `stay`, `collaborative_speed` on the arm's profile for an `hrc` mode, and the STATION's `node`.
 E_TRANSPORT_KEEP_ARM: Remove `keep_vehicle` from the TRANSPORT on the arm fleet. To keep a cobot with its part, set the station's `tending` `cobot` to `stay` instead.
+E_TRANSPORT_KEEP_CRANE: Remove `keep_vehicle` from the TRANSPORT on the crane fleet. A crane ends every trip at its drop, so the next TRANSPORT calls it again.
 E_TRAVEL_MODE: Set the ROUTE block's `travel` to `time` or `network`. For `network`, add a `network` section and give every STATION involved a `node`.
 E_WORKER_FLEET: Point the block's `worker_fleet` at a fleet declared under `fleets` with `kind` `worker`, or set that fleet's `kind` to `worker`.
 E_WORKER_NO_NODE: Set the block's `node` parameter to the network node the worker walks to, or clear `worker_fleet` on the block.
@@ -446,6 +448,7 @@ E_DUPLICATE_STATION: Rename one of the two STATION blocks or change its `station
 E_HOLD_SPACE_TARGET: Point `hold_until_space` at a real space: link the block, or name in `space_of`, a BUFFER with `capacity` above 0 or a SEIZE/PROCESS with `queue_capacity` above 0. Otherwise clear `hold_until_space`.
 E_MATCH_ATTRIBUTE: Set the MATCH's `match_on` to an attribute name, such as `order` or `entity.order`, not starting with `_`. Leave it empty to match by entity type alone.
 E_ON_PREEMPT: Set `on_preempt` to `resume` (the interrupted job keeps its remaining service) or `restart` (it starts over).
+E_PROCESS_ACTION: Set the PROCESS block's `action` to `Seize Delay Release`, `Seize Delay`, `Delay Release` or `Delay`, spelled exactly. Leave it out to keep the default `Seize Delay Release`.
 E_ORDER_ENTITY_TYPE: Declare the entity type under `entities`, or correct the order's `entity_type` to a declared one. The hint lists the declared types.
 E_ORDER_ID: Give every order a unique, non-empty `id`, such as `WO-1001`. Rename one of two orders that share an id.
 E_ORDER_SOURCE: Set the order's `source` to a CREATE block whose `arrival_mode` is `Orders`, or drop `source` to use the first such block.
@@ -464,6 +467,7 @@ E_SEQUENCE_NAME: Give every entry under `sequences` a unique, non-empty `name`. 
 E_SEQUENCE_STATION_UNKNOWN: Add a STATION block for the named station, or correct the step's `station` (or the block's `destination`) to a declared one. The hint lists the declared stations.
 E_SEQUENCE_STEP: Write each step as an object with a non-empty `station`. Its optional `values` must be an object of attribute names mapping to a number, string or boolean.
 E_SEQUENCE_UNKNOWN: Declare the sequence under `sequences`, or correct the `sequence` on the CREATE, ASSIGN or order to a declared name.
+E_STORAGE: Correct the aisle under `storage` the message names. It needs a unique `name` and a crane `fleet` that serves no other aisle, with its `home` at the aisle's `io_node`. The `io_node` and `node` are declared and differ. Set whole `bays`, `levels` and `slots_per_bay` of 1 or more, slot sizes above 0, and a known `rule`; `class` and `turnover` need `class_attr`. A TRANSPORT on a crane fleet carries only between those two nodes.
 W_AVAILABLE_IS_CAPACITY: Use `IDLE("name")` for the free units, or `NR("name")` for the busy ones, in the `balk_if` or DECIDE condition. Keep `AVAILABLE()` only if you mean the capacity in force.
 W_CREATE_NO_ORDERS: Add orders under `orders` whose `source` names this CREATE, or switch its `arrival_mode` back to `Interarrival`.
 W_EMPIRICAL_CONTINUOUS: Switch to `EmpiricalDiscrete`, or give `values` one more entry than `probs` so they act as bin edges for true continuous sampling.

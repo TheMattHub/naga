@@ -26,6 +26,13 @@ given `trace=`, and it raises ValueError without one; every other writer is call
 exactly as before, so a plugin written against the three fields keeps working.
 `naga run` records the trace when an `--export` asks for such a format; the
 Results window and the `export` agent tool, which hold no trace, do not offer it.
+
+`uses_trace` (phase 2, D2101) marks a format that is given the trace when one is recorded and
+writes without it (`gltf`: the animated file with a trace, the still scene without). `naga run`
+records for it as for `needs_trace` and gives its writer `trace=` and `model_path=` (the model
+file's path) always and `window=` (`--from/--to`) when one is asked, so such a writer must take
+all three (or `**_`). The toolbar and the agent tool keep offering it, since they filter on
+`needs_trace` only, and call it with none of the three.
 """
 from __future__ import annotations
 
@@ -47,6 +54,7 @@ class Exporter:
     extension: str     # ".xlsx"; "" means *path* is a directory (one file per frame)
     write: Callable    # (results, path, *, layout=None, title=None) -> object (usually a Path)
     needs_trace: bool = False   # D201: the writer also takes `trace=` and refuses without one
+    uses_trace: bool = False    # D2101: takes `trace=`, `model_path=`, `window=`; writes with no trace too
 
 
 def _write_xlsx(results, path, *, layout=None, **_):
@@ -96,10 +104,19 @@ def _write_player(results, path, *, layout=None, title=None, trace=None, asked=N
     return Path(path)
 
 
+def _write_gltf(results, path, **kwargs):
+    """The glTF scene export (D422), the animated file of a recorded run (phase 2, D2101). The
+    scene modules load here, not with this module: importing the registry draws nothing."""
+    from nagasim.scene.scene_export import write_export
+
+    return write_export(results, path, **kwargs)
+
+
 EXPORTER_REGISTRY: dict[str, Exporter] = {
     "xlsx": Exporter("xlsx", ".xlsx", _write_xlsx),
     "csv": Exporter("csv", "", _write_csv),
     "html": Exporter("html", ".html", _write_html),
     "json": Exporter("json", ".json", _write_json),
     "player": Exporter("player", ".html", _write_player, needs_trace=True),
+    "gltf": Exporter("gltf", ".glb", _write_gltf, uses_trace=True),
 }

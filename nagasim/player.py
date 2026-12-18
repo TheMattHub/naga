@@ -407,7 +407,18 @@ function trustPanel(trust, parent, add, unit) {
     trust.laws_pass ? [SIGN.tick + " ", tr("trust.pass"), "mark-ok"] : ["", tr("trust.none_to_check"), ""];
   /* The engine's "not measured" is a word of the page; a measured text is quoted as recorded. */
   function quoted(text) { return typeof text === "string" && text !== "not measured" ? text : tr("trust.not_measured"); }
-  [[tr("trust.laws"), laws],
+  /* D2111: the checks that could not run, and the model's marks as counts only (never a source:
+     a page strips them, D1560). Old data without them shows neither row. */
+  var notRun = trust.not_run && trust.not_run.count ? [[tr("trust.not_run"), ["", String(trust.not_run.count), ""]]] : [],
+    marks = trust.marks, marked = [];
+  if (marks) {
+    ["assumed", "uncertain", "data", "unmarked"].forEach(function (key) {
+      if (marks[key]) { marked.push(tr("trust.marks." + key, {n: marks[key]})); }
+    });
+    marked = marks.assumed || marks.uncertain || marks.data ? [[tr("trust.marks"), ["", marked.join(", "), ""]]] :
+      [[tr("trust.marks"), ["", tr("trust.not_marked"), ""]]];
+  }
+  [[tr("trust.laws"), laws]].concat(notRun, marked, [
    [tr("trust.warmup"), ["", trust.warmup > 0 ? fmt(trust.warmup) + " " + unit : tr("trust.none"), ""]],
    [tr("trust.precision"), ["", trust.replications + (trust.half_width_pct !== null && trust.half_width_pct !== undefined ?
      ", " + SIGN.plusMinus + num(Math.round(trust.half_width_pct * 10) / 10) + "%" : "") +
@@ -415,7 +426,7 @@ function trustPanel(trust, parent, add, unit) {
    /* Three uncertainties, three rows with their own basis; never summed (D739). Old data
       without the texts reads as not measured. */
    [tr("trust.input"), ["", quoted(trust.input_text), ""]],
-   [tr("trust.params"), ["", quoted(trust.params_text), ""]]].forEach(function (pair) {
+   [tr("trust.params"), ["", quoted(trust.params_text), ""]]]).forEach(function (pair) {
     var line = add("tr", parent), cell;
     add("td", line, pair[0]);
     cell = add("td", line);
@@ -429,6 +440,12 @@ function trustPanel(trust, parent, add, unit) {
       trust.laws_why.forEach(function (why) {
         add("li", list, tr("trust.why." + why.law, {name: why.name}));
       });
+    }
+    if (pair[0] === tr("trust.not_run") && (trust.not_run.names || []).length) {
+      var which = add("details", cell, undefined, "why"), names;
+      add("summary", which, tr("trust.not_run.which"));
+      names = add("ul", which);
+      trust.not_run.names.forEach(function (name) { add("li", names, name); });
     }
   });
 }
@@ -477,7 +494,7 @@ function seatAt(j, seats, left, top, bw, bh, k, row) {
   return [left - m, top + bh / 2];
 }
 /* The scale (at most 1) of a token `diameter` px across on those seats, so neighbours do not
-   overlap: 0.9 of the gap to the nearest seat (`libraries.geometry.seat_scale`). */
+   overlap: 0.9 of the gap to the nearest seat (`nagasim.scene.geometry.seat_scale`). */
 function seatScale(seats, bw, bh, diameter) {
   var i, j, gap = Infinity;
   for (i = 0; i < seats.length; i += 1) {
@@ -683,6 +700,15 @@ function clip(text, width, measure) {
   if (measure(text) <= width) { return text; }
   while (cut > 0 && measure(text.slice(0, cut) + "...") > width) { cut -= 1; }
   return cut > 0 ? text.slice(0, cut) + "..." : "";
+}
+
+/* The font size (px) a block label is drawn at (#2314, D2048): its own *base* when its
+   *full* width fits *width*, else smaller in proportion, never under LABEL_LEAST; what still
+   does not fit at that size is clipped. 9 px is the size the player already draws a pile's
+   label at, so a shrunk label is never smaller than words the page already asks one to read. */
+var LABEL_LEAST = 9;
+function labelSize(full, width, base) {
+  return full <= width ? base : Math.max(LABEL_LEAST, Math.min(base, Math.floor(base * width / full)));
 }
 
 /* The place of each block in the flow, from the links alone (the tape holds no block
@@ -1020,6 +1046,15 @@ function boot() {
     /* A label or chip line is no wider than the gap to the next block's centre (#846). */
     var room = state.pitch === null ? Infinity : state.pitch * view.scale - 6;
     function measure(text) { return ctx.measureText(text).width; }
+    /* A block's label in *width*: smaller first, then clipped (#2314); the font it came with is put back. */
+    function label(text, width, x, y) {
+      /* A context that keeps no font (a test's stand-in) counts as the 11 px the labels are set in. */
+      var was = ctx.font, found = /([0-9.]+)px/.exec(String(was)), base = found ? parseFloat(found[1]) : 11;
+      var size = labelSize(measure(text), width, base);
+      if (size < base) { ctx.font = String(was).replace(/[0-9.]+px/, size + "px"); }
+      ctx.fillText(clip(text, width, measure), x, y);
+      ctx.font = was;
+    }
     /* A block's size on the canvas: its picture's, else the tape's box. */
     function sizeOf(b) {
       var p = own(art.blocks, b.name);
@@ -1304,7 +1339,7 @@ function boot() {
         if (text !== null) {
           ctx.fillStyle = INK;
           ctx.textAlign = "center";
-          ctx.fillText(clip(block.label, Math.min(Math.max(bw * 1.6, 90), room), measure), text, y + bh / 2 + 9);
+          label(block.label, Math.min(Math.max(bw * 1.6, 90), room), text, y + bh / 2 + 9);
         }
         return;
       }
@@ -1338,7 +1373,7 @@ function boot() {
       }
       ctx.fillStyle = INK;
       ctx.textAlign = "center";
-      ctx.fillText(clip(block.label, Math.min(Math.max(bw * 1.6, 90), room), measure), x, top + bh + 9);
+      label(block.label, Math.min(Math.max(bw * 1.6, 90), room), x, top + bh + 9);
       if (chips) {
         text = chips.map(function (pair) { return pair[0] + " " + pair[1]; }).join("   ");
         ctx.fillStyle = MUTED;
@@ -1590,10 +1625,13 @@ function boot() {
     el("neck").hidden = !neck && times.length < 2;
     state.queues = [];
     /* S4-15: a recording cut at its event limit says so beside the clock, not only in a fold. */
-    el("cut").hidden = !current.truncated && !current.window;
+    el("cut").hidden = !current.truncated && !current.window && !current.observed;
     el("cut").textContent = current.truncated ? tr("player.cut", {t: fmt(duration())}) :
-      current.window ? tr("player.window", {a: fmt(current.window[0]), b: fmt(current.window[1])}) : "";
-    if (!neck && times.length > 1) { add("span", el("neck"), tr("player.no_neck")); }
+      current.window ? tr("player.window", {a: fmt(current.window[0]), b: fmt(current.window[1])}) :
+      current.observed ? tr("player.observed") : "";
+    /* D2113: what an event log does not tell, on hover; it has no queues to call empty. */
+    el("cut").title = current.observed ? tr("player.observed_note") : "";
+    if (!neck && times.length > 1 && !current.observed) { add("span", el("neck"), tr("player.no_neck")); }
     if (neck) {
       add("span", el("neck"), tr("player.neck", {name: scene.blocks[neck.block].label}), "callout-head");
       text = tr("player.neck_wait", {n: num(Math.round(neck.wait * 10) / 10)});
@@ -2235,11 +2273,12 @@ def background_from_disk(layout: dict, model_path) -> dict | None:
     from nagasim import netguard
 
     spec = layout.get("background") if isinstance(layout, dict) else None
-    if not isinstance(spec, dict) or not spec.get("path") or model_path is None:
+    if not isinstance(spec, dict):
         return None
-    folder = Path(model_path).resolve().parent
+    path = netguard.confine_plan(spec.get("path"), model_path)
+    if path is None:
+        return None
     try:
-        path = netguard.confine_path(folder / str(spec["path"]), folder)
         data = netguard.read_caller_file(path, max_bytes=MAX_FLOOR_BYTES, what="the floor plan")
     except (netguard.GuardError, OSError):
         return None
@@ -2410,13 +2449,15 @@ def result_rows(layout, results, experiment, names) -> dict | None:
 
 def trust_card(layout, results, experiment, names, overrides, rows, seeds, asked=None,
                language: str | None = None) -> dict | None:
-    """{scenario: {laws_pass, laws_warn, warmup, replications, half_width_pct, input_text,
-    params_text}} for the trust card: the run's law checks (`laws`, D684), the model's warm-up,
+    """{scenario: {laws_pass, laws_warn, not_run, marks, warmup, replications, half_width_pct,
+    input_text, params_text}} for the trust card: the run's law checks (`laws`, D684), the ones
+    that could not run and the counts of the model's `meta` marks (D2111), the model's warm-up,
     the replications, and the half-width of the first result's 95% interval as a share of its
     mean; `input_text` and `params_text` quote the recorded input-uncertainty and ABC answers
     in *asked*, else "not measured" (D739); a measured text is worded in *language* (D1088).
     None without results."""
     from nagasim import laws, uncertainty
+    from nagasim.core import meta
     from nagasim.experiments import apply_overrides
 
     if experiment is not None:
@@ -2429,19 +2470,22 @@ def trust_card(layout, results, experiment, names, overrides, rows, seeds, asked
         if name not in frames:
             continue
         model = apply_overrides(layout, overrides[name]) if overrides.get(name) else layout
-        found = laws.summary(laws.checks(model, frames[name]))
+        warmup = _warmup(layout, frames[name], experiment, name)
+        not_run: list = []
+        # #2343: judged with the warm-up the run used, the one the card's warm-up row shows.
+        found = laws.summary(laws.checks(model, frames[name], warmup=warmup, not_run=not_run), not_run)
         first = ((rows or {}).get(name) or [None])[0]
         half = None
         if first:
             mean, lo, hi = (first["yours"][key] for key in ("mean", "lo", "hi"))
             if mean and all(v is not None and math.isfinite(v) for v in (lo, hi)):
                 half = 50 * (hi - lo) / abs(mean)
-        warmup = _warmup(layout, frames[name], experiment, name)
         # S4-07: each warning as a plain sentence the page words by its law (no law names, no
         # numbers a reader cannot place), and a word for a precision too poor to use.
         why = [{"law": re.sub(r"[^a-z]+", "_", str(c.get("law", ""))).strip("_"),
                 "name": str(c.get("name", "")).partition(": ")[2][:60]} for c in found["partial"]]
         out[name] = {"laws_pass": found["passed"], "laws_warn": len(found["partial"]), "laws_why": why,
+                     "not_run": found["not_run"], "marks": meta.marks(model),
                      "warmup": warmup, "replications": seeds.get(name, (None, 1))[1],
                      "half_width_pct": half, "rough": bool(half is not None and half > ROUGH_PCT),
                      "input_text": texts["input"], "params_text": texts["params"]}
@@ -2466,19 +2510,28 @@ def _neck(run: dict, layout: dict | None = None) -> dict | None:
     number waiting), down and blocked (the shares of that waiting while the block's own
     lamp said down or blocked), res (its resource's index in the tape, when *layout*
     names one: its `resource_name`, or one of an asset's `block/` resources)}. None when
-    nothing waited at a serving block."""
+    nothing waited at a serving block.
+
+    A block that seized something serves too, lamp or not (#2295): a submodel, a PROCESS on a
+    resource set, a TRANSPORT, a LOT_DISPATCH (#2294); its `s` are the entities holding what
+    they seized, so its `n - s` are the ones waiting. A CONVEYOR named in *layout* is the
+    exception: a seize at its exit leaves its riders in `n - s`, and riding is not waiting."""
     times, frames = run["t"], run["frames"]
+    belts = {block.get("name") for block in (layout or {}).get("blocks") or ()
+             if str(block.get("type", "")).upper() == "CONVEYOR"}
     best = None
-    for index, _block in enumerate(run["scene"]["blocks"]):
+    for index, block in enumerate(run["scene"]["blocks"]):
         wait = down = blocked = 0.0
         serves = False
+        seizes = block.get("name") not in belts
         for k in range(len(times) - 1):
             frame = frames[k]
             n, s, lamps = frame.get("n") or (), frame.get("s") or (), frame.get("st") or ()
-            waiting = (n[index] if index < len(n) else 0) - (s[index] if index < len(s) else 0)
+            held = s[index] if index < len(s) else 0
+            waiting = (n[index] if index < len(n) else 0) - held
             area = waiting * (times[k + 1] - times[k])
             lamp = lamps[index] if index < len(lamps) else ""
-            serves = serves or lamp in _SERVING
+            serves = serves or lamp in _SERVING or (seizes and held > 0)
             wait += area
             down += area if lamp == "down" else 0.0
             blocked += area if lamp == "blocked" else 0.0

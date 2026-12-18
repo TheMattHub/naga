@@ -74,7 +74,7 @@ print(round(results.kpi("entity/DEFAULT/Avg Time"), 2), "mean time in the model 
 
 ## Used in
 
-Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md) and 10 more.
+Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Coil yard with a gantry crane](../../gallery/logistics.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md) and 11 more.
 
 Guides: [Coming from Vensim](../../coming-from/vensim.md), [Event log to model](../../event-log-to-model.md), [How do I total a subscripted value and remember a past one?](../../how-to/recipes/regions-memory.md), [System dynamics](../../system-dynamics.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md) and 10 more.
 

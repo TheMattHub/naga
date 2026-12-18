@@ -4,8 +4,10 @@
 `{"name", "verdict": "passed"|"partial", "why", "law"}`. A law that does not hold is a warning
 ("partial"), never a failure: saturation can be the point of a model. A law whose inputs the
 model does not make computable (a service time that is an expression, a resource shared by a set,
-balking) is left out, never guessed. At most one warning per resource; passed checks are only
-counted by `summary`, which is what the `run_model` digest carries.
+balking) is left out, never guessed, and named with its reason in the *not_run* list a caller
+passes (D2111), so "3 checks passed" never hides the checks that could not run. At most one
+warning per resource; passed checks are only counted by `summary`, which is what the `run_model`
+digest carries.
 
 The laws: utilisation (measured vs seize rate x declared mean service / capacity), offered load
 (arrival rate x mean service / capacity, >= 1 is unstable), Little per resource (time-average
@@ -22,6 +24,7 @@ from nagasim.core.distributions import distribution_mean
 from nagasim.core.stats import ci95
 from nagasim.core.block_registry import BLOCK_REGISTRY
 from nagasim.core.block_spec import DIST_PARAMS
+from nagasim.core.blocks import process
 from nagasim.core.quantities import field_factor
 from nagasim.core.schema import prepare
 from nagasim.core.timeunits import units_of
@@ -36,6 +39,18 @@ BIAS_SHARE = 0.05
 
 def _check(name: str, verdict: str, why: str, law: str) -> dict:
     return {"name": name, "verdict": verdict, "why": why, "law": law}
+
+
+def _not_run(not_run, name: str, why: str, law: str) -> None:
+    """D2111: a law that applies but whose inputs the model does not make computable."""
+    if not_run is not None:
+        not_run.append({"name": name, "why": why, "law": law})
+
+
+# Why a resource's laws could not run (D2111), in the words the trust card folds under its row.
+_NO_SERVICE = ("its service time is not one plain distribution of one PROCESS, or something else "
+               "uses the resource")
+_NO_LITTLE = "it is in a set, asked for several units, or requests leave its queue unserved"
 
 
 def _close(measured, predicted) -> tuple[bool, float, float, float]:
@@ -87,7 +102,7 @@ def _service_mean(layout: dict, name: str) -> float | None:
     if len(blocks) != 1 or blocks[0].get("type") != "PROCESS":
         return None
     p = blocks[0].get("params") or {}
-    if (p.get("action", "Seize Delay Release") != "Seize Delay Release" or p.get("quantity", 1) != 1
+    if (not (process.seizes(p) and process.releases(p)) or p.get("quantity", 1) != 1
             or p.get("setup") or p.get("preempt") or p.get("worker_fleet")):
         return None
     params = p.get("dist_params") or {}
@@ -115,7 +130,7 @@ def _little_ok(layout: dict, name: str) -> bool:
                                and not p.get("renege_after") and not p.get("preempt") for p in users)
 
 
-def _resource_checks(layout: dict, results, span: dict) -> list[dict]:
+def _resource_checks(layout: dict, results, span: dict, not_run=None) -> list[dict]:
     frame = results.get("resource_summary")
     if frame is None or frame.empty or "Queue Length at End" not in frame:
         return []
@@ -130,6 +145,8 @@ def _resource_checks(layout: dict, results, span: dict) -> list[dict]:
         capacity = rows["Scheduled Capacity Avg"].to_numpy(float)
         found = None
         mean_s = _service_mean(layout, name)
+        if mean_s is None:
+            _not_run(not_run, f"utilisation: {name}", _NO_SERVICE, "utilisation")
         if mean_s is not None and np.all(capacity > 0):
             offered = (seizes + waiting) / t * mean_s / capacity
             if offered.mean() >= 1:
@@ -137,8 +154,11 @@ def _resource_checks(layout: dict, results, span: dict) -> list[dict]:
                                f"offered load {offered.mean():.2f} >= 1 on {name}: unstable by design, "
                                "the queue grows for the whole run", "offered load")
             else:
+                # Usage % is over the in-force time, down units included (D1989): the units
+                # available are the (100 - Down %) share of it.
+                up = 1 - rows["Down %"].to_numpy(float) / 100
                 ok, m, p, tol = _close(rows["Usage % (snapshot)"].to_numpy(float) / 100,
-                                       seizes / t * mean_s / capacity)
+                                       seizes / t * mean_s / capacity * up)
                 verdict = "passed" if ok else "partial"
                 found = _check(f"utilisation: {name}", verdict,
                                f"utilisation {100 * m:.1f}% vs {100 * p:.1f}% from seize rate x mean "
@@ -146,7 +166,10 @@ def _resource_checks(layout: dict, results, span: dict) -> list[dict]:
                                " (held longer than its service: blocking, setups or a unit mistake)"),
                                "utilisation")
             out.append(found)
-        if (found is None or found["verdict"] == "passed") and _little_ok(layout, name):
+        little = _little_ok(layout, name)
+        if not little:
+            _not_run(not_run, f"little (resource): {name}", _NO_LITTLE, "little (resource)")
+        if (found is None or found["verdict"] == "passed") and little:
             lq = rows["Queue Length Avg"].to_numpy(float)
             ok, m, p, tol = _close(lq, (seizes + waiting) * rows["Time in Queue Avg (incl. waiting)"]
                                    .to_numpy(float) / t)
@@ -194,7 +217,8 @@ def _initial_bias(results) -> dict | None:
                   "initial bias")
 
 
-def checks(layout: dict, results: dict, *, warmup: float | None = None) -> list[dict]:
+def checks(layout: dict, results: dict, *, warmup: float | None = None,
+           not_run: list | None = None) -> list[dict]:
     """Every computable law and guardrail for one run (see the module docstring).
 
     Parameters
@@ -206,6 +230,10 @@ def checks(layout: dict, results: dict, *, warmup: float | None = None) -> list[
         The frames of the run, from `nagasim.api.run_model`.
     warmup : float, optional
         The warm-up the run really used, when it is not the model's.
+    not_run : list, optional
+        When given, each law that applies but could not be computed is appended to it as
+        ``{"name", "why", "law"}`` (D2111). A law that does not apply (no entities, no
+        resources, initial bias with a warm-up) is not listed.
 
     Returns
     -------
@@ -242,7 +270,7 @@ def checks(layout: dict, results: dict, *, warmup: float | None = None) -> list[
     system = _system(results)
     if "Simulation Time" not in system:
         return []
-    out = _resource_checks(layout, results, system["Simulation Time"])
+    out = _resource_checks(layout, results, system["Simulation Time"], not_run)
     created = _numbers(system.get("Total Entities Created", {}))
     if created.size == 0 or created.sum() <= 0:
         return out
@@ -250,6 +278,11 @@ def checks(layout: dict, results: dict, *, warmup: float | None = None) -> list[
     inside = _inside(results, created.size)
     warmup = float((layout.get("simulation") or {}).get("warmup", 0) or 0)
 
+    if inside is None:
+        _not_run(not_run, "flow conservation", "the run kept no entity log", "flow conservation")
+    elif warmup > 0:
+        _not_run(not_run, "flow conservation", "the warm-up drops the entities created before it",
+                 "flow conservation")
     if inside is not None and warmup == 0:
         lost = created - completed - inside
         out.append(_check("flow conservation", "passed" if not np.any(lost) else "partial",
@@ -269,6 +302,9 @@ def checks(layout: dict, results: dict, *, warmup: float | None = None) -> list[
     kinds = {b.get("type") for b in layout.get("blocks") or []}
     # BATCH, MATCH, SEPARATE, DUPLICATE, PICKCELL (#2191): what leaves is not what came in.
     changes = any(getattr(BLOCK_REGISTRY.get(kind), "changes_count", False) for kind in kinds)
+    if "Avg WIP" in system and (censored or changes):
+        _not_run(not_run, "little (system)", "too many entities are still inside at the end"
+                 if censored else "blocks change the number of entities", "little (system)")
     if (not censored and not changes and "Avg WIP" in system and completed.sum() > 0
             and _numbers(system["Avg WIP (Little)"]).mean() > 0):   # #763: nothing spends time inside
         ok, m, p, tol = _close(_numbers(system["Avg WIP"]), _numbers(system["Avg WIP (Little)"]))
@@ -278,6 +314,8 @@ def checks(layout: dict, results: dict, *, warmup: float | None = None) -> list[
                           "count in WIP but not in throughput; read Avg WIP, not Avg WIP (Little)"),
                           "little (system)"))
 
+    if warmup == 0 and inside is None:
+        _not_run(not_run, "initial bias", "the run kept no entity log", "initial bias")
     if warmup == 0 and inside is not None:
         bias = _initial_bias(results)
         if bias is not None:
@@ -310,10 +348,23 @@ def caveat(low) -> str:
     return "may be biased low: " + "; ".join(found) if found else ""
 
 
-def summary(found: list[dict]) -> dict:
-    """What the run digest carries: the count of passed checks and the warnings in full."""
-    return {"passed": sum(c["verdict"] == "passed" for c in found),
-            "partial": [c for c in found if c["verdict"] != "passed"]}
+# The most not-run names a digest carries; its count is always whole (D2111).
+NOT_RUN_NAMES = 10
+
+
+def summary(found: list[dict], not_run: list | None = None) -> dict:
+    """What the run digest carries: the count of passed checks and the warnings in full; with
+    *not_run*, also ``not_run`` = {"count", "names"} (the first NOT_RUN_NAMES names, D2111)."""
+    out = {"passed": sum(c["verdict"] == "passed" for c in found),
+           "partial": [c for c in found if c["verdict"] != "passed"]}
+    if not_run is not None:
+        out["not_run"] = not_run_digest(not_run)
+    return out
+
+
+def not_run_digest(not_run) -> dict:
+    """{"count", "names"} of the checks that could not run (D2111)."""
+    return {"count": len(not_run), "names": [c["name"] for c in list(not_run)[:NOT_RUN_NAMES]]}
 
 
 # A search's best point is judged on its own replications (D729): a winner can be censored,

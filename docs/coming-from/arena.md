@@ -43,8 +43,9 @@ All block parameters are in the [block reference](../reference/blocks/index.md).
 
 ## Schedules and failures
 
-A capacity schedule or a failure never interrupts a job in service: the unit goes off when the
-job ends. That is Arena's Wait rule. The Ignore and Preempt schedule rules are not offered;
+A capacity schedule never interrupts a job in service: the unit goes off when the job ends.
+That is Arena's Wait rule, and a failure's too unless its `interrupt` is `leave` (the job ends at
+once, marked `failed`) or `hold` (it waits for the repair and runs again). The Ignore and Preempt schedule rules are not offered;
 preemption exists between jobs, by priority, on a PROCESS block.
 
 ## What is missing here

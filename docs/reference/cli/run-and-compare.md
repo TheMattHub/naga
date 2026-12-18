@@ -88,20 +88,21 @@ options:
   --report REPORT       write an HTML report here
   --export FORMAT:PATH  write with a registered exporter, e.g. json:out.json;
                         repeatable. See nagasim.exporters.EXPORTER_REGISTRY
-                        for the built-in formats (xlsx/csv/html/json/player)
-                        plus any plugin ones
+                        for the built-in formats
+                        (xlsx/csv/html/json/player/gltf) plus any plugin ones;
+                        gltf writes the run as an animated 3D .glb
   --player PATH         write a shareable HTML player of the first replication
                         here: one self-contained file that replays the run in
                         a browser, with no server (the same as --export
                         player:PATH)
-  --max-events N        with --player: record up to N events (250,000 to
-                        4,000,000, default 250,000); a longer recording makes
-                        a larger page
-  --from T              with --player: the page starts at model time T (in the
-                        model's base time unit); the run and its results are
-                        the whole run's
-  --to T2               with --player: the page ends at model time T2
-                        (default: the run's end)
+  --max-events N        with --player or --export gltf:PATH: record up to N
+                        events (250,000 to 4,000,000, default 250,000); a
+                        longer recording makes a larger page or file
+  --from T              with --player or --export gltf:PATH: the page or file
+                        starts at model time T (in the model's base time
+                        unit); the run and its results are the whole run's
+  --to T2               with --player or --export gltf:PATH: the page or file
+                        ends at model time T2 (default: the run's end)
   --asked FILE          with --player or --export player:PATH: recorded
                         answers for the trust card: a study version's
                         asked.json, or a file of the editor's answers store;
@@ -455,33 +456,4 @@ options:
   --holdout-seed HOLDOUT_SEED
                         first holdout seed (default: --seed + 1000000)
   --baseline            evaluate the model's own factor values first (trial 0)
-```
-
-## naga policy-eval
-
-```text
-usage: naga policy-eval [-h] --policy POLICY
-                        (--controller {random,roundrobin,shortest} | --policy-file POLICY_FILE)
-                        [--reward {neg_wip,throughput,neg_time_in_system}]
-                        [--episodes EPISODES] --horizon HORIZON [--seed SEED]
-                        model
-
-Evaluate a controller against a Policy-mode DECIDE.
-
-positional arguments:
-  model                 path to the model JSON, or a bundled model's name
-                        (naga examples)
-
-options:
-  -h, --help            show this help message and exit
-  --policy POLICY       decision-point name
-  --controller {random,roundrobin,shortest}
-                        built-in controller to evaluate
-  --policy-file POLICY_FILE
-                        data-only JSON policy (table or linear, see
-                        nagasim.policyfile)
-  --reward {neg_wip,throughput,neg_time_in_system}
-  --episodes EPISODES
-  --horizon HORIZON
-  --seed SEED
 ```

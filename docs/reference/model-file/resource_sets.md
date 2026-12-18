@@ -21,7 +21,7 @@ A resource set is seized by its own name. The `rule` picks one member for each r
 
 A schedule is a list of `[duration, value]` points. The value holds for the duration. With `repeat`, the pattern starts over, and without it the last value holds for ever. For a `capacity` schedule the value is a number of units. For an `arrival` schedule it is a rate per time unit. A weekly grid needs `simulation.calendar`.
 
-A schedule or a failure never interrupts a job in service. The unit goes out of service when the job frees it. A resource is built at its full `capacity`, which must cover the highest value its schedule asks for. Each failure draws its own uptime and downtime for each resource it lists.
+A schedule never interrupts a job in service, and a failure does not either unless its `interrupt` says so: the unit goes out of service when the job frees it. With `interrupt` `leave` the job in a PROCESS service ends at once and moves on with `failed` set to the failure's name. With `hold` it keeps its units, waits until every failure of them is repaired and runs its whole service again. So an uptime shorter than the service never lets it finish. While it waits for the repair, its units count as down, not busy. A job that holds the unit through a SEIZE block, outside a PROCESS service, is not interrupted, and validation warns of it. A resource is built at its full `capacity`, which must cover the highest value its schedule asks for. Each failure draws its own uptime and downtime for each resource it lists.
 
 ## Fields
 
@@ -29,7 +29,7 @@ A schedule or a failure never interrupts a job in service. The unit goes out of 
 |---|---|---|---|---|---|
 | `name` | string | yes |  |  | The set's name; a block seizes the set by this name. |
 | `members` | list of string | yes |  |  | The resources in the set, in the order the rule "PreferredOrder" tries them. |
-| `rule` | choice |  | `"PreferredOrder"` |  | How the set picks a member when a request arrives. One of `PreferredOrder`, `Cyclical`, `Random`, `SmallestNumberBusy`, `LargestRemainingCapacity`. |
+| `rule` | choice |  | `"PreferredOrder"` |  | How the set picks a member when a request arrives. LeastBusyTime: the free member with the least busy time per unit of capacity since the statistics reset (warm-up); a tie goes to member order. One of `PreferredOrder`, `Cyclical`, `Random`, `SmallestNumberBusy`, `LargestRemainingCapacity`, `LeastBusyTime`. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
 
@@ -57,7 +57,7 @@ m.add_resource_set(name='Pair', members=['A', 'B'], rule='Cyclical')
 
 ## Used in
 
-Bundled models: [Job shop (Jackson network)](../../gallery/manufacturing.md), [Job shop (routed, per-product sequences)](../../gallery/manufacturing.md), [Two tellers (resource set)](../../gallery/teaching.md).
+Bundled models: [Job shop (Jackson network)](../../gallery/manufacturing.md), [Job shop (routed, per-product sequences)](../../gallery/manufacturing.md), [Test plant (push against CONWIP release)](../../gallery/manufacturing.md), [Two tellers (resource set)](../../gallery/teaching.md).
 
 Guides: [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Model file format](../../model-file-format.md), [Semantic diff](../../semantic-diff.md).
 

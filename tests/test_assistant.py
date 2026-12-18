@@ -113,11 +113,21 @@ def test_offered_tools_include_the_study_workflow():
     """S2-15, D1245: every engine tool, to a hosted and a local model alike, the study tools and
     export included; left out are the page's own app call and (D1250) what cannot work in a turn."""
     engine = {n for n, s in agent_tools.TOOLS.items() if s.origin.startswith("nagasim.")}
-    for kind in ("anthropic", "local"):
-        offered = set(asst.offered_tools(kind))
-        assert offered == engine - asst.APP_ONLY_TOOLS - asst.NOT_IN_DOCK, kind
-        assert {"study_start", "study_step", "study_package", "what_if", "explain_kpi", "export",
-                "run_facts"} <= offered
+    offered = set(asst.offered_tools("anthropic"))
+    assert offered == engine - asst.APP_ONLY_TOOLS - asst.NOT_IN_DOCK
+    assert {"study_start", "study_step", "study_package", "what_if", "explain_kpi", "export",
+            "run_facts"} <= offered
+
+
+def test_a_local_model_is_offered_the_build_profile_only():
+    """O8 (D1997): no prompt cache locally, so every definition is paid every round."""
+    from nagasim.agent_tools import profiles
+
+    local = asst.offered_tools("local", ("some_product_tool",))
+    assert set(local) == set(profiles.BUILD) - asst.APP_ONLY_TOOLS - asst.NOT_IN_DOCK
+    assert {"write_model", "run_model", "add_block"} <= set(local)
+    size = len(json.dumps(asst.tool_defs(local)))
+    assert size < len(json.dumps(asst.tool_defs(asst.offered_tools("hosted")))) / 1.5, size
 
 
 def _makes_a_model(spec) -> bool:
@@ -611,3 +621,19 @@ def test_mcp_descriptions_are_whole():
     assert "open_model" in agent_tools.TOOLS["list_models"].description
     write = next(d for d in asst.tool_defs(asst.offered_tools("hosted")) if d["name"] == "write_model")
     assert "save_model" not in write["description"] and "then run_model." in write["description"]
+
+
+def test_the_prompt_and_next_options_name_only_the_tools_a_session_offers():
+    """D1997: a local model is not told to call run_scenarios, nor offered an option that needs it."""
+    class Provider:
+        kind = "local"
+    adapter = make_adapter()
+    session = asst.AssistantSession(adapter, Provider())
+    offered = set(asst.offered_tools("local"))
+    assert not [t for t in agent_tools.TOOLS if t not in offered and asst._mentions(session.system, t)]
+    assert "run_model" in session.system and "\n- Every KPI" in session.system   # structure kept
+    hosted = asst.AssistantSession(make_adapter(), type("P", (), {"kind": "hosted"})())
+    assert "run_scenarios" in hosted.system
+    adapter.offer(["get_model_summary"])
+    summary = adapter.model_summary()
+    assert all(o["tool"] in adapter.offered for o in summary["next_options"])

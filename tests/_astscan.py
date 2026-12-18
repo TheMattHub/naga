@@ -17,7 +17,7 @@ _DYNAMIC_IMPORTS_REVIEWED = {
     ("product/plugin3d.py", 'f"{NAME}.{name}"'): "a module of the 3D rendering plugin, named by core code "
                                                      "(D1308); never a model, storyboard or tool argument",
     ("product/plugin3d.py", "NAME"): "the 3D rendering plugin's fixed package name (D1308)",
-    ("product/film.py", "logic"): "the caller's --logic / make(logic=) module, already imported "
+    ("naga_render3d/film.py", "logic"): "the caller's --logic / make(logic=) module, already imported "
                                      "by run_model; hashed for the cache key (D1124)",
     # The engine's own, reviewed when test_itemtrust began scanning all of nagasim/: none of
     # them takes a module name from a model file or a tool argument, and importing a module

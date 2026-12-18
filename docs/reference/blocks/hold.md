@@ -74,11 +74,11 @@ print(round(results.kpi("store/hold_1_hold/Average Size"), 2), "parts held on av
 
 ## Used in
 
-Bundled models: [(s, S) inventory with backorders](../../gallery/supply-chain.md), [Two-echelon supply chain (library assets)](../../gallery/supply-chain.md), [HOLD on a store's contents](../../gallery/teaching.md), [Delay, seize/release and signal HOLD](../../gallery/teaching.md).
+Bundled models: [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Robot test line (test rooms, temperature machines, mobile cobots)](../../gallery/manufacturing.md), [(s, S) inventory with backorders](../../gallery/supply-chain.md), [Two-echelon supply chain (library assets)](../../gallery/supply-chain.md), [HOLD on a store's contents](../../gallery/teaching.md), [Delay, seize/release and signal HOLD](../../gallery/teaching.md).
 
 Guides: [Digital twin](../../digital-twin.md), [Coming from SimPy](../../coming-from/simpy.md), [Resources, sets and queue disciplines](../../modelling-guide/resources-queues.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from salabim](../../coming-from/salabim.md), [Continuous quantities: levels, flows and time-series inputs](../../modelling-guide/continuous-quantities.md) and 5 more.
 
 ## See also
 
 - [All blocks](index.md), [KPI reference](../kpis.md), [Model file keys](../schema.md), [Model file format](../../model-file-format.md)
-- Same family (control): [DECIDE](decide.md), [LOGIC](logic.md), [ROUTE](route.md), [SEND](send.md), [SIGNAL](signal.md)
+- Same family (control): [DECIDE](decide.md), [LOGIC](logic.md), [LOT_DISPATCH](lot-dispatch.md), [ROUTE](route.md), [SEND](send.md), [SIGNAL](signal.md)

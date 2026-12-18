@@ -5,11 +5,11 @@ from __future__ import annotations
 
 from nagasim.chartcards import card_data, card_svg, card_text, default_cards, pinnable, stale
 
-from .core import (CHARTS_HINT, ToolError, _checked_cards, _document_args, _results_of,
+from .core import (CHARTS_HINT, ToolError, _checked_cards, document_args, _results_of,
                    not_recorded_error, tool, workspace)
 
-_document_args("list_chart_cards", model="Workspace model name.")
-_document_args("view_chart", model="Workspace model name.", card="A card or its index.",
+document_args("list_chart_cards", model="Workspace model name.")
+document_args("view_chart", model="Workspace model name.", card="A card or its index.",
                t="Time to read at (clamped to the run's end); omit for the whole run.",
                format="text (default) or svg.")
 

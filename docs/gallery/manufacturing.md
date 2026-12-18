@@ -3,7 +3,7 @@
 
 # Manufacturing
 
-15 of the bundled models. The numbers are from a run made when this page was generated: see [how](index.md#how-the-numbers-are-made).
+16 of the bundled models. The numbers are from a run made when this page was generated: see [how](index.md#how-the-numbers-are-made).
 
 ## Robot cell against manual assembly
 
@@ -82,40 +82,11 @@ flowchart LR
 
 | KPI | Mean | 95% half-width |
 |---|---|---|
-| `system/Total Entities Completed` | 30 | 0 |
-| `system/Avg Throughput Time` | 59.2 | 0 |
-| `system/Avg Queue Length` | 3.42 | 0 |
-| `system/Avg Resource Usage %` | 45.8 | 0 |
+| `system/Total Entities Completed` | 22 | 0 |
+| `system/Avg Throughput Time` | 147 | 0 |
+| `system/Avg Queue Length` | 3.22 | 0 |
+| `system/Avg Resource Usage %` | 42.7 | 0 |
 | `system/Total Cost` | 380,000 | 0 |
-
-## Flow-belt pick line with two delta cells
-
-Products arrive in three lanes on an infeed flow belt, unevenly spaced and turned, and ride under two delta cells. Each cell meets the products on the moving belt with a two-cup tool, picks one product per cup and places each in a free pocket of a tray of 2 x 3 pockets riding a second flow belt beside the infeed, one tray every 0.4 m of chain. A tray that reaches the last cell's area not full slows the tray line to half speed until it is full or gone. The KPI tables give each cell's cycle times and manoeuvres per minute, the products missed (also by lane zone) and the trays leaving full, part-filled or empty. Scenario "Three-cup tools" gives each cell three cups; "Plan first" makes each cell wait for a free pocket before it picks. Generic, illustrative figures; the timing table is synthetic.
-
-```console
-naga run flow_pick_line
-```
-
-```mermaid
-flowchart LR
-    b0["products (CREATE)"]
-    b1["infeed (FLOWBELT)"]
-    b2["missed (DISPOSE)"]
-    b3["trays (FLOWBELT)"]
-    b4["packed (DISPOSE)"]
-    b5["cell_1 (PICKCELL)"]
-    b6["cell_2 (PICKCELL)"]
-    b0 --> b1
-    b1 --> b2
-    b3 --> b4
-```
-
-1 replication, seed 0:
-
-| KPI | Mean | 95% half-width |
-|---|---|---|
-| `system/Total Entities Completed` | 151 |  |
-| `system/Avg Throughput Time` | 29 |  |
 
 ## Job shop (Jackson network)
 
@@ -246,7 +217,7 @@ flowchart LR
 | `system/Total Entities Completed` | 1,520 | 300 |
 | `system/Avg Throughput Time` | 400 | 230 |
 | `system/Avg Queue Length` | 392 | 190 |
-| `system/Avg Resource Usage %` | 73.4 | 3.3 |
+| `system/Avg Resource Usage %` | 66.3 | 6.2 |
 | `level/buffer_1/Mfg Buffer stock/Average` | 2.91 | 0.8 |
 | `level/buffer_2/Mfg Buffer stock/Average` | 2.8 | 0.63 |
 | `level/buffer_3/Mfg Buffer stock/Average` | 1.05 | 1 |
@@ -276,7 +247,7 @@ flowchart LR
 | `system/Total Entities Completed` | 1,780 | 29 |
 | `system/Avg Throughput Time` | 4.18 | 1.9 |
 | `system/Avg Queue Length` | 1.61 | 1 |
-| `system/Avg Resource Usage %` | 55.1 | 3 |
+| `system/Avg Resource Usage %` | 49.1 | 2 |
 
 ## Job shop with MES digital twin
 
@@ -310,7 +281,7 @@ flowchart LR
 | `system/Total Entities Completed` | 6.33 | 3.8 |
 | `system/Avg Throughput Time` | 94 | 2.2 |
 | `system/Avg Queue Length` | 0.659 | 1 |
-| `system/Avg Resource Usage %` | 41.9 | 1.2 |
+| `system/Avg Resource Usage %` | 37.1 | 11 |
 | `user/shop_floor_time` | 94 | 2.2 |
 | `system/Total Cost` | 26 | 5 |
 
@@ -480,7 +451,7 @@ flowchart LR
 
 ## Pick-and-place line with delta robots
 
-Products ride an infeed flow belt in three lanes across it, each lane on its own uneven cycle with one product in ten missing at random (about 4.5 products a second in all), under two pairs of delta robots. Each delta picks three products one after another with a tool of three cups (each meeting tracked on the moving belt, the cup within 20 mm of its product, a short lift between picks), then turns the tool along the tray belt beside the infeed and places all three in one move into one row of a tray of 2 x 3 pockets, again following the moving tray. The trays never stop. The first pair lays the first row of each tray and the second pair completes it, so all four deltas share the work; there are slightly more pockets than products. Trays are drawn by their fill (part-filled amber, full green); a product no delta takes is counted as missed at the end of the infeed. Each cell checks every meeting against the delta's reach from its base. Scenario "Single-cup tools" gives each delta one cup; "Concurrent picks" brings the products in whole rows of three (about 6 a second, faster belts) and picks a row in one move. Generic, illustrative figures; the timing table is synthetic.
+Products ride an infeed flow belt in three lanes across it, each lane on its own uneven cycle with one product in ten missing at random (about 4.5 products a second in all), under two pairs of delta robots. Each delta picks three products one after another with a tool of three cups (each meeting tracked on the moving belt, the cup within 20 mm of its product, a short lift between picks), then turns the tool along the tray belt beside the infeed and places all three in one move into one row of a tray of 2 x 3 pockets, again following the moving tray. The trays never stop. The first pair lays the first row of each tray and the second pair completes it, so all four deltas share the work; there are slightly more pockets than products. Trays are drawn by their fill (part-filled amber, full green); a product no delta takes is counted as missed at the end of the infeed. Each cell checks every meeting against the delta's reach from its base. Scenario "Single-cup tools" gives each delta one cup; "Concurrent picks" brings the products in whole rows of three (about 6 a second, faster belts) and picks a row in one move; "Plan first" makes each delta wait for a free pocket before it picks. Generic, illustrative figures; the timing table is synthetic.
 
 ```console
 naga run pick_and_place_line
@@ -554,6 +525,41 @@ flowchart LR
 | `system/Avg Resource Usage %` | 97.9 | 16 |
 | `user/rework_events` | 64.5 | 6.4 |
 | `user/time_in_system_reworked` | 24.8 | 45 |
+
+## Robot test line (test rooms, temperature machines, mobile cobots)
+
+Parts are tested in four rooms off one hall. Three mobile cobots carry each part from the IN rack through a temperature machine to its room's infeed conveyor; a fixed arm loads a four-slot rotary table, which spins for the test, and sets passed parts on the upper of two stacked outfeed conveyors and failed ones on the lower. A failed part is re-tested once. The scenarios run one or two cobots. Illustrative times.
+
+```console
+naga run test_line
+```
+
+1 replication, seed 0:
+
+| KPI | Mean | 95% half-width |
+|---|---|---|
+| `system/Total Entities Completed` | 85 |  |
+| `system/Avg Throughput Time` | 1,720 |  |
+| `system/Avg Queue Length` | 6.31 |  |
+| `system/Avg Resource Usage %` | 22.9 |  |
+| `system/Total Cost` | 219,000 |  |
+
+## Test plant (push against CONWIP release)
+
+Three product types go through five areas of shared test stations in lots of one, two or four. Each lot starts on a station together with its test equipment; robots load the automated areas and operators the manual ones, on two shifts a weekday with breaks. A failed item is troubleshot and reworked from its first phase; a station or equipment failure sends its lot back to the buffer. The scenarios compare push (a lot released when an Assembly bench frees, never ahead of the daily plan) with a cap on each type's work in process (CONWIP), at a plan above the plant's capacity and at one within it. Generic, round numbers.
+
+```console
+naga run test_plant --replications 3
+```
+
+3 replications, seed 0:
+
+| KPI | Mean | 95% half-width |
+|---|---|---|
+| `system/Total Entities Completed` | 3,160 | 150 |
+| `system/Avg Throughput Time` | 2,020 | 580 |
+| `system/Avg Queue Length` | 13.6 | 1.5 |
+| `system/Avg Resource Usage %` | 43.2 | 3 |
 
 ## Two-cell line (reusable submodel)
 

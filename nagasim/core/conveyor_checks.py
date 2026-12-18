@@ -164,13 +164,11 @@ def roller_pitch_problems(layout: dict) -> list[Problem]:
             lengths[row["name"].upper()] = length * to_m
     if not lengths:
         return []
-    by_name, onward = {}, {}
+    from nagasim.core.blocking import link_targets     # blocking imports this module
+    by_name, onward = {}, link_targets(layout)
     for index, block in enumerate(blocks):
         if isinstance(block, dict) and isinstance(block.get("name"), str):
             by_name[block["name"]] = (index, block)
-    for link in layout.get("links") or []:
-        if isinstance(link, dict):
-            onward.setdefault(link.get("source"), []).append(link.get("target"))
     reached = {}                            # piece name -> the types that reach it, in order
     # Every CREATE starts a walk, sized or not: an unsized box batched onto a sized pallet still
     # brings the pallet. The state is (block, type): a block that states a new type carries it on.
@@ -517,6 +515,57 @@ def _joints(pieces: dict, floor: dict, links: list) -> dict:
 
 
 OVERLAPS_LISTED = 20        # R59: a pile of pieces gives one line per pair; the rest are counted
+# D1956: typed belts whose tops are at least this far apart in height are stacked decks, one over
+# the other, not an overlap (a frame and a part fit between them).
+STACKED_M = 0.3
+
+
+def _shared(floor: dict, pieces: dict, links: list):
+    """D1956: a function telling whether two belts may share floor area: stacked (typed, tops
+    `STACKED_M` or more apart) or one two-way conveyor drawn as two pieces: straight, laid on the
+    same line end to end in opposite directions at one height, one carrying parts into a block
+    and the other carrying parts out of that same block (a machine's way in and way out), on
+    straight or through belts linked straight on."""
+    into = {(k.get("source"), k.get("target")) for k in links}
+
+    def reach(name: str, forward: bool) -> set:
+        """The blocks *name* runs into (*forward*) or out of, through belts linked straight on:
+        a two-way conveyor of several modules serves the block at its far end."""
+        found, seen, todo = set(), {name}, [name]
+        while todo:
+            here = todo.pop()
+            for source, target in into:
+                there = target if forward and source == here else (
+                    source if not forward and target == here else None)
+                if there is None or there in seen:
+                    continue
+                seen.add(there)
+                (todo if there in floor and str(floor[there][2]) == "CONVEYOR" else []).append(there)
+                if there not in floor:
+                    found.add(there)
+        return found
+
+    def top(name):
+        return conveyor_look.height_m(floor[name][3]) if name in floor else None
+
+    def ends(name):
+        points = pieces[name][2]
+        return (round(points[0][0], 6), round(points[0][1], 6)), (round(points[-1][0], 6), round(points[-1][1], 6))
+
+    def served(a: str, b: str) -> bool:
+        """*a* runs into a block that *b* runs out of."""
+        return bool(reach(a, True) & reach(b, False))
+
+    def shared(a: str, b: str) -> bool:
+        ta, tb = top(a), top(b)
+        if ta is not None and tb is not None and abs(ta - tb) >= STACKED_M:
+            return True
+        if len(pieces[a][2]) != 2 or len(pieces[b][2]) != 2 or (ta is None) != (tb is None) \
+                or (ta is not None and abs(ta - tb) > 1e-9):
+            return False
+        (a0, a1), (b0, b1) = ends(a), ends(b)
+        return a0 == b1 and a1 == b0 and (served(a, b) or served(b, a))
+    return shared
 
 
 def _overlaps(pieces: dict, floor: dict, links: list) -> list:
@@ -529,6 +578,7 @@ def _overlaps(pieces: dict, floor: dict, links: list) -> list:
     if len(pieces) < 2:
         return []
     joints = _joints(pieces, floor, links)
+    shared = _shared(floor, pieces, links)
     reach = max(width for _i, _p, _pts, width in pieces.values()) / 2.0
     cell = max(reach * 4.0, 1.0)
     grid: dict = {}
@@ -557,7 +607,7 @@ def _overlaps(pieces: dict, floor: dict, links: list) -> list:
                 if sa[0] == sb[0]:
                     continue
                 pair = frozenset((sa[0], sb[0]))
-                if pair in hits or (a, b) in seen:
+                if pair in hits or (a, b) in seen or shared(sa[0], sb[0]):
                     continue
                 seen.add((a, b))
                 cuts = joints.get(pair)

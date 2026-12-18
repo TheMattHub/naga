@@ -3,7 +3,7 @@
 
 # Agent tools
 
-The 108 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under the same names. "Reads" marks a tool that changes nothing. Each tool's full description and argument schema is what the server sends an agent; see [Use with an agent](../mcp.md).
+The 97 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under the same names. "Reads" marks a tool that changes nothing. Each tool's full description and argument schema is what the server sends an agent; see [Use with an agent](../mcp.md).
 
 ## core
 
@@ -50,19 +50,12 @@ The 108 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 
 | Tool | Reads | What it does |
 |---|---|---|
-| `get_record_schema` | yes | The JSON Schema of one record of *section*: what `upsert_record` expects. |
 | `list_records` | yes | List every record of one section of the model, as stored. |
 | `upsert_record` |  | Add one record to a section (resource, schedule, failure, ...), or REPLACE the one with the same key. |
 | `remove_record` |  | Delete one record. |
 | `upsert_table_from_csv` |  | Read a CSV under the workspace root into a lookup table. |
-| `list_continuous` | yes | List the model's time-series inputs, levels and flows in one answer. |
 | `upsert_timeseries_input_from_csv` |  | Read a `time,value` CSV under the workspace root into a time-series input. |
-| `get_network` | yes | The model's path network: the nodes assets sit on and the segments vehicles and walkers drive along, with the shortest-path distance between every pair of places. |
-| `upsert_node` |  | Add a network node, or move the one with this name. |
-| `remove_node` |  | Delete a network node AND the segments that used it (a segment with a dangling end is not a thing a model can mean). |
-| `upsert_segment` |  | Add a drivable segment between two nodes, or replace the one already joining that ordered pair. |
-| `remove_segment` |  | Delete one segment. |
-| `get_distance` | yes | Shortest path between two places on the model's network. |
+| `get_network` | yes | The model's path network: the nodes assets sit on and the segments vehicles and walkers drive along, with the places that cannot reach each other. |
 | `generate_pallet_layer` | yes | One layer of equal items on a pallet, as the slots of a pallet pattern. |
 | `upsert_orders_from_csv` |  | REPLACE (or extend) the model's orders from a CSV release list. |
 | `upsert_scenario` |  | Add or update a named scenario: a set of parameter overrides applied to the base model before a run. |
@@ -93,7 +86,6 @@ The 108 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 | `calibrate` |  | Tune model parameters until the model reproduces measured KPIs. |
 | `forecast` |  | Forecast a short horizon from the model's CURRENT state, with uncertainty bands and event probabilities. |
 | `export` |  | Write the last run's results to a file: an Excel workbook, CSV folder, a self-contained HTML report, or JSON. |
-| `evaluate_policy` |  | Evaluate a built-in controller against a Policy-mode DECIDE. |
 | `fit_surrogate` |  | Run a design of experiments and fit a response-surface surrogate over it: a fast stand-in for the simulation, for optimisation or what-if exploration without more replications. |
 
 ## data
@@ -113,10 +105,7 @@ The 108 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 
 | Tool | Reads | What it does |
 |---|---|---|
-| `list_block_types` | yes | List every block type this build can place in a model, with a one-line summary and its required parameters. |
-| `describe_block_type` | yes | Describe one block type: what it does and every parameter with its type, default and meaning. |
 | `list_distributions` | yes | List the distribution names available for a duration or a random draw. |
-| `describe_distribution` | yes | Describe one distribution: when to use it and what each parameter means. |
 | `get_expression_help` | yes | Explain the expression language used by ASSIGN, DECIDE/HOLD conditions, RECORD, ranking expressions and expression-valued distribution parameters. |
 | `validate_model` | yes | Validate a model file (is it valid?) and return every problem with a stable code, a JSON-pointer path, and a hint saying how to fix it. |
 
@@ -124,7 +113,7 @@ The 108 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 
 | Tool | Reads | What it does |
 |---|---|---|
-| `get_model_format` | yes | What a model file holds: call it ONCE before writing the first model file. |
+| `get_model_format` | yes | Lists what a model file can hold, its block types included: call it ONCE before writing the first model file. |
 | `write_model` |  | Write a WHOLE model in one call: the complete model file as one JSON object. |
 
 ## debug
@@ -169,7 +158,7 @@ The 108 tools of `nagasim.agent_tools.TOOLS`, which `naga mcp` publishes under t
 
 | Tool | Reads | What it does |
 |---|---|---|
-| `study_animation` |  | Make an animated GIF of one replication of a version (the step's stored seed): boxes shaded by utilisation, queue counts and a clock. |
+| `study_animation` |  | Make an animated GIF and a 3D `animation.glb` of one replication of a version (the step's stored seed), from the warm-up's end. |
 
 ## study_writeup
 

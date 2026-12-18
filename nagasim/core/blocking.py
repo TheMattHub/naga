@@ -55,7 +55,7 @@ log = logging.getLogger(__name__)
 __all__ = ["Space", "TRANSPARENT_TYPES", "accept", "arm", "holder_of", "analyse", "cycles", "gate", "placed",
            "hold_until_accepted", "layout_blocking_graph", "on_forward", "reserve",
            "drop_reservation", "hold_target", "resource_name_of", "check_deadlock",
-           "deadlock_at_end", "PROCESS_TYPES", "BELT_TYPES"]
+           "deadlock_at_end", "PROCESS_TYPES", "BELT_TYPES", "LayoutView", "link_targets", "places_of", "type_of"]
 
 # Block types an entity crosses without ever leaving the machine that holds it:
 # they take no simulation time, hold nothing and have no space of their own.
@@ -353,6 +353,40 @@ def stops(start, successors, is_stop, is_transparent) -> list:
     return found
 
 
+def type_of(block) -> str:
+    """A layout block's type, upper case; "" for no block."""
+    return str((block or {}).get("type", "")).upper()
+
+
+def link_targets(layout: dict) -> dict:
+    """{source: [target, ...]} of the layout's links, in link order (link objects only)."""
+    out: dict = {}
+    for link in layout.get("links") or []:
+        if isinstance(link, dict):
+            out.setdefault(link.get("source"), []).append(link.get("target"))
+    return out
+
+
+class LayoutView:
+    """What the layout checks and the state readers walk: the blocks by name and the links
+    out of each (`link_targets`). It lives here, beside `stops`, and not in `core/schema/`,
+    because the core modules that use it are imported by the schema package (a cycle)."""
+
+    def __init__(self, layout: dict):
+        self.by_name = {b.get("name"): b for b in layout.get("blocks") or [] if isinstance(b, dict)}
+        self.out = link_targets(layout)
+
+    def kind(self, name) -> str:
+        return type_of(self.by_name.get(name))
+
+    def params(self, name) -> dict:
+        return (self.by_name.get(name) or {}).get("params") or {}
+
+    def first(self, start, is_stop) -> list:
+        """The first blocks matching *is_stop* on every way out of *start*."""
+        return stops(start, lambda n: self.out.get(n, []), is_stop, lambda n: True)
+
+
 def cycles(edges: dict) -> list[tuple]:
     """Every elementary cycle of *edges* ({node: [node, ...]}), each starting
     at its alphabetically smallest member so the same loop is reported once.
@@ -391,6 +425,7 @@ def layout_blocking_graph(blocks: list, out_links: dict) -> tuple[dict, set]:
     is what breaks a loop. `core/schema/` warns about the cycles; `analyse`
     below builds the same graph from the built processes at run time.
     """
+    from nagasim.core.blocks import process     # the block module imports this one
     by_name = {b.get("name"): b for b in blocks}
 
     def kind(name: str) -> str:
@@ -410,14 +445,12 @@ def layout_blocking_graph(blocks: list, out_links: dict) -> tuple[dict, set]:
     def is_seizer(name: str) -> bool:
         if kind(name) == "SEIZE":
             return True
-        return (kind(name) in PROCESS_TYPES
-                and str(params(name).get("action", "Seize Delay Release")).startswith("Seize"))
+        return kind(name) in PROCESS_TYPES and process.seizes(params(name))
 
     def can_hold(name: str) -> bool:
         if kind(name) in ("BUFFER", "RELEASE"):
             return True
-        return (kind(name) in PROCESS_TYPES
-                and str(params(name).get("action", "Seize Delay Release")).endswith("Release"))
+        return kind(name) in PROCESS_TYPES and process.releases(params(name))
 
     spaces = {name for name in by_name if is_space(name)}
     edges: dict[str, list[str]] = {}
@@ -757,3 +790,12 @@ def deadlock_at_end(ctx) -> None:
         f"deadlock at t={ctx.env.now:g}: nothing is left to happen but {', '.join(sorted(stuck))} "
         f"{'is' if len(stuck) == 1 else 'are'} still blocked, holding a finished part no "
         f"downstream buffer will take. Add buffer places, or check the flow downstream.")
+
+
+def places_of(block: dict) -> int:
+    """The places of a block's own finite space: a BUFFER's capacity, a station's
+    queue_capacity; 0 when it has none."""
+    params = block.get("params") or {}
+    key = "capacity" if str(block.get("type", "")).upper() == "BUFFER" else "queue_capacity"
+    value = params.get(key, 1 if key == "capacity" else 0)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0

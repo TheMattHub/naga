@@ -56,6 +56,7 @@ import functools
 import http.client
 import ipaddress
 import json
+import logging
 import os
 import re
 import socket
@@ -66,8 +67,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
+log = logging.getLogger(__name__)
+
 __all__ = ["NetworkPolicy", "GuardError", "NetworkRefused", "PathRefused", "check_url",
-           "check_sql_url", "fetch", "confine_path", "is_unc_path", "host_of", "describe_url",
+           "check_sql_url", "fetch", "confine_path", "confine_plan", "is_unc_path", "host_of",
+           "describe_url",
            "add_arguments", "policy_from_args", "Secret", "Connection", "ConnectionsError",
            "CONNECTION_KINDS", "LIMITS", "Register", "load_connections", "connection_for",
            "describe_connection", "vet_connection", "open_connection", "FileRefused",
@@ -410,6 +414,28 @@ def is_unc_path(text: str) -> bool:
     Separators are normalised first: Windows reads `/\\server\\share` as UNC
     too (DEVLOG #269)."""
     return text.replace("/", "\\").startswith("\\\\")
+
+
+def network_path_outside(path, folder) -> bool:
+    """True when *path* is a UNC or device path (`is_unc_path`) that does not sit under
+    *folder*, the folder of the model that names it (None: no model file). A model opened
+    from a share may name files beside it there, a connection the user already made by
+    opening it; any other share is refused before anything touches it, since a stat alone
+    sends the user's Windows credentials (#268, #2369). Judged on the text only (no I/O):
+    separators unified, `..` collapsed, case ignored; device spellings (`\\\\?\\`, `\\\\.\\`)
+    are always outside."""
+    import ntpath
+
+    text = str(path).replace("/", "\\")
+    if not is_unc_path(text):
+        return False
+    base = str(folder).replace("/", "\\") if folder is not None else ""
+    if not is_unc_path(base) or text.startswith(("\\\\?\\", "\\\\.\\")) \
+            or base.startswith(("\\\\?\\", "\\\\.\\")):
+        return True
+    inside = ntpath.normcase(ntpath.normpath(text))
+    root = ntpath.normcase(ntpath.normpath(base)).rstrip("\\") + "\\"
+    return not inside.startswith(root)
 
 
 def confine_path(candidate, root) -> Path:
@@ -945,3 +971,23 @@ def policy_from_args(args) -> NetworkPolicy:
                          allow_private=bool(getattr(args, "allow_private_network", False)),
                          allowed_hosts=frozenset(hosts) if hosts else None,
                          connections=load_connections(connections) if connections else None)
+
+
+def confine_plan(plan, model_path) -> Path | None:
+    """The floor plan *plan* (a model's `background.path`, relative to the model's folder or
+    absolute) confined to the folder of the model at *model_path*, or None: no plan, no model
+    path, or a path `confine_path` refuses (outside the folder, a link out of it, a UNC
+    or device path, a stream). The model names the path and the caller ran the model, so the
+    model's own folder is the only one read (security rule: permission is the caller's). Both
+    paths are made absolute lexically (no I/O), so a UNC plan is refused before anything touches
+    it; `.resolve()` here would already have opened the share. The one rule every plan read
+    follows: the engine's floor size, the animated file's texture, the HTML player's picture and
+    the sampler of an engine export. Never raises."""
+    if not plan or model_path is None:
+        return None
+    folder = Path(os.path.abspath(model_path)).parent
+    try:
+        return confine_path(os.path.abspath(folder / str(plan)), folder)
+    except (GuardError, OSError, ValueError) as exc:
+        log.info("floor plan %r not read: %s", str(plan), exc)
+        return None

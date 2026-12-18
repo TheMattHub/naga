@@ -126,7 +126,8 @@ class TraceEvent:
     # mover_moved under vehicle spacing (D1731): `x0`, `x1` are the fractions of the path's
     # length the leg starts and ends at; both 0.0 (every other leg) is the whole path. On a
     # two-lane segment (D1742) `y0` is how far right of its direction the vehicle drives (plan
-    # units) and `y1` the share of the segment it eases in and out over at each end.
+    # units) and `y1` the share of the segment it eases in and out over at each end, plus 2 when
+    # it keeps its lane at its start and 4 at its end, driving straight on there (#2306).
     # agent_moved only (PHASE5 AB-3): the motion segment's endpoints; `target`
     # carries the population name, `entity_id` the agent's index, `duration`
     # (t1 - t0) and `path` (a network mover's node list, empty for a straight
@@ -141,7 +142,8 @@ class TraceEvent:
     # behind on the belt, -1 for none or any other event.
     ahead: int = -1
     # entity_seized / entity_released of a fleet only (#1470): the unit seized or released, so
-    # playback knows which unit carries which entity; -1 for any other resource or event.
+    # playback knows which unit carries which entity; on an entity_moved ride on a fleet's
+    # vehicle (D1959, `resource` the fleet) the unit it rides; -1 for any other event.
     unit: int = -1
 
 
@@ -302,6 +304,8 @@ class TraceRecorder:
             e_type=getattr(entity, "e_type", "Unknown"),
             block=block.name,
             target=agent[0] if agent is not None else (target if target is not None else resource),
+            # D1959: a ride on a fleet's vehicle names the fleet here (and the unit below).
+            resource=resource if target is not None and name == "entity_moved" else None,
             duration=duration,
             path=tuple(path),
             travel=duration if travel is None else travel,

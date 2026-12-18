@@ -52,7 +52,7 @@ m = nb.Model(building={'extent': [0, 0, 12, 8], 'palette': {'office': '#E8EDF2'}
 
 ## Used in
 
-Bundled models: [Emergency department: bedside scan (film template)](../../gallery/services.md), [Emergency department: diagnostic pathway in 3D](../../gallery/services.md).
+Bundled models: [Coil yard with a gantry crane](../../gallery/logistics.md), [Robot test line (test rooms, temperature machines, mobile cobots)](../../gallery/manufacturing.md), [Emergency department: bedside scan (film template)](../../gallery/services.md), [Emergency department: diagnostic pathway in 3D](../../gallery/services.md).
 
 Guides: [Model file format](../../model-file-format.md), [A plant as a timeline](../../plant-timeline.md).
 

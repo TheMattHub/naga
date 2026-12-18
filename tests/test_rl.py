@@ -1,6 +1,7 @@
-"""SimEnv / evaluate_policy (ROADMAP 3.7 A items 3-4): reset/step shapes,
-determinism, termination vs truncation, the three built-in rewards on a
-hand-computable model, and the policy-ordering example."""
+"""SimEnv (ROADMAP 3.7 A items 3-4): reset/step shapes, determinism, termination vs truncation,
+the three built-in rewards on a hand-computable model, and the policy-ordering example.
+`rl.evaluate_policy` is retired (D1992); `episode_returns` below is the few lines of it the tests
+use, a controller driving SimEnv episodes."""
 import json
 from pathlib import Path
 
@@ -9,11 +10,27 @@ import pytest
 
 from nagasim.core import schema as S
 from nagasim.core.control import CallablePolicy, RandomPolicy, ShortestQueuePolicy
-from nagasim.rl import BUILTIN_REWARDS, Box, Discrete, SimEnv, _policy_blocks, evaluate_policy
+from nagasim.rl import BUILTIN_REWARDS, Box, Discrete, SimEnv, _policy_blocks, _resolve_controller
 
 MODELS_DIR = Path(__file__).resolve().parents[1] / "nagasim" / "models"
 EXAMPLE = json.loads((MODELS_DIR / "parallel_routing_policy.json").read_text())
 CURRENT = S.CURRENT_VERSION
+
+
+def episode_returns(layout, controller, episodes, seed=0, **env_kwargs) -> list[float]:
+    """The summed reward of each of *episodes* SimEnv episodes (episode i on seed + i), every pending
+    decision taken by *controller* (anything `SimEnv(others=)` accepts)."""
+    controller = _resolve_controller(controller, seed)
+    env = SimEnv(layout, **env_kwargs)
+    returns = []
+    for i in range(int(episodes)):
+        env.reset(seed=seed + i)
+        total, done = 0.0, False
+        while not done:
+            _obs, reward, terminated, truncated, _info = env.step(controller.decide(env.last_request))
+            total, done = total + reward, terminated or truncated
+        returns.append(total)
+    return returns
 
 
 def _block(name, btype, params=None):
@@ -191,19 +208,18 @@ def test_termination_vs_truncation(horizon, expected_steps, expect_terminated, e
     assert "kpi_digest" in info
 
 
-# -- evaluate_policy and the ordering example (item 4) -----------------------
+# -- the ordering example (item 4) -------------------------------------------
 
 def test_shortest_beats_random_beats_always_slow():
     """ROADMAP 3.7 A item 4: over a few seeded episodes on the bundled example,
     ShortestQueuePolicy has a higher (less negative) mean time-in-system return
     than RandomPolicy, which beats always picking the slow server."""
     kwargs = dict(policy="routing", reward="neg_time_in_system", horizon=150.0)
-    shortest = evaluate_policy(EXAMPLE, ShortestQueuePolicy(), episodes=4, seed=0, **kwargs)
-    random_ = evaluate_policy(EXAMPLE, RandomPolicy(np.random.default_rng(0)), episodes=4, seed=0,
-                              **kwargs)
-    always_slow = evaluate_policy(EXAMPLE, CallablePolicy(lambda req: req.n_actions - 1),
-                                  episodes=4, seed=0, **kwargs)
-    assert shortest["mean"] > random_["mean"] > always_slow["mean"]
+    shortest = np.mean(episode_returns(EXAMPLE, ShortestQueuePolicy(), 4, 0, **kwargs))
+    random_ = np.mean(episode_returns(EXAMPLE, RandomPolicy(np.random.default_rng(0)), 4, 0, **kwargs))
+    always_slow = np.mean(episode_returns(EXAMPLE, CallablePolicy(lambda req: req.n_actions - 1), 4, 0,
+                                          **kwargs))
+    assert shortest > random_ > always_slow
 
 
 # -- optional dependency: gymnasium conversion skips cleanly -----------------

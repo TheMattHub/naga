@@ -173,7 +173,7 @@ from nagasim.core.utils import timeout_at
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Conveyor", "SPEC", "zone_hold_delay"]
+__all__ = ["Conveyor", "SPEC", "geometry_of", "occupied", "typed_belts", "zone_hold_delay"]
 
 # #2014: the stages of a part ahead that end only once a part further on moves (or the held end
 # hands over): what the live deadlock check reads as "packed back from the end"
@@ -813,6 +813,10 @@ class Conveyor(BaseProcess):
         """Per zone, zone 1 at the exit: the time a part's front stood in it (D1356)."""
         return self._belt_zones.zone_dieback_time
 
+    def zone_dieback_until(self, t_end: float) -> list:
+        """`zone_dieback_time` read at the window's end (#2362)."""
+        return self._belt_zones.zone_dieback_until(t_end)
+
     def _stands(self, entity) -> None:
         """R41: *entity* comes to a stand. When a transfer waits for it to reach an eye, the loop
         through that transfer may have closed only now, so it is checked here."""
@@ -1355,7 +1359,7 @@ class Conveyor(BaseProcess):
         rec = self._parts.get(entity.id)
         return None if rec is None else rec[7]
 
-    def _stood_now(self) -> float:
+    def _stood_now(self, now: float | None = None) -> float:
         """A12 (R63): sum over the parts on the belt now of occupied length x time stood so
         far. A part's nose is where its last stage puts it, but never nearer than the part
         ahead's occupied length behind that part's nose: a packed part's stage names the point
@@ -1363,8 +1367,8 @@ class Conveyor(BaseProcess):
         while each part stands or rides at the belt speed; in a zone release's cascade a packed
         part's stage can name the end while its zone has not restarted yet."""
         if self._rev is not None:
-            return self._rev.stood_now()
-        now, speed = self.env.now, self.speed
+            return self._rev.stood_now(now)
+        now, speed = self.env.now if now is None else now, self.speed
         total, ahead = 0.0, None
         for rec in sorted(self._parts.values(), key=lambda rec: rec[7]):
             t, x0, x1, duration = rec[3:7]
@@ -1385,8 +1389,11 @@ class Conveyor(BaseProcess):
     def dieback_area(self, t_end: float) -> float:
         """A12: belt length x time held by standing parts in the window: what the parts that
         left stood, less what the ones on the belt at the warm-up had stood then, plus what the
-        ones on it now have stood (read at the summary, the window's end)."""
-        return self._dieback_extra + self._stood_now()
+        ones on it now have stood (read at the summary, the window's end). The clock stops at
+        the last event, which a run with events pending past its limit leaves short of the
+        window's end (a `kpi` run has no sampler event near it, #2334), so a belt reads
+        its parts at *t_end*."""
+        return self._dieback_extra + self._stood_now(t_end)
 
     def _left_reversible(self, entity, entered_at: float, travelled: float) -> None:
         """A12 (R64): a part leaves a reversible belt having ridden *travelled* both ways."""
@@ -3144,3 +3151,58 @@ def belt_ports(block: dict, units) -> list:
     """The ports (`conveyor_path.Port`) of a CONVEYOR block dict laid out on the floor plan."""
     start, segments, diverts = belt_geometry(block, units)
     return conveyor_path.ports(str(block.get("name", "")), start, segments, diverts)
+
+
+# -- the layout's readers of a belt (initial state, plant data) --
+
+class _OfType:
+    """An item of one entity type, as `Conveyor.cells_of` reads it."""
+    __slots__ = ("e_type",)
+
+    def __init__(self, e_type):
+        self.e_type = e_type
+
+
+def typed_belts(layout) -> dict:
+    """D1576: {name: the built Conveyor} of each typed accumulating CONVEYOR of *layout*,
+    built once by the engine, so a part's cells, the belt's speed and its ride are the belt's
+    own (`occupied`). {} when there is none, or the model does not build (its validation says
+    why)."""
+    if not any(str(b.get("type", "")).upper() == "CONVEYOR" and (b.get("params") or {}).get("type")
+               for b in layout.get("blocks") or [] if isinstance(b, dict)):
+        return {}
+    try:
+        from nagasim.core.session import SimSession
+        session = SimSession(layout, 0)
+    except Exception:       # noqa: BLE001 -- a model that does not build has its own problems
+        return {}
+    return {belt.name: belt for belt in session.ctx.conveyors.values()
+            if belt.type and belt.accumulating}
+
+
+def occupied(belt, e_type) -> tuple:
+    """D1576: (cells, belt length) an item of *e_type* takes on the typed *belt*, as it boards:
+    at most the belt's cells (`_CellSpace.take`)."""
+    cells = min(belt.cells_of(_OfType(e_type)), belt.capacity)
+    return cells, belt.cells_of(_OfType(e_type)) * belt.cell_length
+
+
+def geometry_of(params: dict, units, network) -> tuple | None:
+    """(cells, entry gap, ride) of a belt from its layout, as `Conveyor.capacity`,
+    `spacing / speed` and `travel_time` count them; None when its length cannot be known
+    here (its own validation says why)."""
+    def value(key, default):
+        return scaled(float(params.get(key, default) or default),
+                      field_factor(param(SPEC, key), params, units, SPEC.params))
+
+    if params.get("type"):
+        # D1576: a typed belt's cells and entry gaps are each part's own (`cells_of`), which
+        # its entity type says; the belt checks them when it puts the parts back
+        return None
+    try:
+        length, spacing, speed = value("length", 0.0), value("spacing", 1.0), value("speed", 1.0)
+        if not length > 0:
+            length = network.distance(params["from_node"], params["to_node"])
+        return max(int(length // spacing), 1), spacing / speed, length / speed
+    except Exception:       # no network, no path, a unit it does not know
+        return None

@@ -32,3 +32,19 @@ def test_scenarios_default_fits_100_columns(capsys):
     assert [line.split()[0] for line in out.out.splitlines()[1:]] == ["cost/Robot"] * 2
     code, out = run(capsys, "scenarios", *argv, "--all")
     assert len(out.out.splitlines()) > 100
+
+
+def test_explain_ranks_contributors_through_the_naga_command(capsys):
+    # A smoke test of `naga explain` as a person types it (lean item 6: Matteo kept the command, 2026-12-14).
+    code, out = run(capsys, "explain", "single_server", "system/Avg Throughput Time", "--replications", "2")
+    assert code == 0 and "Avg Throughput Time" in out.out
+
+
+def test_facts_prints_json_through_the_naga_command(capsys):
+    # `naga facts --json` is the form a CI script reads (lean item 6).
+    import json
+    from pathlib import Path
+    model = Path(nagasim.__file__).parent / "models" / "single_server.json"
+    code, out = run(capsys, "facts", str(model), "--json", "--run-length", "200")
+    answer = json.loads(out.out)
+    assert code == 0 and answer["end_time"] == 200 and isinstance(answer["facts"], list)

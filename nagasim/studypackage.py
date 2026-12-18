@@ -3,15 +3,13 @@ RO-Crate metadata, written to `<study>/package/`. Built from the study folder al
 from __future__ import annotations
 
 import json
-import os
 import shutil
-import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from nagasim import study as study_mod, studypage
+from nagasim import study as study_mod, studybase, studypage
 from nagasim.studychecks import goal_kpi
-from nagasim.twin import write_json, write_text
+from nagasim.fileio import staged, write_json, write_text
 
 _FORMATS = {".html": "text/html", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             ".json": "application/json",
@@ -46,7 +44,7 @@ def workbook(folder: Path, study: dict, path: Path) -> None:
     kpis = list(dict.fromkeys(k for v in study["versions"] for k in (v.get("kpis") or {})))
     versions = []
     for v in study["versions"]:
-        step = studypage._read(folder / "versions" / v["id"] / "step.json") or {}
+        step = studybase._read(folder / "versions" / v["id"] / "step.json") or {}
         versions.append([v["id"], v.get("note", ""), v.get("verdict", "not_verified"), step.get("at", "")]
                         + [(v.get("kpis") or {}).get(k) for k in kpis])
     checks = [[c["title"], c["verdict"], c["why"]] for c in study_mod.checklist(study, folder)]
@@ -60,12 +58,8 @@ def workbook(folder: Path, study: dict, path: Path) -> None:
     _sheet(wb, "Versions", ["Id", "Note", "Verdict", "Date"] + kpis, versions)
     _sheet(wb, "Checklist", ["Item", "Verdict", "Reason"], checks)
     _sheet(wb, "Assumptions", ["Statement", "Value", "Source"], assumptions)
-    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
-    try:
+    with staged(path) as tmp:
         wb.save(tmp)
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 def ro_crate(study: dict, files: list[str]) -> dict:
@@ -103,7 +97,7 @@ def package(folder: Path, study: dict, out: Path | None = None) -> list[str]:
     names = ["client.html", "control-room.html", "study.xlsx", "model.json"]
     # Written by study_writeup and study_slides, which record the version they were built from in
     # outputs.json; listed only when that is still the last version (an older one would mislead).
-    built = studypage._read(home / "outputs.json") or {}
+    built = studybase._read(home / "outputs.json") or {}
     last = study["versions"][-1]["id"]
     extra = [n for key, files in (("writeup", ("writeup.html", "writeup.md")), ("slides", ("slides.html",)))
              if built.get(key) == last for n in files if (home / n).is_file()]
@@ -123,9 +117,5 @@ def package(folder: Path, study: dict, out: Path | None = None) -> list[str]:
 
 def _copy(source: Path, target: Path) -> None:
     """Copy through a temporary name, so a reader never sees half a file."""
-    tmp = target.with_name(f"{target.name}.{uuid.uuid4().hex[:8]}.tmp")
-    try:
+    with staged(target) as tmp:
         shutil.copyfile(source, tmp)
-        os.replace(tmp, target)
-    finally:
-        tmp.unlink(missing_ok=True)

@@ -61,7 +61,7 @@ A check of the model reports these about this block:
 | Code | Meaning |
 |---|---|
 | `E_DASHBOARD_CONTROL` | A dashboard control is unnamed or duplicated, of an unknown kind, or names an unknown target; a slider's min >= max, step <= 0 or a capacity range outside 0..the declared capacity; a decision's policy has no Policy-mode DECIDE or a different option count. |
-| `E_DECIDE_BRANCHES` | A DECIDE has more probs/conditions than outgoing links. |
+| `E_DECIDE_BRANCHES` | A DECIDE has more probs/conditions than outgoing links, or a condition's link goes to a submodel exit nobody linked. |
 | `E_DECIDE_FALLBACK` | A Policy-mode DECIDE's fallback is not first/random/shortest. |
 | `E_DECIDE_POLICY_NAME` | A Policy-mode DECIDE has an empty policy name. |
 | `E_DECIDE_PROBS` | A DECIDE's chance probabilities do not fit its branches. |
@@ -69,6 +69,7 @@ A check of the model reports these about this block:
 | `E_DECIDE_RULE` | A Rule-mode DECIDE's routing rule is not usable (an unknown kind, conditions that do not fit its exits, a limit that is not a whole number >= 0, no attribute name, a key it does not take), or it names a number of exits other than its outgoing links, or an exit names a target piece that is not a CONVEYOR its loads reach. |
 | `W_AVAILABLE_IS_CAPACITY` | A balk_if or DECIDE condition reads AVAILABLE(), the capacity in force, not the free units (IDLE). |
 | `W_DECIDE_NO_ELSE` | A Condition-mode DECIDE has no ELSE link, so an entity no condition takes stops the run. |
+| `W_REPEAT_DECIDE_OUTLETS` | A repeat group that drops a Condition DECIDE's outlet moves the DECIDE's later outlets to other branches. |
 | `W_ROUTE_RULE` | A routing rule (a divert's, a transfer's or a Rule-mode DECIDE's) has a condition per exit and no ELSE, so a part no condition takes stops the run, or it has a limit or is least_loaded while an exit leads to no CONVEYOR and names no target piece, so nothing is counted under way there; or a CONVEYOR_TRANSFER exit reaches its conveyor through a block that branches (no handshake at its eye), hands to a conveyor with no eye and a stop nearer its entry than the longest item, or counts a limit or least_loaded only until the handshake; or a merge joins a belt between the first and last divert of a rule group, so its parts are never routed; or a zoned belt has diverts, so its zone timing is not modelled behind the last divert or eye. |
 
 ## Example
@@ -100,11 +101,11 @@ print(int(results.kpi("resource/Fast/Total Seizes")), "went the fast way,", int(
 
 ## Used in
 
-Bundled models: [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md) and 12 more.
+Bundled models: [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Coil yard with a gantry crane](../../gallery/logistics.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md) and 15 more.
 
 Guides: [How do I train a policy with reinforcement learning?](../../goals/train-a-policy-with-rl.md), [Lost-sales inventory: a DynaPlex policy checked in simulation](../../dynaplex-policies.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Digital twin](../../digital-twin.md), [Continuous quantities: levels, flows and time-series inputs](../../modelling-guide/continuous-quantities.md) and 12 more.
 
 ## See also
 
 - [All blocks](index.md), [KPI reference](../kpis.md), [Model file keys](../schema.md), [Model file format](../../model-file-format.md)
-- Same family (control): [HOLD](hold.md), [LOGIC](logic.md), [ROUTE](route.md), [SEND](send.md), [SIGNAL](signal.md)
+- Same family (control): [HOLD](hold.md), [LOGIC](logic.md), [LOT_DISPATCH](lot-dispatch.md), [ROUTE](route.md), [SEND](send.md), [SIGNAL](signal.md)

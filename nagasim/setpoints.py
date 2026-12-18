@@ -20,6 +20,7 @@ import json
 import re
 
 from nagasim import netguard, recommend, refit
+from nagasim.fileio import parse_interval
 from nagasim.core.utils import is_finite_number
 
 __all__ = ["FORMAT", "KIND", "LIMITS", "Refused", "load"]
@@ -54,8 +55,6 @@ def _number(value) -> bool:
 
 
 def _tag(name, spec) -> dict:
-    from nagasim.twin import parse_interval
-
     def refuse(text):
         return Refused("E_PLC_SETPOINTS", f"tag '{str(name)[:64]}': {text}", _HINT)
 

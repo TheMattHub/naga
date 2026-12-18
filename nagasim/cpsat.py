@@ -185,6 +185,10 @@ def _path(ctx, block, probe, lag, refused):
             lag = 0.0
         elif kind == "DELAY" or (kind == "PROCESS" and block.action == "Delay"):
             lag += block.sample_duration(block.delay, probe)
+            if kind == "PROCESS" and block.setup:
+                # #2309: the changeover follows the order jobs pass the block (D2023), which
+                # the solver does not sequence; a lag cannot carry it.
+                refused.add(f"setup at '{block.name}' (a Delay PROCESS: the solver uses no setup)")
         elif kind != "DISPOSE":
             refused.add(f"{kind} '{block.name}' (ignored by the solver)")
         if len(block.next_process) > 1:

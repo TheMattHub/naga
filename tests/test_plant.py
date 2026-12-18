@@ -115,13 +115,6 @@ def test_the_published_schema_accepts_the_scaffold_and_names_every_kind():
         == set(plant.KINDS)
 
 
-@pytest.mark.parametrize("path", sorted(MODELS.glob("*.json")), ids=lambda p: p.stem)
-def test_the_scaffold_of_every_bundled_model_checks_clean(path):
-    model = api.load_layout(path)
-    for anonymous in (False, True):
-        assert plant.check(plant.scaffold(model, anonymous=anonymous), model) == []
-
-
 # ---------------------------------------------------------------- the mapper (D253-D256)
 LINE = _mapping(
     {"key": "press/state", "as": "state", "resource": "Server",
@@ -373,7 +366,8 @@ def _moves(timeline, t0, t1, names=None):
 LOST_KINDS = ("movers", "handling", "soc", "chargers", "charging", "phases", "phases_all",
               "placed", "tending", "agents", "agent_links", "entity_agents",
               "belts",      # D734: a plant reports no position along a belt
-              "carriers")   # #1470: a plant log does not say which unit holds which part
+              "carriers",   # #1470: a plant log does not say which unit holds which part
+              "aboard")     # D1959: nor which unit a part rides
 
 
 def _compare(model, simulated, events, *, lost=(), instants=None, approximate=()):
@@ -442,7 +436,7 @@ def test_an_entity_on_a_timed_link_stays_in_the_block_it_left(name, tmp_path):
 @pytest.mark.parametrize("name, lost, approximate", [
     ("automation_cell", ("phases", "phases_all", "placed"), ()),
     ("ed_patient_agents", ("entity_agents",), ()),
-    ("warehouse_forklifts", ("handling", "belts", "carriers"), ("movers",)),    # D457: the node last reported
+    ("warehouse_forklifts", ("handling", "belts", "carriers", "aboard"), ("movers",)),  # D457: the node last reported
     ("abm_wolf_sheep", ("agents",), ())])
 def test_what_is_not_mappable_is_lost_and_the_rest_is_the_run(name, lost, approximate, tmp_path):
     model = api.load_layout(MODELS / f"{name}.json")
@@ -836,13 +830,27 @@ def test_naga_plant_watch_shows_a_live_feed_as_an_observed_timeline(tmp_path, ca
 
     monkeypatch.setattr(plant, "Feed", Feed)
     taken = str(tmp_path / "now.json")
-    assert plant.main(["watch", mapping, model_path, "--connections", str(connections),
-                       "--for", "0", "--state", taken]) == 0
+    assert live.main([model_path, "--connections", str(connections), "--map", mapping,
+                      "--for", "0", "--state", taken]) == 0
     said = capsys.readouterr().out
     assert "t = 10" in said and "p 3" in said and "Server busy" in said
     doc, problems = state.read(taken)
     assert problems == [] and doc["state"]["clock"] == 10.0 and len(doc["state"]["entities"]) == 3
     assert state.start(model_path, doc)[1] == []
+
+
+def test_plant_watch_points_to_naga_watch_map(capsys):
+    assert plant.main(["watch", "a.plantmap.json", "m.json"]) == 2
+    assert "naga watch MODEL --connections FILE --map MAPPING" in capsys.readouterr().out
+
+
+def test_watch_state_without_map_is_refused(capsys):
+    """M2 review: `--state` only means something with `--map`; alone it was ignored."""
+    from nagasim import live
+
+    with pytest.raises(SystemExit) as stop:
+        live.main(["m.json", "--connections", "c.json", "--state", "s.json"])
+    assert stop.value.code == 2 and "--map" in capsys.readouterr().err
 
 
 def test_the_agent_tool_checks_a_mapping_and_replays_a_log_under_the_workspace_root(tmp_path):

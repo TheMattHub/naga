@@ -160,8 +160,11 @@ def validated_probs(probs, block_name):
 
 
 # Fields that must stay unique per entity, never copied onto a duplicate (DEVLOG #3);
-# a staying cobot (D169) belongs to one part, like a hold.
-DUPLICATE_EXCLUDED_FIELDS = {"_id", "name", "req_params", tending._COBOT}
+# a staying cobot (D169) belongs to one part, like a hold. `_released` marks an item a
+# releasing CREATE counts (D1970): a copy is no item of its plan; `_on_way` one it counts as
+# committed to the area it pulls for (D2015).
+DUPLICATE_EXCLUDED_FIELDS = {"_id", "name", "req_params", tending._COBOT, "_released",
+                             "_on_way"}
 
 # Identity/lifecycle fields never copied from a batch parent onto a child (DEVLOG #28):
 # doing so used to duplicate the parent's id and self-reference batch_elems.
@@ -170,4 +173,4 @@ DUPLICATE_EXCLUDED_FIELDS = {"_id", "name", "req_params", tending._COBOT}
 # every child.
 SEPARATE_EXCLUDED_FIELDS = {"_id", "name", "batch_elems", "_creation_time", "_deletion_time",
                             "_throughput_time", "req_params", "cost", "_auto_cost", "_holding_cost",
-                            tending._COBOT}
+                            tending._COBOT, "_released", "_on_way"}

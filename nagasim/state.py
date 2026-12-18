@@ -31,8 +31,11 @@ import re
 import time
 from pathlib import Path
 
-from nagasim.core import blocking, initial_state, initial_state_validation, orders, schema, tending
+from nagasim.core import blocking, initial_state, orders, schema, tending
 from nagasim.core.block_registry import queueing_types
+from nagasim.core.blocking import type_of
+from nagasim.core.blocks import conveyor, hold, process
+from nagasim.core.expressions import compile_expression
 from nagasim.core.network import build_network
 from nagasim.core.problems import Problem, problem
 from nagasim.core.session import SimSession
@@ -235,7 +238,8 @@ def _refuse_kinds(session) -> None:
         # A store's entities are carried by arriving again (D260); what runs beside them
         # on a clock of its own is not, but for a batch's maximum wait (D433).
         if kind == "HOLD" and block.mode == "Condition" and block.waiting_entities \
-                and block._wake_keys()[1]:
+                and block._wake_keys()[1] and not (len(block.waiting_entities) == 1
+                                                   and _steps_only(session, block)):
             raise _unsupported("a polled condition", f"HOLD '{block.name}' scans on a clock")
         if kind == "CONVEYOR_TRANSFER":     # A8: a load on the module, its move and handshake
             raise _unsupported("a conveyor transfer", f"'{block.name}'")
@@ -243,6 +247,37 @@ def _refuse_kinds(session) -> None:
             raise _unsupported("a routing rule", f"DECIDE '{block.name}'")
         if ctx.deterministic and getattr(block, "mode", None) == "Chance":
             raise _unsupported("a deterministic split's counts", f"DECIDE '{block.name}'")
+
+
+def _steps_only(session, block) -> bool:
+    """#2350: a Condition HOLD scans on a clock when it reads a level, because a level may
+    drift between events. One that no flow or conversion moves changes only when the level
+    system re-evaluates, which wakes the HOLD at once (`ctx.touch`): its scan then finds
+    nothing new, so the scan's phase is no state and the HOLD is carried as a store (D260).
+    Only for one waiter (the caller checks): waiters share one watched event, and a waiter
+    whose scan fired re-registers behind later ones, so with two the wake order is state."""
+    system = session.ctx.level_system
+    if system is None or system.dt is not None or system.conversions:
+        return False
+    moved = {level.name for flow in system.flows for level in (flow.src, flow.dst)
+             if level is not None}
+    for text in block.conditions:
+        expr = compile_expression(text)
+        if {"TNOW", "now"} & set(expr.names):
+            return False
+        for func in expr.calls - hold._STEADY_CALLS:
+            if func != "LEVEL":
+                if hold._WATCHED_CALLS.get(func) is None or func in expr.computed_refs:
+                    return False
+                continue
+            names = set(system.levels) if func in expr.computed_refs \
+                else set(expr.refs.get(func, ()))
+            for name in names:
+                level = system.levels.get(name)
+                if level is None or name in moved or level.conveyor is not None \
+                        or level.components:
+                    return False
+    return True
 
 
 def refused_kind(layout) -> str | None:
@@ -351,8 +386,11 @@ def _fleets(session) -> tuple:
                                "take the state at a time between two events")
         return float(t)
 
-    def trip_of(job) -> dict:
-        return {"origin": job[2], "destination": job[3], "target": job[4].name}
+    def trip_of(job, fleet) -> dict:
+        trip = {"origin": job[2], "destination": job[3], "target": job[4].name}
+        if fleet.motion == "crane" and job[1] in fleet.reserved:    # its rack slot (D2122)
+            trip["slot"] = fleet.reserved[job[1]]
+        return trip
 
     for entity in ctx.live_entities._items.values():    # D449: a second hold of the cobot
         if getattr(entity, tending._COBOT, None) is not None:
@@ -368,12 +406,15 @@ def _fleets(session) -> tuple:
             job = getattr(request, "job", None)
             if job is None:
                 raise _unsupported("a request for a vehicle that is no load", f"fleet '{name}'")
-            trips[id(job[1])] = (job[0].name, trip_of(job), float(resource._enqueued[request]))
+            trips[id(job[1])] = (job[0].name, trip_of(job, fleet),
+                                 float(resource._enqueued[request]))
         vehicles = []
         for mover in fleet.movers:
             if mover.state == "held":       # D835: a hold no state document carries
                 raise _unsupported("a vehicle held across legs", f"{mover.name}")
             record = {"node": mover.node, "idle_since": float(mover.idle_since)}
+            if fleet.motion == "crane" and mover.slot is not None:     # D2122: where in the rack
+                record["slot"] = mover.slot
             if fleet.capacity_kwh:
                 mover.settle(now)       # drained up to now, as the reset at a warm-up does
                 record["soc"] = float(mover.soc if mover.session is None
@@ -392,9 +433,11 @@ def _fleets(session) -> tuple:
                     if free or mover not in queue:
                         raise _unsupported("a vehicle between two tasks", f"{mover.name}")
                     charge.update(stage="wait", wait=queue.index(mover))
+            if mover.touring and charge is None:
+                raise _unsupported("a vehicle on a tour or between two tasks", f"{mover.name}")
             if mover.task is not None and not free and charge is None:
                 stage, job, unload = mover.task
-                trip = {**trip_of(job), "unit": mover.unit, "stage": stage}
+                trip = {**trip_of(job, fleet), "unit": mover.unit, "stage": stage}
                 if stage == "carry":
                     trip["unload"] = float(unload)
                 elif unload is not None:        # a cobot's pick or place: its cycle (D446)
@@ -410,7 +453,11 @@ def _fleets(session) -> tuple:
                                                  and drive is None and mover.session is None):
                 # on a tour, called back from its way home, summoned: no stage says it
                 raise _unsupported("a vehicle on a tour or between two tasks", f"{mover.name}")
-            if drive is not None:
+            if drive is not None and fleet.motion == "crane":     # its hop in the aisle (D2122)
+                due(leg[0] + fleet._crane_time(fleet._crane_at(mover),
+                                               fleet._crane_target(leg[1])[1]))
+                record["drive"] = drive
+            elif drive is not None:
                 speed = fleet.speed if leg[2] else fleet.speed_empty
                 path = fleet.network.path(mover.node, leg[1], speed)
                 due(leg[0] + fleet.network.travel_time(path, speed))
@@ -422,6 +469,17 @@ def _fleets(session) -> tuple:
         if fleet.select == "cyclic":
             out[name]["cursor"] = fleet._cursor
     return out, trips
+
+
+def _storage(session) -> dict:
+    """The `storage` section (D2122): each aisle's full slots, and the slots a store
+    (incoming) or a retrieval (outgoing) has reserved; the rest are free."""
+    out = {}
+    for name, aisle in (getattr(session.ctx, "storage", None) or {}).items():
+        out[name] = {kind: [n for n, s in enumerate(aisle.state) if s == state]
+                     for kind, state in (("full", "full"), ("incoming", "incoming"),
+                                         ("outgoing", "outgoing"))}
+    return out
 
 
 def _uncharge(entity, entry: dict) -> None:
@@ -882,6 +940,9 @@ def _read(session, tap: Tap) -> dict:
     fleets, trips = _fleets(session)
     if fleets:
         state["fleets"] = fleets
+    storage = _storage(session)
+    if storage:
+        state["storage"] = storage
     entities = _entities(session, tap, trips)
     if entities:
         state["entities"] = entities
@@ -969,9 +1030,7 @@ def from_plant(layout, seen: dict, *, name: str | None = None):
                     hint="a resource with one failure starts down, its repair drawn afresh",
                     fields={"case": "failures", "name": rname}))
 
-    out_links: dict = {}
-    for link in flat.get("links") or []:
-        out_links.setdefault(link.get("source"), []).append(link.get("target"))
+    out_links = blocking.link_targets(flat)
     blockers = blocking.layout_blocking_graph(list(blocks.values()), out_links)[0]
     incoming: dict = {}
     for source, targets in out_links.items():
@@ -979,6 +1038,12 @@ def from_plant(layout, seen: dict, *, name: str | None = None):
             incoming.setdefault(target, []).append(source)
     routes = _Routes(flat, blocks, out_links, incoming)
     fleets, loads = _plant_fleets(flat, blocks, seen, entities, problems, routes, clock)
+    for row in flat.get("storage") or []:       # D2124: no slots from a plant
+        problems.append(problem(
+            "W_STATE_NOT_COVERED", f"the plant reports no slots of aisle '{row.get('name')}': "
+            f"it fills by its rule to its stock level, and each load under way takes its slot "
+            f"as it would have", f"/{initial_state.SECTION}", hint="a state taken from a run "
+            "carries the slots", fields={"case": "storage", "name": row.get("name")}))
     belts, entries = _plant_belts(flat, blocks, entities, seen, clock, problems)
 
     def kind_of(name) -> str:
@@ -992,7 +1057,7 @@ def from_plant(layout, seen: dict, *, name: str | None = None):
         while len(incoming.get(name, ())) == 1 and name not in seen:
             seen.add(name)
             name = incoming[name][0]
-            if kind_of(name) == "BUFFER" and initial_state_validation.places_of(blocks[name]):
+            if kind_of(name) == "BUFFER" and blocking.places_of(blocks[name]):
                 return name
             if kind_of(name) not in blocking.TRANSPARENT_TYPES and kind_of(name) != "BUFFER":
                 return None
@@ -1001,7 +1066,7 @@ def from_plant(layout, seen: dict, *, name: str | None = None):
     inside: dict = {}               # buffer -> the places its parts have: those further on first
     for entity in entities:
         name = entity["block"]
-        entity["kind"], entity["places"] = kind_of(name), initial_state_validation.places_of(blocks.get(name, {}))
+        entity["kind"], entity["places"] = kind_of(name), blocking.places_of(blocks.get(name, {}))
         waits = not entity["serving"] and entity["kind"] in _QUEUEING and not entity["places"]
         entity["behind"] = behind(name) if waits else None
         if entity["behind"] is not None:
@@ -1013,9 +1078,7 @@ def from_plant(layout, seen: dict, *, name: str | None = None):
     carried = set()
     for block in blocks.values():
         params, kind = block.get("params") or {}, str(block.get("type", "")).upper()
-        action = str(params.get("action", "Seize Delay Release"))
-        if kind == "SEIZE" or (kind in blocking.PROCESS_TYPES and action.startswith("Seize")
-                               and not action.endswith("Release")):
+        if kind == "SEIZE" or (kind in blocking.PROCESS_TYPES and process.seizes(params) and not process.releases(params)):
             carried.add(params.get("resource_name"))
         if kind == "CONVEYOR":
             carried.add(params.get("exit_resource"))
@@ -1049,8 +1112,7 @@ def from_plant(layout, seen: dict, *, name: str | None = None):
         # earlier block (D432); put back without it, its RELEASE downstream would raise.
         params = blocks.get(name, {}).get("params") or {}
         own = params.get("resource_name") if entity["serving"] and (kind == "SEIZE" or (
-            kind in blocking.PROCESS_TYPES and str(params.get("action", "Seize Delay Release"))
-            .startswith("Seize"))) else None
+            kind in blocking.PROCESS_TYPES and process.seizes(params))) else None
         extra = {r: {} for r in entity["holds"] if r != own and r in carried}
         if id(entity) in belts:
             out.update(belts[id(entity)])
@@ -1166,7 +1228,7 @@ def from_plant(layout, seen: dict, *, name: str | None = None):
     for kind, has, key in _KINDS:
         if key == "arrivals" and book is not None and all(
                 (b.get("params") or {}).get("arrival_mode") == orders.ORDERS_MODE
-                for b in blocks.values() if _kind(b) == "CREATE"):
+                for b in blocks.values() if type_of(b) == "CREATE"):
             continue                # D484: the book is every arrival there is
         if has(model) and (key is None or not state.get(key)):
             problems.append(problem(
@@ -1307,6 +1369,18 @@ def _plant_fleets(flat, blocks, seen, entities, problems, routes, clock) -> tupl
                                    "since": entity["since"],
                                    **({"attributes": attributes} if attributes else {})}))
         records = [{"node": said[unit]["node"]} for unit in range(count)]
+        aisle = next((r for r in flat.get("storage") or []
+                      if spec.get("motion") == "crane" and r.get("fleet") == fleet), None)
+        for unit in range(count) if aisle is not None and trips is not None else ():
+            if records[unit]["node"] == aisle.get("node") and unit not in trips:
+                # D2124: a plant names no slot, and an idle crane must stand at one
+                records[unit]["node"] = aisle.get("io_node")
+                problems.append(problem(
+                    "W_STATE_NOT_COVERED", f"crane {unit} of fleet '{fleet}' was last seen at "
+                    f"its rack with no job: it starts at its input/output node",
+                    f"/{initial_state.SECTION}/fleets",
+                    hint="a plant reports no rack slot", fields={
+                        "case": "crane_slot", "name": fleet, "unit": unit}))
         for unit in range(count):
             if said[unit].get("assumed"):
                 # The path is the section's, not `fleets/<name>`: that one refuses the fleet.
@@ -1349,7 +1423,7 @@ def _plant_tending(spec, said, records, busy, waits, entities, routes, clock, ca
         node = (station.get("params") or {}).get("node")
         units = [u for u in range(len(records)) if u not in busy and said[u]["node"] == node
                  and (said[u].get("cycle") or [None])[0] == which]
-        fixed = initial_state_validation.tending_seconds(routes.flat, station, which, arm)
+        fixed = tending.tending_seconds(routes.flat, station, which, arm)
         return (units[0], fixed[0]) if units and len(fixed) == 1 else (None, None)
 
     def start(unit, cycle) -> float:
@@ -1386,10 +1460,6 @@ def _plant_tending(spec, said, records, busy, waits, entities, routes, clock, ca
                                            "cycle": cycle},
             "attributes": {"station": alias, **routes.route(placed[0]["e_type"], None, alias)},
             "age": start(unit, cycle)}))
-
-
-def _kind(block) -> str:
-    return str((block or {}).get("type", "")).upper()
 
 
 def _member(seen, block, routes, declared) -> dict:
@@ -1430,10 +1500,10 @@ def _plant_belts(flat, blocks, entities, seen, clock, problems) -> tuple:
     except Exception:       # a broken network is the network section's own problem
         network = None
     out, entries = {}, {}
-    typed = initial_state_validation.typed_belts(flat)
+    typed = conveyor.typed_belts(flat)
     for name, block in blocks.items():
         on = [e for e in entities if e["block"] == name]
-        if _kind(block) != "CONVEYOR":
+        if type_of(block) != "CONVEYOR":
             continue
         params = block.get("params") or {}
         belt = typed.get(name)
@@ -1442,11 +1512,11 @@ def _plant_belts(flat, blocks, entities, seen, clock, problems) -> tuple:
             # and the part at the end moves up the length of the last part out
             travel = belt.travel_time
             def gap_after(e, belt=belt):
-                return initial_state_validation.occupied(belt, e.get("e_type"))[1] / belt.speed
+                return conveyor.occupied(belt, e.get("e_type"))[1] / belt.speed
             exit_occ = (seen.get("exit_occ") or {}).get(name)
             gap = exit_occ / belt.speed if exit_occ else 0.0
         else:
-            geometry = initial_state_validation.geometry_of(params, units, network)
+            geometry = conveyor.geometry_of(params, units, network)
             if params.get("accumulating", True) is False or geometry is None:
                 continue
             _cells, gap, travel = geometry
@@ -1508,10 +1578,10 @@ class _Routes:
 
     def __init__(self, flat, blocks, out_links, incoming):
         self.flat, self.blocks, self.out, self.incoming = flat, blocks, out_links, incoming
-        self.tended = initial_state_validation.tended_stations(blocks)     # station alias -> its block (D446)
+        self.tended = tending.tended_stations(blocks)     # station alias -> its block (D446)
         self.stations = {}          # station name and block name -> (block name, node)
         for name, block in blocks.items():
-            if _kind(block) == "STATION":
+            if type_of(block) == "STATION":
                 params = block.get("params") or {}
                 self.stations[name] = self.stations[params.get("station") or name] = (
                     name, params.get("node"))
@@ -1520,7 +1590,7 @@ class _Routes:
         self.made: dict = {}        # TYPE -> the sequences CREATEs make it with
         for block in blocks.values():
             params = block.get("params") or {}
-            if _kind(block) == "CREATE" and params.get("sequence"):
+            if type_of(block) == "CREATE" and params.get("sequence"):
                 self.made.setdefault(str(params.get("e_type") or "").upper(), set()).add(
                     params["sequence"])
 
@@ -1533,11 +1603,11 @@ class _Routes:
             seen.add(name)
             block = self.blocks[name]
             params = block.get("params") or {}
-            if _kind(block) == "STATION":
+            if type_of(block) == "STATION":
                 return params.get("station") or name
             assigned = [a.get("expr") for a in params.get("assignments") or []
                         if isinstance(a, dict) and a.get("target") == "entity.station"] \
-                if _kind(block) == "ASSIGN" else []
+                if type_of(block) == "ASSIGN" else []
             if assigned:
                 text, local = str(assigned[-1]).strip(), (block.get("locals") or {})
                 if len(text) > 1 and text[0] == text[-1] and text[0] in "'\"":
@@ -1553,7 +1623,7 @@ class _Routes:
     def machine(self, alias):
         """The block that works a part placed at the tending station *alias*, or None."""
         name = self.tended.get(alias) if isinstance(alias, str) else None
-        return initial_state_validation.machine_of(self.blocks, self.flat, name) if name else None
+        return tending.machine_block(self.flat, name) if name else None
 
     def _steps(self, e_type, sequence=None):
         """(the routing, its stations): the job's order's (D483), else the one sequence
@@ -1593,7 +1663,7 @@ class _Routes:
                 continue
             seen.add(name)
             block = self.blocks[name]
-            found.add((_kind(block), bool((block.get("params") or {}).get("destination"))))
+            found.add((type_of(block), bool((block.get("params") or {}).get("destination"))))
             if not stop(block):
                 todo += self.out.get(name, ())
         return found
@@ -1697,13 +1767,14 @@ def coverage(layout, doc) -> list:
     writer = "a version before 0.6.2" if engine is None else f"nagasim {engine}" \
         if isinstance(engine, str) and re.fullmatch(r"[A-Za-z0-9.+-]{1,40}", engine) \
         else "an unnamed version"
-    places = any(initial_state_validation.places_of(b) for b in flat.get("blocks") or [])
+    places = any(blocking.places_of(b) for b in flat.get("blocks") or [])
     buffers = [b.get("name") for b in flat.get("blocks") or []
                if str(b.get("type", "")).upper() == "BUFFER"]
     held = any(isinstance(e, dict) and (e.get("held_by") or e.get("block") in buffers)
                for e in (said.get("entities") if isinstance(said.get("entities"), list) else []))
     missing = [kind for kind, absent in (
         ("fleets and vehicles", flat.get("fleets") and "fleets" not in said),
+        ("storage aisles", flat.get("storage") and "storage" not in said),     # D2124
         ("parts in buffers and blocked stations", places and not held and "engine" not in taken),
     ) if absent]
     return [problem("W_STATE_NOT_COVERED", f"the state (written by {writer}) says "

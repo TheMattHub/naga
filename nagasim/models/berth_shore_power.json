@@ -1,12 +1,12 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
-  "schema_version": 33,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
+  "schema_version": 34,
   "blocks": [
     {
       "name": "shore_power_1",
       "type": "SUBMODEL",
       "description": "Shore power",
-      "position": [150.0, 100.0],
+      "position": [400.0, 100.0],
       "layout_position": [0.0, 0.0],
       "params": {
         "definition": "Shore power",
@@ -39,21 +39,29 @@
       "type": "CREATE",
       "description": "One ship per call of the order book",
       "position": [0.0, 100.0],
+      "layout_position": [-3.1381154862, -2.4368307963],
       "params": {"e_type": "SHIP", "arrival_mode": "Orders"}
     },
     {
       "name": "Berth",
       "type": "SEIZE",
-      "position": [80.0, 100.0],
+      "position": [200.0, 100.0],
+      "layout_position": [-1.1886508491, -2.4368307963],
       "params": {"resource_name": "BERTH"}
     },
     {
       "name": "Berth free",
       "type": "RELEASE",
       "position": [600.0, 100.0],
+      "layout_position": [11.4828692917, -2.4368307963],
       "params": {"resource_name": "BERTH"}
     },
-    {"name": "done", "type": "DISPOSE", "position": [800.0, 100.0]}
+    {
+      "name": "done",
+      "type": "DISPOSE",
+      "position": [800.0, 100.0],
+      "layout_position": [16.3565308844, -2.4368307963]
+    }
   ],
   "links": [
     {"source": "calls", "target": "Berth"},

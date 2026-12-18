@@ -30,6 +30,7 @@ import numpy as np
 
 from nagasim.core import conveyor_path
 from nagasim.core.conveyor_path import Pose
+from nagasim.core.utils import is_finite_number
 
 __all__ = ["Odometer", "Track", "BeltItem", "Window", "Belt", "lane_times", "lane_draw",
            "check_lanes", "LANE_KEYS"]
@@ -423,10 +424,6 @@ LANE_KEYS = frozenset({"lateral", "intervals", "start", "end", "missing", "yaw",
 _JITTER_KEYS = frozenset({"along", "lateral", "yaw"})
 
 
-def _num(value) -> bool:
-    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
-
-
 def check_lanes(lanes) -> list[str]:
     """What is wrong with a CREATE's `lanes` list, one text per fault (empty: none)."""
     if not isinstance(lanes, list) or not lanes:
@@ -441,26 +438,26 @@ def check_lanes(lanes) -> list[str]:
             out.append(f"{where}: unknown key {key!r}")
         intervals = lane.get("intervals")
         if (not isinstance(intervals, list) or not intervals
-                or not all(_num(x) and x >= 0 for x in intervals) or not sum(intervals) > 0):
+                or not all(is_finite_number(x) and x >= 0 for x in intervals) or not sum(intervals) > 0):
             out.append(f"{where}: intervals must be a list of times of 0 or more, not all 0")
         for key in ("lateral", "yaw", "start", "end", "reject_below"):
-            if key in lane and lane[key] is not None and not _num(lane[key]):
+            if key in lane and lane[key] is not None and not is_finite_number(lane[key]):
                 out.append(f"{where}: {key} must be a number")
-        if _num(lane.get("start", 0)) and lane.get("start", 0) < 0:
+        if is_finite_number(lane.get("start", 0)) and lane.get("start", 0) < 0:
             out.append(f"{where}: start must be 0 or more")
         missing = lane.get("missing", 0)
-        if not _num(missing) or not 0 <= missing < 1:
+        if not is_finite_number(missing) or not 0 <= missing < 1:
             out.append(f"{where}: missing must be a probability from 0 up to (not including) 1")
         jitter = lane.get("jitter", {})
         if not isinstance(jitter, dict) or set(jitter) - _JITTER_KEYS or not all(
-                _num(v) and v >= 0 for v in jitter.values()):
+                is_finite_number(v) and v >= 0 for v in jitter.values()):
             out.append(f"{where}: jitter is {{along, lateral, yaw}}, each 0 or more")
         types = lane.get("types", [])
         if not isinstance(types, list) or not all(isinstance(t, str) and t for t in types):
             out.append(f"{where}: types must be a list of entity type names")
         score = lane.get("score")
         if score is not None and (not isinstance(score, dict) or set(score) != {"mean", "sd"}
-                                  or not all(_num(v) for v in score.values()) or score["sd"] < 0):
+                                  or not all(is_finite_number(v) for v in score.values()) or score["sd"] < 0):
             out.append(f"{where}: score is {{mean, sd}}, sd 0 or more")
         if "reject_type" in lane and not (isinstance(lane["reject_type"], str) and lane["reject_type"]):
             out.append(f"{where}: reject_type must be an entity type name")

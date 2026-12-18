@@ -27,7 +27,7 @@ One page for each group; every function has its call, what it does and an exampl
 |---|---|
 | [Math](math.md) | `abs`, `ceil`, `exp`, `float`, `floor`, `IF`, `int`, `log`, `log10`, `max`, `min`, `MODULO`, `round`, `sqrt`, `SQRT`, `XIDZ`, `ZIDZ` |
 | [Trigonometry](trigonometry.md) | `ACOS`, `ASIN`, `ATAN`, `ATAN2`, `COS`, `COSH`, `DEG`, `PI`, `RAD`, `SIN`, `SINH`, `TAN`, `TANH` |
-| [Random draws](random.md) | `DISC`, `EXPO`, `NORM`, `RAND`, `TRIA`, `UNIF` |
+| [Random draws](random.md) | `DISC`, `EXPO`, `NORM`, `PICKROUTE`, `RAND`, `TRIA`, `UNIF` |
 | [System dynamics](system-dynamics.md) | `ACTIVE_INITIAL`, `DELAY1`, `DELAY3`, `DELAYN`, `DELAYP`, `FORECAST`, `INITIAL`, `NOISE_NORMAL`, `NPV`, `PULSE`, `RAMP`, `SAMPLE_IF_TRUE`, `SMOOTH`, `SMOOTH3`, `STEP`, `TREND` |
 | [Model state and lookups](model-state.md) | `AUX`, `CONV`, `DELAY`, `DISTANCE`, `FLOW`, `FLOWSUM`, `FRACTION`, `LEVEL`, `POWER`, `TABLE`, `TABLE_EXTRAPOLATE`, `TS`, `VAR` |
 | [Resources and stores](resources.md) | `AVAILABLE`, `IDLE`, `MR`, `NQ`, `NR`, `NS` |

@@ -30,6 +30,7 @@ import json
 import math
 from pathlib import Path
 
+from nagasim import twinio
 from nagasim.core.utils import is_finite_number
 
 __all__ = ["LEGACY_FILE", "NOMINAL", "LEADS", "MAX_SERIES", "MAX_BYTES", "K", "H", "point", "of",
@@ -383,10 +384,10 @@ def recompute(directory, model, mapping, observations) -> tuple:
     from nagasim.live import stamp
 
     directory = Path(directory)
-    history = twin._read(directory / twin.HISTORY_FILE, twin.KIND + "-history",
-                         twin.LIMITS["history_bytes"])
+    history = twinio.read_doc(directory / twinio.HISTORY_FILE, twinio.KIND + "-history",
+                            twinio.LIMITS["history_bytes"])
     found = history.get("forecasts") if history else None
-    records = [r for r in found if twin._sound(r)] if isinstance(found, list) else []
+    records = [r for r in found if twinio.sound(r)] if isinstance(found, list) else []
     if not records:
         return ["no stored forecast can be read there"], 1
 
@@ -445,7 +446,7 @@ def recompute(directory, model, mapping, observations) -> tuple:
         for found, stored in zip(record["points"], records[index]["points"]):
             if stored["observed_at"] != at:
                 continue
-            value = twin._reading(record, found["series"], seen)
+            value = twinio.reading(record, found["series"], seen)
             found["observed"] = value = value if isinstance(value, float) else None
             if value is None or not _same(value, float(stored["observed"])):
                 differs(f"forecast {record['state'][:12]}, {found['series']} at t = "

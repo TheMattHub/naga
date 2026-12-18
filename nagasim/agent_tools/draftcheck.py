@@ -16,13 +16,13 @@ from nagasim.core.document import ModelDocument
 from nagasim.core.stats import ci95
 from nagasim.core.trace import TraceRecorder
 
-from .core import ToolError, run_failed, _document_args, _finite, _runnable_layout, tool, workspace
+from .core import ToolError, run_failed, document_args, finite, runnable_layout, tool, workspace
 
 REL = 0.10          # a fitted draft is not exact: the draft's mean may sit this far from the source
 MIN_CASES = 30      # fewer source cases cannot tell a right draft from a wrong one
 MIN_SEEDS, MAX_SEEDS = 3, 10
 
-_document_args("check_draft", model="Workspace name of the generated model.",
+document_args("check_draft", model="Workspace name of the generated model.",
                source="The log file, tables folder or .xlsx workbook the model was generated from "
                       "(inside the workspace).",
                max_seconds="Wall-clock budget for the draft's runs (at least 3 are made).")
@@ -98,7 +98,7 @@ def check_draft(model: str, source: str | None = None, max_seconds: float = 20) 
     law warns or the source is short.
     """
     ws = workspace()
-    layout = _runnable_layout(ws.document(model), model)
+    layout = runnable_layout(ws.document(model), model)
     if not source:
         raise ToolError("E_NO_SOURCE", "check_draft needs the file the model was generated from",
                         "pass source: the log, tables folder or .xlsx")
@@ -128,7 +128,7 @@ def check_draft(model: str, source: str | None = None, max_seconds: float = 20) 
         stat = ci95(values)
         hw = stat["ub"] - stat["mean"] if len(values) > 1 else 0.0
         within = abs(stat["mean"] - theirs) <= max(2 * hw, REL * abs(theirs))
-        compared.append({"kpi": kpi, "source": _finite(theirs), "draft": _finite(stat["mean"]), "within": bool(within)})
+        compared.append({"kpi": kpi, "source": finite(theirs), "draft": finite(stat["mean"]), "within": bool(within)})
     summary = laws.summary(laws.checks(layout, first))
     short = cases < MIN_CASES
     if not compared:

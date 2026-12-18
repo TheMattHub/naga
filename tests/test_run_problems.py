@@ -66,7 +66,7 @@ def unchecked(monkeypatch):
     validator was not asked about is run."""
     from nagasim.core import graph_model
     monkeypatch.setattr(graph_model, "fatal_problems", lambda structured: [])
-    monkeypatch.setattr(runs, "_runnable_layout", lambda doc, model, then="": doc.to_layout())
+    monkeypatch.setattr(runs, "runnable_layout", lambda doc, model, then="": doc.to_layout())
 
 
 @pytest.mark.parametrize("code", sorted(CASES))

@@ -32,6 +32,7 @@ from nagasim.core.blocks.transport import Transport, SPEC as _TRANSPORT_SPEC
 from nagasim.core.blocks.conveyor import Conveyor, SPEC as _CONVEYOR_SPEC
 from nagasim.core.blocks.flowbelt import FlowBelt, SPEC as _FLOWBELT_SPEC
 from nagasim.core.blocks.pickcell import PickCell, SPEC as _PICKCELL_SPEC
+from nagasim.core.blocks.lotdispatch import LotDispatch, SPEC as _LOT_DISPATCH_SPEC
 from nagasim.core.blocks.transfer_piece import (
     ConveyorTransfer, SPEC as _CONVEYOR_TRANSFER_SPEC,
 )
@@ -48,6 +49,7 @@ ALL_SPECS = [
     _RECORD_SPEC, _STATION_SPEC, _ROUTE_SPEC, _TRANSFER_SPEC, _CHARGE_SPEC,
     _TRANSPORT_SPEC, _CONVEYOR_SPEC, _CONVEYOR_TRANSFER_SPEC, _BUFFER_SPEC, _SEND_SPEC,
     _SUBMODEL_SPEC, _SUB_ENTRY_SPEC, _SUB_EXIT_SPEC, _FLOWBELT_SPEC, _PICKCELL_SPEC,
+    _LOT_DISPATCH_SPEC,
 ]
 
 __all__ = [
@@ -55,6 +57,6 @@ __all__ = [
     "Batch", "Buffer", "Match", "Separate", "Duplicate", "Hold", "Signal", "Send", "Logic", "Process",
     "Motion",
     "Record", "Station", "Route", "Transfer", "Charge", "Transport", "Conveyor", "ConveyorTransfer", "FlowBelt",
-    "PickCell",
+    "PickCell", "LotDispatch",
     "SubmodelBlock", "ALL_SPECS",
 ]

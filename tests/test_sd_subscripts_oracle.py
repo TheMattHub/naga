@@ -217,7 +217,7 @@ def test_agent_tools_upsert_and_remove_subscript(tmp_path):
            dims=["region"])
     upsert("flows", name="grow", to="Pop", dims=["region"],
            rate='AUX("k[region]") * LEVEL("Pop[region]") + 0 * DELAY("d[region]")')
-    listed = T.call("list_continuous", model="m")
+    listed = T.call("list_records", model="m", section="continuous")
     assert listed["subscripts"] == [{"name": "region", "elements": ["north", "south"]}]
     assert {r["dims"][0] for key in ("levels", "flows", "auxiliaries", "delays")
             for r in listed[key]} == {"region"}
@@ -241,7 +241,7 @@ def test_agent_tools_upsert_subscript_parent_and_map_to(tmp_path):
     upsert(name="Region", elements=["North", "South"])
     upsert(name="North", elements=["North"], parent="Region")
     assert upsert(name="Zone", elements=["Z1", "Z2"], map_to={"dim": "Region"})["introduced"] == []
-    listed = T.call("list_continuous", model="m")
+    listed = T.call("list_records", model="m", section="continuous")
     by_name = {s["name"]: s for s in listed["subscripts"]}
     assert by_name["North"]["parent"] == "Region"
     assert by_name["Zone"]["map_to"] == {"dim": "Region"}

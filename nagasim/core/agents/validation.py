@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import ast
-import math
 
 from nagasim.core.agents.common import (ACTIVATIONS, NETWORK_KINDS, TRIGGERS, _EDGES, _GRID_CALLS,
                                         _NEIGHBOURHOODS, _READ_ONLY, _SAMPLER_CALLS,
@@ -15,6 +14,7 @@ from nagasim.core.expressions import (RESERVED_NAMES, ExpressionError, compile_e
                                       parse_target)
 from nagasim.core.levels import TRANSFER_MODES
 from nagasim.core.problems import problem
+from nagasim.core.utils import is_finite_number
 
 
 def _self_reads(text: str, who: str = "self") -> set:
@@ -545,10 +545,6 @@ def _is_count(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
-def _is_real(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-
-
 _TICK_HINT = '"tick": {"dt": 1, "activation": "synchronous"}'
 
 
@@ -560,7 +556,7 @@ def _tick_problems(tick, who: str, path: str) -> list:
                         hint=_TICK_HINT,
                         fields={"case": "tick_shape", "who": who})]
     out = []
-    if "dt" in tick and not (_is_real(tick["dt"]) and tick["dt"] > 0):
+    if "dt" in tick and not (is_finite_number(tick["dt"]) and tick["dt"] > 0):
         out.append(problem("E_AGENT_TICK", f"{who}: tick.dt must be a number > 0", f"{path}/dt",
                            hint=_TICK_HINT,
                            fields={"case": "tick_dt", "who": who}))
@@ -568,7 +564,7 @@ def _tick_problems(tick, who: str, path: str) -> list:
         out.append(problem("E_AGENT_TICK", f"{who}: tick.activation must be one of "
                            f"{', '.join(ACTIVATIONS)}", f"{path}/activation", hint=_TICK_HINT,
                            fields={"case": "tick_activation", "who": who}))
-    if "phase" in tick and not (_is_real(tick["phase"]) and tick["phase"] >= 0):
+    if "phase" in tick and not (is_finite_number(tick["phase"]) and tick["phase"] >= 0):
         out.append(problem("E_AGENT_TICK", f"{who}: tick.phase must be a number >= 0",
                            f"{path}/phase", hint="an offset in [0, dt): ticks at phase + k * dt",
                            fields={"case": "tick_phase", "who": who}))
@@ -600,7 +596,7 @@ def _check_population_tick(problems: list, name: str, entry: dict, kind: dict | 
             f"type '{kind.get('name')}' has on_tick or \"tick\" transitions but no tick"),
             f"{at}/tick", hint=_TICK_HINT,
                                 fields={"case": "population_tick", "population": name}))
-    elif _is_real(dt) and dt > 0 and _is_real(phase) and phase >= dt:
+    elif is_finite_number(dt) and dt > 0 and is_finite_number(phase) and phase >= dt:
         problems.append(problem("E_AGENT_TICK", f"population '{name}': tick.phase ({phase:g}) "
                                 f"must be < dt ({dt:g})", f"{at}/tick",
                                 hint="an offset in [0, dt): ticks at phase + k * dt",
@@ -747,9 +743,9 @@ def _check_network(problems: list, name: str, entry: dict, at: str, tables: dict
         p, degree = net.get("p"), net.get("mean_degree")
         if (p is None) == (degree is None):
             bad("give exactly one of p or mean_degree", '{"kind": "random", "p": 0.05}')
-        elif p is not None and not (_is_real(p) and 0 <= p <= 1):
+        elif p is not None and not (is_finite_number(p) and 0 <= p <= 1):
             bad("p must be a number in [0, 1]")
-        elif degree is not None and not (_is_real(degree) and 0 <= degree
+        elif degree is not None and not (is_finite_number(degree) and 0 <= degree
                                          and (n is None or degree <= max(n - 1, 0))):
             bad("mean_degree must be a number in [0, count - 1]")
     elif kind == "small_world":
@@ -757,7 +753,7 @@ def _check_network(problems: list, name: str, entry: dict, at: str, tables: dict
         if not (_is_count(k) and k >= 2 and k % 2 == 0 and (n is None or k < n)):
             bad("k (each agent's ring neighbours) must be an even integer >= 2 and < count",
                 '{"kind": "small_world", "k": 4, "beta": 0.1}')
-        if not (_is_real(beta) and 0 <= beta <= 1):
+        if not (is_finite_number(beta) and 0 <= beta <= 1):
             bad("beta (the rewiring probability) must be a number in [0, 1]")
     elif kind == "scale_free":
         m = net.get("m")
@@ -847,7 +843,7 @@ def _check_space(problems: list, tname: str, at: str, space, model: dict) -> Non
         bad = [key for key, ok in (
             ("size", isinstance(size, list) and len(size) == 2
              and all(_is_count(v) and v > 0 for v in size)),
-            ("cell", _is_real(cell) and cell > 0),
+            ("cell", is_finite_number(cell) and cell > 0),
             ("torus", isinstance(space.get("torus", False), bool)),
             ("neighbourhood", space.get("neighbourhood", "moore") in _NEIGHBOURHOODS)) if not ok]
         if bad:
@@ -1133,15 +1129,15 @@ class _TypeCheck:
             seen.add(pname)
             for key in ("diffuse", "evaporate"):
                 rate = patch.get(key, 0)
-                if not (_is_real(rate) and 0 <= rate <= 1):
+                if not (is_finite_number(rate) and 0 <= rate <= 1):
                     bad_patch(f"patch '{pname}': {key} must be a number in [0, 1]",
                               f"{here}/{key}")
                 flows = flows or bool(rate)
             grow = patch.get("grow")                                    # PHASE6 A9
             if grow is not None:
                 if not (isinstance(grow, dict) and set(grow) <= {"rate", "max"}
-                        and _is_real(grow.get("rate")) and grow["rate"] >= 0
-                        and (grow.get("max") is None or _is_real(grow["max"]))):
+                        and is_finite_number(grow.get("rate")) and grow["rate"] >= 0
+                        and (grow.get("max") is None or is_finite_number(grow["max"]))):
                     bad_patch(f"patch '{pname}': grow is {{rate >= 0, max?}} (max defaults to "
                               f"each cell's initial value)", f"{here}/grow",
                               '"grow": {"rate": 1, "max": 30}')
@@ -1153,11 +1149,11 @@ class _TypeCheck:
                     if "self" in compiled.names or compiled.calls & _GRID_CALLS:
                         bad_patch(f"patch '{pname}': init runs per cell, with no agent: no "
                                   f"self, PATCH or neighbour count", f"{here}/init")
-            elif not _is_real(init):
+            elif not is_finite_number(init):
                 bad_patch(f"patch '{pname}': init is a number or an expression of cx, cy",
                           f"{here}/init", '"init": "TABLE(\\"food0\\", cx, cy)"')
         dt = grid.get("patch_tick")
-        if dt is not None and not (_is_real(dt) and dt > 0):
+        if dt is not None and not (is_finite_number(dt) and dt > 0):
             bad_patch("patch_tick must be a number > 0", f"{at}/space/patch_tick")
         elif flows and dt is None:
             bad_patch("diffuse/evaporate/grow need \"patch_tick\": the step they run at",
@@ -1578,7 +1574,7 @@ class _TypeCheck:
             for j, v in enumerate(value):
                 if isinstance(v, str) and v.strip():
                     self.expr(v, f"{here}/step/{j}", where, extra)
-                elif not (_is_real(v) and float(v).is_integer()):
+                elif not (is_finite_number(v) and float(v).is_integer()):
                     self.bad_action(where, f"{here}/step/{j}", f"step {v!r} is not an "
                                     f"integer or an expression")
 

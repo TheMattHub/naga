@@ -9,7 +9,7 @@ from nagasim import experiments, study as study_mod, svgcharts
 from nagasim.core.schema import ModelValidationError
 from nagasim.study import StudyError
 from nagasim.studychecks import goal_kpi
-from nagasim.twin import write_json
+from nagasim.fileio import write_json
 
 MAX_FACTORS = 8
 

@@ -13,7 +13,7 @@ import pytest
 
 import nagasim
 from conftest import chain, create, dispose, layout, process
-from nagasim import api, live, plant, state, twin
+from nagasim import api, fileio, live, plant, state, twin
 from nagasim.core.playback import Timeline
 from nagasim.core.problems import problem
 from nagasim.core.trace import TraceRecorder
@@ -360,7 +360,7 @@ def test_a_write_that_fails_is_said_in_the_next_result_and_leaves_no_half_file(
             raise PermissionError("a reader holds it")
         return real(src, dst)
 
-    monkeypatch.setattr(twin.os, "replace", replace)
+    monkeypatch.setattr(fileio.os, "replace", replace)
     doc = cycle.step()                      # the step still answers
     assert doc["cycle"] == 2
     cycle.step()                            # failure after failure leaves nothing behind
@@ -379,7 +379,7 @@ def test_each_write_has_a_temporary_file_of_its_own(tmp_path, monkeypatch):
     target, foreign = tmp_path / twin.RESULT_FILE, tmp_path / (twin.RESULT_FILE + ".tmp")
     foreign.write_text("{partial", encoding="utf-8")    # a second twin's, or a crashed one's
     used, real = [], os.replace
-    monkeypatch.setattr(twin.os, "replace", lambda src, dst: used.append(src) or real(src, dst))
+    monkeypatch.setattr(fileio.os, "replace", lambda src, dst: used.append(src) or real(src, dst))
     twin.write_json(target, {"n": 1})
     twin.write_json(target, {"n": 2})
     assert json.loads(target.read_text(encoding="utf-8")) == {"n": 2}

@@ -175,7 +175,7 @@ def _cycles(doc):
 
 
 @pytest.mark.parametrize("name, at, what", [
-    ("automation_floor", 109.9, "place"), ("automation_floor", 425.0, "pick"),
+    ("automation_floor", 143.3, "place"), ("automation_floor", 412.4, "pick"),
     ("automation_floor", 1055.2, "motion"), ("automation_cell", 382.8, "motion"),
     ("automation_cell", 5737.8, "motion")])
 def test_a_robot_s_step_and_a_cobot_s_cycle_put_the_job_back_where_it_was(name, at, what):
@@ -235,14 +235,14 @@ def test_a_cobot_s_cycle_is_said_once_and_a_stale_one_ends_now():
     vehicles = [v for fleet in mapper.snapshot()["vehicles"].values() for v in fleet]
     assert vehicles and all(v["node"] and v["assumed"] and not v.get("cycle") for v in vehicles)
     model["simulation"]["deterministic"] = True
-    doc, _problems, mapper, _events = _plant_at(model, 425.0)
-    seen = dict(mapper.snapshot(), at=425.0)
+    doc, _problems, mapper, _events = _plant_at(model, 412.4)
+    seen = dict(mapper.snapshot(), at=412.4)
     for vehicle in seen["vehicles"]["mobile_cobot_fleet_1/Auto Mobile cobots"]:
         if vehicle.get("cycle"):
             vehicle["cycle"] = [vehicle["cycle"][0], 400.0]
     doc, problems = state.from_plant(model, seen)
     records = doc["state"]["fleets"]["mobile_cobot_fleet_1/Auto Mobile cobots"]["vehicles"]
-    assert [r["until"] for r in records if "until" in r] == [425.0]
+    assert [r["until"] for r in records if "until" in r] == [412.4]
     assert state.start(model, doc)[1] == []
 
 
@@ -303,7 +303,9 @@ def test_a_part_that_only_waited_for_a_cell_did_not_leave_the_belt_s_end():
 # ---------------------------------------------------------------- the twin
 @pytest.mark.parametrize("name, at, speed, kinds", [
     ("warehouse_library", 552.5, 60.0, {"belt", "members", "transfer", "trip"}),
-    ("automation_floor", 200.5, 1.0, {"cycle", "members", "trip"})])
+    # #2255: at the AMRs' true speed no pallet is being built while a cobot places, so the
+    # floor's case checks a place and a robot mid-cycle; the warehouse's checks the members
+    ("automation_floor", 800.5, 1.0, {"cycle", "trip"})])
 @pytest.mark.slow
 def test_a_twin_forecasts_from_its_plant_and_is_scored(name, at, speed, kinds, tmp_path):
     """The headline: a recorded log of the model's own run stands in for the plant; the

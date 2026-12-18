@@ -675,3 +675,39 @@ def test_a_corner_feeding_the_trunk_from_the_branch_side_still_overlaps_the_bran
     x, y, heading = port_of(z, "out")
     assert abs(x) < 1e-9 and abs(y) < 1e-9 and abs(heading % 360.0) < 1e-9
     assert codes(_t_divert(0.3, "left", z)) == [("W_CONVEYOR_OVERLAP", "C", "Z")]
+
+
+@pytest.mark.parametrize("low, overlaps", [(0.6, False), (0.8, True)])
+def test_stacked_typed_decks_share_floor_area(low, overlaps):
+    """D1956: two roller belts on one 5 m line east, tops at 1.0 m and *low*: 0.4 m apart is a
+    stack (at least `STACKED_M` = 0.3), 0.2 m apart is one belt through the other."""
+    a, b = piece("A", [{"straight": 5.0}]), piece("B", [{"straight": 5.0}])
+    a["params"].update(type="roller", look={"height": 1.0})
+    b["params"].update(type="roller", look={"height": low})
+    doc = _line(a, b, links=[{"source": "create_1", "target": "A"},
+                             {"source": "create_1", "target": "B"},
+                             {"source": "A", "target": "dispose_1"},
+                             {"source": "B", "target": "dispose_1"}])
+    assert codes(doc) == ([("W_CONVEYOR_OVERLAP", "A", "B")] if overlaps else [])
+
+
+@pytest.mark.parametrize("b_from_end, through, overlaps", [
+    (True, True, False),        # one two-way conveyor: into M east from 0, out of M west from 5
+    (True, False, True),        # the same two pieces, unrelated: a head-on pair
+    (False, True, True),        # both run east: two belts on one line
+])
+def test_a_way_in_and_out_laid_end_to_end_is_one_two_way_conveyor(b_from_end, through, overlaps):
+    """D1956: A runs 5 m east from (0, 0) into a machine M; B runs 5 m on the same line, from
+    (5, 0) west or from (0, 0) east, out of M (*through*) or straight from the CREATE. Only a
+    way in and a way out of one block laid exactly end to end in opposite directions share
+    their floor."""
+    a = piece("A", [{"straight": 5.0}])
+    b = piece("B", [{"straight": 5.0}], *((5.0, 0.0, 180.0) if b_from_end else (0.0, 0.0, 0.0)))
+    machine = {"name": "M", "description": "M", "type": "DELAY", "position": [1, 0],
+               "params": {"distribution": "Constant", "dist_params": {"value": 1.0}}}
+    links = [{"source": "create_1", "target": "A"}, {"source": "A", "target": "M"},
+             {"source": "B", "target": "dispose_1"}]
+    links += [{"source": "M", "target": "B"}] if through else [
+        {"source": "M", "target": "dispose_1"}, {"source": "create_1", "target": "B"}]
+    doc = _line(a, b, machine, links=links)
+    assert codes(doc) == ([("W_CONVEYOR_OVERLAP", "A", "B")] if overlaps else [])

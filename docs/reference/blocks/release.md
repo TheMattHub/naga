@@ -54,6 +54,7 @@ A check of the model reports these about this block:
 | Code | Meaning |
 |---|---|
 | `E_RESOURCE_UNKNOWN` | A SEIZE/PROCESS/RELEASE block's resource_name names no declared resource or resource set. |
+| `W_LOT_DISPATCH_PLATES` | A LOT_DISPATCH plate pool that no RELEASE names, so its plates are never given back, or plate_limit with no wait_limit, where plates held by groups that each fall short of a lot stall the area for ever. |
 | `W_TRANSPORT_KEEP_UNFREED` | Nothing downstream of a TRANSPORT with keep_vehicle frees the vehicle (no RELEASE naming the fleet, no TRANSPORT on it without keep_vehicle): it waits with the part until the part leaves. |
 
 ## Example
@@ -78,7 +79,7 @@ print(int(results.kpi("resource/Dock/Total Seizes")), "seizes; each ended by the
 
 ## Used in
 
-Bundled models: [Berth: shore power](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Make-to-order line (library assets)](../../gallery/manufacturing.md) and 7 more.
+Bundled models: [Berth: shore power](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Make-to-order line (library assets)](../../gallery/manufacturing.md) and 9 more.
 
 Guides: [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md), [Resources, sets and queue disciplines](../../modelling-guide/resources-queues.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Coming from salabim](../../coming-from/salabim.md) and 4 more.
 

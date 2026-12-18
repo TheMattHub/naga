@@ -41,7 +41,7 @@ m = nb.Model(cranes=[{'name': 'Hall crane', 'runway': [0, 0, 30, 12], 'serves': 
 
 ## Used in
 
-No bundled model or guide uses it yet.
+Bundled models: [Coil yard with a gantry crane](../../gallery/logistics.md).
 
 ## See also
 

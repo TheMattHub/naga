@@ -13,6 +13,7 @@ Which family to use for a service, repair or cycle time, and why.
 - [How do I keep a skewed time between a minimum and a maximum?](bounded-yield.md)
 - [How do I use a histogram from a time study as a service time?](histogram-times.md)
 - [How do I model a time that is a fixed part plus a random part?](formula-time.md)
+- [How do I build a manual task time from its elements?](labour-elements.md)
 - [How do I stop a cycle time from going negative?](bounded-cycle.md)
 - [How do I model a correction time that grows with a positioning error?](positioning-error.md)
 - [What happens to a queue when service times have wild outliers?](wild-outliers.md)

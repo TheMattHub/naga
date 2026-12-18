@@ -189,6 +189,17 @@ def _connections_file(tmp_path, connections, **top):
     return path
 
 
+def test_confine_plan_names_a_plan_only_inside_the_models_folder(tmp_path):
+    model = tmp_path / "m.json"
+    (tmp_path / "plan.png").write_bytes(b"x")
+    assert netguard.confine_plan("plan.png", model) == (tmp_path / "plan.png").resolve()
+    assert netguard.confine_plan(str(tmp_path / "plan.png"), model) == (tmp_path / "plan.png").resolve()
+    assert netguard.confine_plan(None, model) is None and netguard.confine_plan("plan.png", None) is None
+    # An escape by `..`, an absolute path elsewhere and a UNC path are None, never an error.
+    for plan in ("../plan.png", str(tmp_path.parent / "plan.png"), r"\\host\share\p.png"):
+        assert netguard.confine_plan(plan, model) is None, plan
+
+
 def test_a_connections_file_defines_where_a_live_source_may_connect(tmp_path, monkeypatch):
     monkeypatch.setenv("PLANT_MES_TOKEN", "t0k3n-Canary")
     monkeypatch.setenv("LINE_PASSWORD", "p4ss-Canary")
@@ -586,3 +597,70 @@ def test_naga_bind_prints_which_permission_is_missing_and_who_grants_it(tmp_path
     out = capsys.readouterr().out
     assert "E_DATA_NETWORK_REFUSED: binding 'servers': network access is off" in out
     assert f"    hint: {netguard._HUMAN_HINT}" in out
+
+
+def test_a_model_with_a_unc_plan_gets_the_network_case_with_no_stat(tmp_path, monkeypatch):
+    # #2365 (shipped here because tests/regressions/ is not): a stat on a share is an SMB connection.
+    from pathlib import Path
+
+    import nagasim
+    from nagasim.core.document import ModelDocument
+    layout = json.loads((Path(nagasim.__file__).parent / "models" / "test_line.json")
+                        .read_text(encoding="utf-8"))
+    layout["background"] = {"path": r"\\host\share\p.png"}
+    model = tmp_path / "plan.json"
+    model.write_text(json.dumps(layout), encoding="utf-8")
+    touched = []
+
+    def spy(real):
+        def wrapper(path, *args, **kwargs):
+            if "host" in str(path):
+                touched.append(str(path))
+            return real(path, *args, **kwargs)
+        return wrapper
+
+    for owner, name in ((os, "stat"), (os, "lstat"), (os.path, "exists"), (os.path, "isfile")):
+        monkeypatch.setattr(owner, name, spy(getattr(owner, name)))
+    found = [p for p in ModelDocument.load(str(model)).problems() if p.code == "W_BACKGROUND_MISSING"]
+    assert touched == [] and len(found) == 1 and found[0].fields["case"] == "network", touched
+
+
+
+@pytest.mark.parametrize("path, folder, outside", [
+    (r"C:\plans\p.png", r"\\srv\share\m", False),            # local: not a network question
+    (r"\\srv\share\m\p.png", r"\\srv\share\m", False),       # beside the model on its share
+    (r"\\srv\share\m\sub\p.png", r"\\srv\share\m", False),
+    ("//SRV/Share/M/p.png", r"\\srv\share\m", False),         # separators and case
+    (r"\\other\share\m\p.png", r"\\srv\share\m", True),      # another host
+    (r"\\srv\share\m2\p.png", r"\\srv\share\m", True),       # a sibling folder sharing the prefix
+    (r"\\srv\share\m\..\..\x\p.png", r"\\srv\share\m", True),  # out by `..`
+    (r"\\?\UNC\srv\share\m\p.png", r"\\srv\share\m", True),  # device spellings, always
+    (r"\\.\pipe\p", r"\\srv\share\m", True),
+    (r"\\srv\share\m\p.png", r"C:\models", True),            # a local model names a share
+    (r"\\srv\share\m\p.png", None, True),                    # no model file
+])
+def test_2369_a_network_path_counts_only_inside_the_models_folder(path, folder, outside):
+    assert netguard.network_path_outside(path, folder) is outside
+
+
+def test_2369_a_plan_beside_a_model_on_a_share_is_checked(monkeypatch):
+    # #2369: the share the model was opened from is read; its plan's warning is "missing", not "network".
+    from pathlib import Path
+
+    from nagasim.core.document import ModelDocument
+    doc = ModelDocument()
+    doc.path = Path(r"\\srv\share\m\model.json")
+    doc.set_background({"path": "plan.png"})
+    checked = []
+    monkeypatch.setattr(Path, "exists", lambda self: checked.append(str(self)) or False)
+    assert doc.background_abs_path() == Path(r"\\srv\share\m\plan.png")
+    found = [p for p in doc.problems() if p.code == "W_BACKGROUND_MISSING"]
+    assert [p.fields["case"] for p in found] == ["missing"] and checked == [r"\\srv\share\m\plan.png"]
+    monkeypatch.setattr(Path, "exists", lambda self: checked.append(str(self)) or True)  # drawn; pages leave it out
+    found = [p for p in doc.problems() if p.code == "W_BACKGROUND_MISSING"]
+    assert [p.fields["case"] for p in found] == ["share"]
+    doc.set_background({"path": r"\\other\share\plan.png"})
+    checked.clear()
+    found = [p for p in doc.problems() if p.code == "W_BACKGROUND_MISSING"]
+    assert doc.background_abs_path() is None and checked == []
+    assert [p.fields["case"] for p in found] == ["network"]

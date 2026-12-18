@@ -27,6 +27,7 @@ A scenario is a list of overrides applied in order to the base model. An overrid
 |---|---|---|---|---|---|
 | `bottleneck` | boolean |  | `false` |  | Collect per-resource ACTIVE intervals for the Roser bottleneck analyser ("bottleneck_summary"). Off by default: the intervals cost memory proportional to the event count. |
 | `schedule` | boolean |  | `false` |  | Record one row per resource hold ("schedule_log") for the schedule Gantt and the plan export. Off by default; forced on in deterministic mode ("simulation.deterministic"). |
+| `wip_by_type` | boolean |  | `false` |  | Count the items in the system per entity type, a batch or lot as its members ("wip_summary": time-weighted average and maximum after the warm-up, and the total). Off by default: it costs a count on every entity's entry and exit. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
 
@@ -44,6 +45,8 @@ m = nb.Model(outputs={'bottleneck': True})
 ```
 
 ## Used in
+
+Bundled models: [Test plant (push against CONWIP release)](../../gallery/manufacturing.md).
 
 Guides: [Costing](../../modelling-guide/costing.md).
 

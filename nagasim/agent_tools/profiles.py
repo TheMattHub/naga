@@ -3,7 +3,8 @@
 Every tool's description is part of each turn an agent pays for, and a smaller list gives
 better tool picks than all of them. A profile only chooses WHICH registered tools a session
 publishes: names, arguments and answers are the ones `agent_tools.TOOLS` has, and the choice is
-the human's start flag, never a tool argument. `all` (every tool) stays the default.
+the human's start flag, never a tool argument. `study` is the default of `naga mcp` (D1990,
+was `all`); `--tools all` publishes every tool.
 
 Data only, no imports: a profile may name a tool a product registers; the engine's server
 publishes the names it has. `tests/test_mcp_server.py` checks every name is registered.
@@ -13,7 +14,7 @@ from __future__ import annotations
 # What a small local model is offered (D179; reshaped after the LLM study, D396): the whole
 # model in one write instead of block by block, since every tool's description is re-read on
 # every turn and every round trip re-reads the conversation. update_block stays for a small
-# change to an open model. `assistant` imports it from here.
+# change to an open model. `benchmarks/llm_study` reads it from here.
 COMPACT_TOOL_NAMES = frozenset({
     "get_model_format", "write_model", "update_block", "run_model", "get_kpi_table"})
 
@@ -27,10 +28,10 @@ BUILD = COMPACT | {
     "new_model", "list_models", "get_model_summary", "undo", "redo", "import_sd_model",
     "apply_edits", "add_block", "remove_blocks", "connect", "disconnect", "reorder_branches",
     "set_resources", "set_calendar", "set_entity_types", "set_simulation_settings",
-    "set_sd_settings", "set_item_code", "set_model_info", "set_view", "list_chart_cards", "view_chart", "auto_layout", "place_piece", "place_feeder", "place_transfer", "get_ports", "check_layout", "set_layout", "get_record_schema", "list_records",
-    "upsert_record", "remove_record", "generate_pallet_layer", "list_block_types",
-    "describe_block_type", "list_distributions", "describe_distribution", "get_expression_help",
-    "validate_model", "check_draft", "view_model", "list_chart_cards", "view_chart"}
+    "set_sd_settings", "set_item_code", "set_model_info", "set_view", "auto_layout", "place_piece",
+    "place_feeder", "place_transfer", "get_ports", "check_layout", "set_layout", "list_records",
+    "upsert_record", "remove_record", "generate_pallet_layer", "list_distributions",
+    "get_expression_help", "validate_model", "check_draft", "view_model", "list_chart_cards", "view_chart"}
 
 # Run a finished model and read the answer: scenarios, precision, checks, the run debugger.
 RUN = frozenset({
@@ -47,8 +48,9 @@ STUDY = frozenset({
     "study_view", "study_show", "study_page_html", "study_sensitivity", "study_extensions",
     "study_animation", "study_writeup", "study_slides",
     "open_model", "save_model", "validate_model", "run_model", "get_kpi_table",
-    "run_scenarios", "upsert_scenario", "optimize", "calibrate", "evaluate_policy",
-    "fit_surrogate", "export", "view_model", "get_model_format", "find_tool"})
+    "run_scenarios", "upsert_scenario", "optimize", "calibrate",
+    "fit_surrogate", "export", "view_model", "get_model_format", "find_tool",
+    "auto_layout", "check_layout"})      # the study guide tidies and checks the layout it builds
 
 # A live twin: plant data in, forecast and recommendations out (the product adds its MES tools).
 TWIN = frozenset({

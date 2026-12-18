@@ -41,7 +41,7 @@ Every run fills `system` and `entity_summary` (see the [KPI reference](../kpis.m
 | Frame | Columns |
 |---|---|
 | [`resource_summary`](../kpis.md#resource_summary) | `Run`, `Resource`, `Total Seizes`, `Usage % (snapshot)`, `Idle %`, `Scheduled Capacity Avg`, `Down %`, `Busy Cost`, `Idle Cost`, `Usage Cost`, `Total Cost`, `Queue Length Avg`, `Queue Length Max`, `Queue Length at End`, `Queue Length Mode`, `Queue Length Mode %`, `Queue Len P95`, `Queue Len P99`, `Queue Len Std`, `Time in Queue Avg`, `Time in Queue Avg (incl. waiting)`, `Time in Queue Max`, `Time in Queue Mode`, `Time in Queue Mode %`, `Wait P95`, `Wait P99`, `Wait Std`, `Bottleneck Score`, `Bottleneck %` |
-| `fleet_summary` | `Run`, `Fleet`, `Vehicles`, `Trips`, `Loads per Trip`, `Distance Loaded`, `Distance Empty`, `Travel Loaded %`, `Travel Empty %`, `Load/Unload %`, `Held %`, `Idle %`, `Avg Request Wait`, `Max Request Wait` |
+| `fleet_summary` | `Run`, `Fleet`, `Vehicles`, `Trips`, `Loads per Trip`, `Distance Loaded`, `Distance Empty`, `Travel Loaded %`, `Travel Empty %`, `Load/Unload %`, `Held %`, `Idle %`, `Avg Request Wait`, `Max Request Wait`, `Traffic Wait %`, `Passing Wait %` |
 | `segment_summary` | `Run`, `Segment`, `Length`, `Traversals`, `Distance Driven`, `Wait Time`, `Max Occupancy` |
 | `material_flow_summary` | `Run`, `From`, `To`, `Entities` |
 
@@ -83,7 +83,7 @@ print(int(results.kpi("system/Total Entities Completed")), "entities reached the
 
 ## Used in
 
-Bundled models: [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md) and 7 more.
+Bundled models: [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md) and 9 more.
 
 Guides: [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Mobile cobots: machine tending](../../modelling-guide/tending.md), [Coming from Arena](../../coming-from/arena.md), [Event log to model](../../event-log-to-model.md), [Model file format](../../model-file-format.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md) and 2 more.
 

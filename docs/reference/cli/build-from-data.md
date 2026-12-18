@@ -28,7 +28,7 @@ options:
 
 ```text
 usage: naga discover [-h] [--check] [-o OUTPUT] [--report REPORT]
-                     [--format {csv,xes,xlsx}] [--sheet SHEET]
+                     [--player FILE] [--format {csv,xes,xlsx}] [--sheet SHEET]
                      [--time-unit {seconds,minutes,hours,days}]
                      [--routing {auto,markov,variants}] [--idle-waits]
                      [--case COLUMN] [--activity COLUMN] [--timestamp COLUMN]
@@ -51,6 +51,8 @@ options:
   -o OUTPUT, --output OUTPUT
                         write the draft model here (default: stdout)
   --report REPORT       write the report as JSON here
+  --player FILE         also write an HTML player of the log beside one run of
+                        the draft
   --format {csv,xes,xlsx}
                         the log's format (default: by the file's suffix)
   --sheet SHEET         the sheet of an .xlsx log (default: the first)

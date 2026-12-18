@@ -27,7 +27,7 @@ from typing import Any, Callable, overload
 from nagasim import __version__
 from nagasim._cli import (add_controllers_argument, add_max_events_argument, add_model_argument,
                           add_window_arguments, cap_before_window, load_controllers, player_recorder,
-                          recording_line, setup_cli, window_of)
+                          recording_line, setup_cli, player_options)
 from nagasim.core import initial_state, layout_checks, logic_authoring, schema
 from nagasim.core.calendar import CalendarError, model_calendar, run_horizon
 from nagasim.core import loglevels
@@ -40,6 +40,7 @@ from nagasim.core.sim_runner import Pacer, run_single_simulation
 from nagasim.core.timeunits import UNITS, units_of
 from nagasim.core.trace import TraceRecorder
 from nagasim.plugins import load_plugins
+from nagasim.procguard import exit_with_parent
 from nagasim.results import ALWAYS_KEPT, Results
 
 
@@ -373,6 +374,7 @@ def _submit(pool, task: _PoolTask, watchdog: _SpawnWatchdog | None):
 # ProcessPoolExecutor a caller passes in has no check (nothing can be attached once it is
 # built), so `new_pool` is the public way to build a checked one (D1296).
 def _worker_started(signal) -> None:
+    exit_with_parent()      # #2290: a worker whose parent died ends, whatever killed the parent
     signal.release()
 
 
@@ -1110,52 +1112,44 @@ def frames_with_rows(frames: dict, keep_empty: bool = False) -> Results:
 
 
 def summary_rows(results, *, hide_zero: bool = False) -> list[dict]:
-    """One row per system KPI: ``metric``, ``key`` (``system/<metric>``), ``mean``, ``half_width``
-    and ``ci95`` (the same 95% half-width under two names; ``half_width`` goes at the next minor
-    release) and ``n``.
+    """One row per system KPI: ``key`` (``system/<metric>``), ``mean``, ``ci95`` (the 95%
+    half-width) and ``n``.
 
     *hide_zero* skips the rows `outputs.hidden_row` hides (D1251: the run's own facts, and a
     truncation flag or cost that is 0 in every replication; the printed summary; ``--json``
     keeps them all).
 
     ``n`` is the number of finite replication values behind the mean;
-    ``half_width`` is NaN when that is below 2.
+    ``ci95`` is NaN when that is below 2.
     """
     from nagasim.core.outputs import hidden_row
-    from nagasim.core.stats import ci95
-    from nagasim.experiments import flatten_kpis     # late: experiments imports this module
+    from nagasim.experiments import kpi_table     # late: experiments imports this module
 
-    flat = flatten_kpis(results)
-    flat = flat[flat["KPI"].str.startswith("system/")]
-    rows = []
-    for kpi, grp in flat.groupby("KPI", sort=False):
-        metric = kpi[len("system/"):]
-        if hide_zero and hidden_row(metric, grp["Value"].tolist()):
-            continue
-        st = ci95(grp["Value"])
-        # `key` and `ci95` are the names Python uses (D1226); `metric` and `half_width` stay until
-        # the next minor release.
-        rows.append({"metric": metric, "key": kpi, "mean": st["mean"],
-                     "half_width": st["ub"] - st["mean"], "ci95": st["ub"] - st["mean"],
-                     "n": int(grp["Value"].map(math.isfinite).sum())})
-    return rows
+    return [{k: row[k] for k in ("key", "mean", "ci95", "n")}
+            for row in kpi_table(results) if row["key"].startswith("system/")
+            and not (hide_zero and hidden_row(row["key"][len("system/"):], row["values"].tolist()))]
+
+
+def _metric(row: dict) -> str:
+    return row["key"][len("system/"):]
 
 
 def replications_needed(mean: float, half_width: float, n: int, rel: float = 0.05):
-    """Replications for a 95% half-width of *rel* x |mean|, scaling this run's
-    half-width by 1/sqrt(n); None when the half-width is NaN or the mean is 0.
-    (A first-order estimate: the t quantile also shrinks as n grows.)"""
+    """Replications for a 95% half-width of *rel* x |mean| (`stats.replications_for`);
+    None when the half-width is NaN or the mean is 0. A one-shot forecast from this
+    run's spread, so it swings with the seed; `run_until_precision` runs to the target."""
     if math.isnan(half_width) or math.isnan(mean) or mean == 0:
         return None
-    return math.ceil(n * (half_width / (rel * abs(mean))) ** 2)
+    from nagasim.core.stats import replications_for
+    return replications_for(half_width, n, rel * abs(mean))
 
 
 def _precision_target(rows: list[dict]):
     """The row the 'replications for +/-5%' line is about: Avg Throughput Time,
     else the first row with a usable half-width. None when there is none."""
     usable = [r for r in rows
-              if replications_needed(r["mean"], r["half_width"], r["n"]) is not None]
-    return next((r for r in usable if r["metric"] == "Avg Throughput Time"),
+              if replications_needed(r["mean"], r["ci95"], r["n"]) is not None]
+    return next((r for r in usable if _metric(r) == "Avg Throughput Time"),
                 usable[0] if usable else None)
 
 
@@ -1164,9 +1158,9 @@ def _num(x: float) -> str:
 
 
 def _summary_text(rows: list[dict]) -> list[str]:
-    width = max([len("Metric"), *(len(r["metric"]) for r in rows)])
+    width = max([len("Metric"), *(len(_metric(r)) for r in rows)])
     lines = [f"{'Metric':<{width}}  {'Mean':>12}  {'+/-95%':>12}  {'n':>4}"]
-    lines += [f"{r['metric']:<{width}}  {_num(r['mean']):>12}  {_num(r['half_width']):>12}  "
+    lines += [f"{_metric(r):<{width}}  {_num(r['mean']):>12}  {_num(r['ci95']):>12}  "
               f"{r['n']:>4}" for r in rows]
     return lines
 
@@ -1227,14 +1221,14 @@ def main(argv=None) -> int:
     parser.add_argument("--export", action="append", default=[], metavar="FORMAT:PATH",
                         help="write with a registered exporter, e.g. "
                              "json:out.json; repeatable. See nagasim.exporters.EXPORTER_REGISTRY "
-                             "for the built-in formats (xlsx/csv/html/json/player) plus any "
-                             "plugin ones")
+                             "for the built-in formats (xlsx/csv/html/json/player/gltf) plus any "
+                             "plugin ones; gltf writes the run as an animated 3D .glb")
     parser.add_argument("--player", metavar="PATH",
                         help="write a shareable HTML player of the first replication here: one "
                              "self-contained file that replays the run in a browser, with no "
                              "server (the same as --export player:PATH)")
-    add_max_events_argument(parser)
-    add_window_arguments(parser)
+    add_max_events_argument(parser, "--player or --export gltf:PATH")
+    add_window_arguments(parser, "--player or --export gltf:PATH")
     parser.add_argument("--asked", metavar="FILE",
                         help="with --player or --export player:PATH: " + ASKED_HELP)
     parser.add_argument("--lang", choices=("en", "it"), default="en",
@@ -1310,27 +1304,19 @@ def main(argv=None) -> int:
         print(unknown)
         return 2
     players = [spec.partition(":")[2] for spec in exports if spec.startswith("player:")]
-    for flag, value in (("--max-events", args.max_events), ("--from", args.window_from),
-                        ("--to", args.window_to)):
-        if value is not None and not players:
-            print(f"{flag}: it sets the player's recording: pass --player PATH too")
-            return 2
-    window = None
-    if args.window_from is not None or args.window_to is not None:
+
+    def run_end():
         try:
-            run_end = float(run_settings(model, None, args.warmup, args.run_length)[2] or 0) or None
+            return float(run_settings(model, None, args.warmup, args.run_length)[2] or 0) or None
         except (ValueError, ModelValidationError):
-            run_end = None          # the run itself refuses it, in its own words
-        try:
-            window = window_of(args, run_end)
-        except ValueError as exc:
-            print(exc)
-            return 2
+            return None         # the run itself refuses it, in its own words
+
+    window, problem = player_options(args, bool(players), run_end, has_gltf=_uses_trace(exports))
+    if problem:
+        print(problem)
+        return 2
     asked = None
     if args.asked:
-        if not any(spec.startswith("player:") for spec in exports):
-            print("--asked: it feeds a player's trust card: pass --player PATH too")
-            return 2
         try:            # read before the run, so a refused file costs no run
             asked = read_asked(args.asked)
         except netguard.GuardError as exc:
@@ -1368,7 +1354,7 @@ def main(argv=None) -> int:
         rows = summary_rows(results, hide_zero=not args.as_json)
         target = _precision_target(rows)
         needed = None if target is None else replications_needed(
-            target["mean"], target["half_width"], target["n"])
+            target["mean"], target["ci95"], target["n"])
         found = RunChecks((), note="skipped") if args.no_checks else results.checks()
         if args.as_json:
             print(json.dumps(_json_safe({
@@ -1376,7 +1362,7 @@ def main(argv=None) -> int:
                 **({"problems": [p.as_dict() for p in results.run_problems]}
                    if results.run_problems else {}),
                 "replications": None if target is None else {
-                    "metric": target["metric"], "n": target["n"], "needed": needed}}),
+                    "metric": _metric(target), "n": target["n"], "needed": needed}}),
                 indent=2, default=str))
         else:
             print("\n".join(_summary_text(rows)))
@@ -1387,11 +1373,15 @@ def main(argv=None) -> int:
                 print(f"started from the state taken at {started.iloc[0]:g}")
             for line in found.lines():
                 print(f"WARN {line}")
+            if found.not_run_line():
+                print(f"NOTE {found.not_run_line()}")
             for item in results.run_problems:            # D1389: what the run raised while running
                 # the code once: the kept message ends with it, as the log line does
                 print(f"WARN {item.code}: {item.message.removesuffix(f' ({item.code})')}")
             if target is not None:
-                print(f"replications for +/-5% on {target['metric']}: {needed}")
+                # D2083: a forecast from these runs swings with the seed; say so and name the tool
+                print(f"replications for +/-5% on {_metric(target)}: {needed} "
+                      f"(estimate from {target['n']} runs; run_to_precision finds the count)")
     if results.pace is not None:
         print(f"paced at {results.pace['paced']:g}x: {results.pace['late_events']} late events, "
               f"max lag {results.pace['max_lag_s']:.3f} s",
@@ -1469,13 +1459,22 @@ def _unknown_exports(specs) -> str:
     return ""
 
 
-def _needs_trace(specs) -> bool:
-    """Whether a `--export FORMAT:PATH` entry names an exporter drawn from the run's
-    recorded trace (D201)."""
+def _exporters(specs):
     from nagasim.exporters import EXPORTER_REGISTRY
 
     found = (EXPORTER_REGISTRY.get(spec.partition(":")[0]) for spec in specs)
-    return any(exporter is not None and exporter.needs_trace for exporter in found)
+    return [exporter for exporter in found if exporter is not None]
+
+
+def _needs_trace(specs) -> bool:
+    """Whether a `--export FORMAT:PATH` entry names an exporter drawn from the run's
+    recorded trace (D201)."""
+    return any(exporter.needs_trace or exporter.uses_trace for exporter in _exporters(specs))
+
+
+def _uses_trace(specs) -> bool:
+    """Whether an entry names an exporter that takes the recorded trace and `--from/--to` (D2101)."""
+    return any(exporter.uses_trace for exporter in _exporters(specs))
 
 
 def _run_export(spec: str, results, model_path: str, layout=None, trace=None, asked=None,
@@ -1493,7 +1492,11 @@ def _run_export(spec: str, results, model_path: str, layout=None, trace=None, as
         return
     # Only an exporter that asks for the trace is given it (D201): a plugin's writer
     # may take no keyword it does not know.
-    extra = {"trace": trace} if exporter.needs_trace else {}
+    extra = {"trace": trace} if exporter.needs_trace or exporter.uses_trace else {}
+    if exporter.uses_trace:     # D2101: the window and the model's folder (meshes, floor plan) reach it too
+        extra["model_path"] = model_path
+        if window is not None:
+            extra["window"] = window
     if asked is not None and fmt == "player":
         extra["asked"] = asked
     layout = _layout(layout, model_path)

@@ -28,6 +28,9 @@ class Entity:
     # one by hand: it draws from the newest context's sequence (`build_context` points
     # this at it), so it never collides with the entities that context's blocks create.
     detached_ids = itertools.count(1)
+    # The name of the failure that ended its service with interrupt "leave" (D1979), else "":
+    # a class default, so `entity.failed` reads on every entity and no record copies it.
+    failed = ""
 
     def __init__(self, entity_id: int | None = None):
         self._id = next(Entity.detached_ids) if entity_id is None else entity_id

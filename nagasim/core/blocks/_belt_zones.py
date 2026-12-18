@@ -262,10 +262,18 @@ class BeltZones:
     def zone_dieback_time(self) -> list:
         """Per zone, zone 1 at the exit: the time a part's front stood in it (D1356), since
         the warm-up, the stands still open counted to now."""
+        return self.zone_dieback_until()
+
+    def zone_dieback_until(self, t_end=None) -> list:
+        """`zone_dieback_time` with the open stands counted to *t_end*, the window's end, which
+        the summary passes: the clock stops at the last event, short of the limit at `kpi`
+        level (#2362, as #2334). None reads the clock."""
         out = list(self.belt._zone_dieback)
         if not self.belt._zone_count or not self.belt._zone_chain:
             return out
-        now = self.belt.env.now
+        # `_zone_walk` reads t_end, `_zone_standing` and `_zone_crossing` the clock: the same,
+        # as no event falls between the clock and the window end at a run's end.
+        now = self.belt.env.now if t_end is None else t_end
         open_ = [entry[2][:3] for entry in self.belt._zone_chain if entry[2] is not None]
         if self.belt._exit_since is not None and now - self.belt._exit_since > _EPS:
             open_.append((self.belt._length, self.belt._exit_since, now))

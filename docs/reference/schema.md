@@ -3,7 +3,7 @@
 
 # Model file format (generated)
 
-Current schema version: **33** (`nagasim/core/schema/migrate.py`). See [Model file format](../model-file-format.md) for the full field-by-field guide; this page is the generated top-level key list. `naga schema` prints the whole JSON Schema; a file saved by an older version is migrated forward when it is read.
+Current schema version: **34** (`nagasim/core/schema/migrate.py`). See [Model file format](../model-file-format.md) for the full field-by-field guide; this page is the generated top-level key list. `naga schema` prints the whole JSON Schema; a file saved by an older version is migrated forward when it is read.
 
 ## Top-level keys
 
@@ -32,6 +32,7 @@ Current schema version: **33** (`nagasim/core/schema/migrate.py`). See [Model fi
 | `pallet_patterns` | Pallet patterns: the pallet, the item, layer layouts and how they stack, and the limits that close a pallet; named by a carrier BATCH's `pattern`. |
 | `zones` | Safety zones: a network node and a radius that a MOTION block's or a tending group's `zone.name` binds to; a worker inside slows the robot to its collaborative speed. |
 | `chargers` | Chargers and battery-swap stations at network nodes, used by fleets that declare a `battery`. |
+| `storage` | Storage aisles: a rack of bays, levels and slots served by one crane fleet between an input/output node and the rack node, with the storage rule that picks a slot. |
 | `auxiliaries` | Named expressions read by AUX("name"), evaluated on read. |
 | `delays` | Delays read by DELAY("name"): input, delay time, kind and order. |
 | `subscripts` | Dimensions: a record with "dims" is flattened into one record per element. |
@@ -94,6 +95,7 @@ A `signals` entry:
 | `blocks` | Plant value -> block. |
 | `gone` | Values that end the entity (a null always does). |
 | `merged` | Values that take it into a batch. |
+| `away` | Values that say it is in no block for now, as a case between two activities of an event log. |
 | `type` | The entity type of what this signal names. |
 | `type_field` | The cell of a row that holds the product. |
 | `attributes` | "at": cell of a row -> the entity attribute its number sets. |

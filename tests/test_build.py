@@ -24,12 +24,6 @@ def _built(code: str) -> nb.Model:
     return namespace["m"]
 
 
-@pytest.mark.parametrize("path", MODELS, ids=lambda p: p.stem)
-def test_build_of_export_is_fmt_for_every_bundled_model(path):
-    assert (modelfmt.dumps(_built(nb.export_python(path)).to_dict())
-            == modelfmt.dumps(modelfmt.minimal(path)))
-
-
 def test_every_block_type_has_a_method_named_after_it_and_none_hides_one():
     m = nb.Model()
     for name, spec in BLOCK_REGISTRY.items():

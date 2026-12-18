@@ -29,7 +29,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
-from nagasim import pagefmt, pagetext, player
+from nagasim import fileio, pagefmt, pagetext, player
 from nagasim.core import plainlines, tape
 from nagasim.core.playback import Timeline
 from nagasim.core.timeunits import UNITS
@@ -893,11 +893,9 @@ class Page:
         """Replace the page with this step's, or leave it as it was. Returns what to say
         about the file when that CHANGED, else None: a refusal once, not at every step for
         as long as a reader holds the file, and once that it is written again."""
-        from nagasim import twin        # late: `twin` starts this module from its command
-
         text, name = self.build(doc, events), self.path.name
         try:
-            twin.write_text(self.path, text,
+            fileio.write_text(self.path, text,
                             level=logging.WARNING if self._refused is None else logging.DEBUG)
         except OSError as exc:
             was, self._refused = self._refused, str(exc)

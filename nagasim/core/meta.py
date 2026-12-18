@@ -3,8 +3,9 @@
 An optional `meta` on a block (a submodel definition's too), a resource, a schedule, a table, a
 failure, a distribution object (a failure's uptime/downtime, a link delay) and the model's top
 level: `{"status": "data"|"uncertain"|"assumed", "source": str, "note": str}`, extra string
-keys kept. The engine never reads it, the document keeps it as written, and a bad one is one
-W_META warning, never an error, so a file a tool wrote with a faulty `meta` still runs.
+keys kept. A run never reads it, the document keeps it as written, and a bad one is one
+W_META warning, never an error, so a file a tool wrote with a faulty `meta` still runs. The trust
+card counts the statuses (`marks`, D2111) and shows only the counts, never a source or a note.
 `meta` is data only: no key names a path or a URL that anything reads.
 """
 from __future__ import annotations
@@ -13,7 +14,7 @@ import copy
 import json
 
 __all__ = ["STATUSES", "EDITED_KEY", "EDITED_VALUE", "MAX_CHARS", "HOVER_CHARS", "SECTIONS", "fault", "hover_lines", "holders",
-           "stripped"]
+           "parts", "marks", "stripped"]
 
 STATUSES = ("data", "uncertain", "assumed")
 # The mark the editor sets on a part a person changed by hand (product/ui/handedit.py).
@@ -77,17 +78,26 @@ def holders(layout: dict):
     saved: a flattened instance is not walked again."""
     if "meta" in layout:
         yield layout, "", "the model", None
+    for found in parts(layout):
+        if "meta" in found[0]:
+            yield found
+
+
+def parts(layout: dict):
+    """`(part, at, where, block)` for every part of *layout* that may carry a `meta`, marked or
+    not: blocks and link delays (submodel definitions' too), the records of SECTIONS and a
+    failure's uptime and downtime; `holders` keeps those that carry one, plus the top level."""
     scopes = [("", "", layout.get("blocks"), layout.get("links"))] + [
         (f"/submodels/{name}", f"submodel {name} ", d.get("blocks"), d.get("links"))
         for name, d in (layout.get("submodels") or {}).items() if isinstance(d, dict)]
     for at, prefix, blocks, links in scopes:
         for i, block in enumerate(blocks if isinstance(blocks, list) else ()):
-            if isinstance(block, dict) and "meta" in block:
+            if isinstance(block, dict):
                 name = block.get("name")
                 yield block, f"{at}/blocks/{i}", f"{prefix}block {name}", None if at else name
         for i, link in enumerate(links if isinstance(links, list) else ()):
             delay = link.get("delay") if isinstance(link, dict) else None
-            if isinstance(delay, dict) and "meta" in delay:
+            if isinstance(delay, dict):
                 yield (delay, f"{at}/links/{i}/delay",
                        f"{prefix}link {link.get('source')} -> {link.get('target')} delay", None)
     for section, word in SECTIONS:
@@ -95,12 +105,23 @@ def holders(layout: dict):
         for i, rec in enumerate(records if isinstance(records, list) else ()):
             if not isinstance(rec, dict):
                 continue
-            if "meta" in rec:
-                yield rec, f"/{section}/{i}", f"{word} {rec.get('name')}", None
+            yield rec, f"/{section}/{i}", f"{word} {rec.get('name')}", None
             for side in ("uptime", "downtime") if section == "failures" else ():
                 dist = rec.get(side)
-                if isinstance(dist, dict) and "meta" in dist:
+                if isinstance(dist, dict):
                     yield dist, f"/{section}/{i}/{side}", f"failure {rec.get('name')} {side}", None
+
+
+def marks(layout: dict) -> dict[str, int]:
+    """{"data", "uncertain", "assumed", "unmarked"}: how many of the model's `parts` carry each
+    status, and how many carry none (no `meta`, or one without a valid status), D2111. Fleets,
+    levels and other sections cannot carry a mark, so they are not counted."""
+    out = dict.fromkeys((*STATUSES, "unmarked"), 0)
+    for part, *_rest in parts(layout):
+        meta = part.get("meta")
+        status = meta.get("status") if isinstance(meta, dict) else None
+        out[status if status in STATUSES else "unmarked"] += 1
+    return out
 
 
 def stripped(layout: dict) -> dict:

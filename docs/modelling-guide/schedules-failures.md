@@ -42,8 +42,10 @@ or fails.
 
 Blockers are invisible to every statistic -- `NQ`/`NR`/`MR` and set selection see only the *net*
 values (units not currently blocked). Utilization (`Usage % (snapshot)`) divides busy time by the
-*scheduled* (available) capacity, so time a resource spends off-shift or down never dilutes it; use
-`Scheduled Capacity Avg` and `Down %` to see the schedule/failure effect directly.
+capacity in force -- what the schedule puts in force, down units included -- so time off shift never
+dilutes it and `Usage %`, `Idle %` and `Down %` sum to 100; `Down %` counts a unit from when a
+failure takes it (under the WAIT rule, when its job ends). Use `Scheduled Capacity Avg` to see the
+schedule's effect directly.
 
 ## Run length
 

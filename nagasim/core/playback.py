@@ -82,7 +82,11 @@ class Timeline:
 
       entity_created(t, block=B)          the entity enters B at t
       entity_moved(t, block=B, target=C)  it leaves the block it is in and
-                                          enters C at t (transfer is instant)
+                                          enters C at t (transfer is instant);
+                                          C = "" is no block the trace shows (a
+                                          case between two activities of a
+                                          recorded log, D2113), and a move from
+                                          "" brings it back: no trip either way
       entity_disposed(t)                  its life ends at t
       entity_absorbed(t)                  it stops being a part of its own (a
                                           BATCH or MATCH took it into a batch, a
@@ -398,6 +402,7 @@ class Timeline:
                              for unit, (t0, span, unloading) in self._handling.items()
                              if t < t0 + span},
                 "carriers": dict(self._carriers),
+                "aboard": self._aboard_state(t),
                 "placed": dict(self._placed),
                 "departures": dict(self._departures), "departed": dict(self._departed),
                 "disposed": dict(self._disposed),
@@ -502,6 +507,9 @@ class Timeline:
         self._spans: dict[tuple, tuple] = {}        # (fleet, unit) -> (from, to) of a spaced leg (D1731)
         self._lanes: dict[tuple, tuple] = {}        # (fleet, unit) -> (offset, taper) on a lane (D1742)
         self._carriers: dict[tuple, int] = {}       # #1470: (fleet, unit) -> the entity holding it
+        # D1959: (fleet, unit) -> {entity: [nest, in the arm from, off it at]} of the parts
+        # riding a vehicle (a traced ride names its fleet and unit).
+        self._aboard: dict[tuple, dict[int, list]] = {}
         # Per-block occupants in arrival order (dict: insertion-ordered, O(1)
         # removal) -- queues() filters out the in-service ones on read.
         self._block_order: dict[str, dict[int, None]] = {}
@@ -598,6 +606,8 @@ class Timeline:
                                                  (), e.branch, e.duration)
         elif e.kind == "tend":
             self._tends[(e.target, e.entity_id)] = (e.t, e.duration, e.resource, e.state)
+            if e.state == "place":
+                self._in_arm((e.target, e.entity_id), e.t, e.t + e.duration)
         elif e.kind == "agent_moved":
             # PHASE5 AB-3: one motion segment; a zero-length one (placement, or
             # a move_to landing exactly at its own start) is a stationary
@@ -636,6 +646,8 @@ class Timeline:
                 self._in_transit[e.entity_id] = (e.block, e.target, e.t,
                                                  e.travel or e.duration, e.e_type, tuple(e.path),
                                                  e.branch, e.duration)
+                if getattr(e, "unit", -1) >= 0 and getattr(e, "resource", None):
+                    self._board((e.resource, e.unit), e)
             elif e.target:
                 self._enter(e.entity_id, e.e_type, e.target)
         elif e.kind == "entity_disposed":
@@ -679,6 +691,35 @@ class Timeline:
                 # blocked and one working (PHASE4 T5).
                 held = self._resource_blocked.get(e.resource, 0) + (1 if e.value else -1)
                 self._resource_blocked[e.resource] = max(held, 0)
+
+    def _board(self, unit: tuple, e) -> None:
+        """D1959: a part rides a vehicle from now: it takes the vehicle's lowest free nest for
+        its whole ride, is in the arm from the end of its drive (`travel`, its unload) and off
+        the vehicle at the end of its ride."""
+        held = {eid: entry for eid, entry in self._aboard.get(unit, {}).items()
+                if entry[2] > e.t and eid != e.entity_id}
+        taken = {entry[0] for entry in held.values()}
+        nest = next(n for n in range(len(held) + 1) if n not in taken)
+        held[e.entity_id] = [nest, e.t + (e.travel or e.duration), e.t + e.duration]
+        self._aboard[unit] = held
+
+    def _in_arm(self, unit: tuple, t: float, until: float) -> None:
+        """A cobot's place (D1959): the part whose ride ended as it got here (a placed part is
+        the station's from the start of its place) stays in the arm until the place ends."""
+        held = self._aboard.get(unit) or {}
+        ended = [(entry[2], eid) for eid, entry in held.items()
+                 if entry[1] >= entry[2] and entry[2] <= t + 1e-9]
+        if ended:
+            held[max(ended)[1]][2] = until
+
+    def _aboard_state(self, t: float) -> dict:
+        """`{(fleet, unit): {entity: (nest, in the arm)}}` at *t* (D1959)."""
+        out = {}
+        for unit, held in self._aboard.items():
+            now = {eid: (nest, t >= hand) for eid, (nest, hand, end) in held.items() if t < end}
+            if now:
+                out[unit] = now
+        return out
 
     def _enter(self, entity_id: int, e_type: str, block: str) -> None:
         self._entities[entity_id] = (block, e_type)

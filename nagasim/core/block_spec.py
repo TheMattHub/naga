@@ -9,13 +9,13 @@ keeps working for every existing importer.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from nagasim.core.timeunits import UNIT_QUANTITIES
 
 __all__ = ["ParamSpec", "BlockSpec", "DIST_PARAMS", "STATION_PARAM", "QUEUE_PARAMS", "HOLD_SPACE_PARAMS",
-           "WORKER_PARAMS", "WORKER_BLOCKED_MODES", "WORKER_WHEN_BLOCKED", "KINDS"]
+           "WORKER_PARAMS", "WORKER_BLOCKED_MODES", "WORKER_WHEN_BLOCKED", "WITH_RESOURCES", "KINDS"]
 
 KINDS = ("number", "integer", "distribution", "expression", "table", "text", "bool", "date",
          "choice")
@@ -42,6 +42,9 @@ class ParamSpec:
     unit_key: str | None = None
     # True when `min` itself is refused (a speed, a step: "> 0"); the schema's exclusiveMinimum.
     min_exclusive: bool = False
+    # The param's own JSON Schema, for a shape the generic kinds cannot say (a block declares it
+    # beside the param, so modelschema names no block, D1935); None = built from the fields above.
+    schema: dict | None = field(default=None, compare=False, hash=False)
 
     @property
     def field_kinds(self) -> tuple:
@@ -75,7 +78,7 @@ class BlockSpec:
     multi_output: bool = False
     # ARCH-REVIEW B3: the per-type facts ui/style.py used to keep in its own
     # BLOCK_FAMILY/_SHAPES tables, now declared once with the type itself.
-    # `family` picks the palette fill (ui/style.FAMILY_FILLS); "" (a plugin
+    # `family` picks the palette fill (scene/fills.FAMILY_FILLS); "" (a plugin
     # that only sets `ui` above, or forgets both) falls back to "container"
     # there rather than raising a KeyError. `shape` is the outline
     # (ui/style.block_path); "" means "rect", the plain block outline.
@@ -217,3 +220,14 @@ QUEUE_PARAMS = (
                           "one of seconds/minutes/hours/days.",
               quantity="none", kinds=("choice",)),
 )
+
+# Several resources in one seize (SEIZE and PROCESS): a station and its test equipment start
+# a job together or not at all.
+WITH_RESOURCES = ParamSpec(
+    "with_resources", list, [],
+    description="Resources or resource sets seized together with resource_name, one unit of "
+                "each: the seize takes them all in the same instant or waits holding none. "
+                "A set gives one free member by its own rule. Releasing resource_name gives "
+                "every unit of the group still held back; releasing a listed one alone frees "
+                "only it. One unit each (quantity 1), no preemption.",
+    quantity="none")

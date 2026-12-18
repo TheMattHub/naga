@@ -30,7 +30,9 @@ network-motion fleet (not a gantry, not a worker fleet) holds room on the floor:
   still touching it are passed in one go; a node driven through is taken with the stretch beyond
   it that touches it, on through the next node when that stretch ends on its approach (D1743,
   D1747). A drive into a dead end whose spur has no slot clear of both ends takes the room of
-  the junction in front of it with the spur and the bay, so it never shuts in the vehicle there.
+  the junction in front of it with the spur and the bay, so it never shuts in the vehicle there;
+  one that starts on that junction turns off it and back first, off the bay vehicle's way out,
+  and may wait on a dead end it turns back at (`MoverFleet._clear_junction`, #2256, D2025-D2026).
 * **Idle vehicles yield.** A free idle vehicle standing in the way of a request (when the wait
   begins, or when it goes idle later) heads for the nearest free node clear of the room asked
   for, by a way that does not cross the asker's own room, and stops at the first node on that
@@ -59,6 +61,10 @@ __all__ = ["Lanes", "Spacing", "lane_shift", "Stop", "DEFAULT_LENGTH_M", "WIDTH_
 DEFAULT_LENGTH_M = 2.4      # a fleet's `length_m` when it gives none (the floor plan's marker)
 WIDTH_SHARE = 0.45          # a fleet's width when it gives no `width_m`, as the 3D box is drawn
 _EPS = 1e-6
+# #2306: two segments meet straight on where their directions differ by less than this.
+STRAIGHT_COS = math.cos(math.radians(5.0))
+# #2306: a leg's taper (`y1`) plus these marks an end where the vehicle keeps its lane.
+KEEP_IN, KEEP_OUT = 2.0, 4.0
 
 
 def spacing_spec(section) -> dict | None:
@@ -119,6 +125,30 @@ class Lanes:
             return 0.0, 0.0
         return self.lane_width[seg.index] / 2.0 / self.scale, 1.0 / self.cuts[seg.index]
 
+    def lane_on(self, path, segments, j: int) -> tuple[float, float]:
+        """`lane` of the leg on segment *j* of a drive along *path*, its taper plus `KEEP_IN`
+        and `KEEP_OUT` where the drive comes in or goes on straight, in a lane of the same
+        offset: the vehicle keeps its lane through that node and eases only where it turns,
+        starts or stops (#2306; eased at every node, it wove along an aisle of junctions)."""
+        offset, taper = self.lane(segments[j])
+        if not offset:
+            return offset, taper
+        if j > 0 and self._straight(path, segments, j - 1, offset):
+            taper += KEEP_IN
+        if j + 1 < len(segments) and self._straight(path, segments, j, offset):
+            taper += KEEP_OUT
+        return offset, taper
+
+    def _straight(self, path, segments, j: int, offset: float) -> bool:
+        """Whether segments *j* and *j* + 1 of *path* meet straight on, both in lanes *offset*
+        to the right."""
+        if any(abs(self.lane(seg)[0] - offset) > _EPS for seg in segments[j:j + 2]):
+            return False
+        (ax, ay), (bx, by), (cx, cy) = (self.network.point(n) for n in path[j:j + 3])
+        ux, uy, vx, vy = bx - ax, by - ay, cx - bx, cy - by
+        norm = math.hypot(ux, uy) * math.hypot(vx, vy)
+        return norm > 0.0 and (ux * vx + uy * vy) / norm >= STRAIGHT_COS
+
 
 class Spacing(Lanes):
     """The room every spaced vehicle holds on the network (see the module's docstring)."""
@@ -140,6 +170,7 @@ class Spacing(Lanes):
         self.waiting: dict = {}                # mover -> its entry in waiters
         self.starts: dict = {}                 # mover -> (segment, far node): placed on a lane
         self.fleet_of = None                   # mover -> its fleet, set by `build_fleets`
+        self.waits = None                      # the run's `TrafficWaits`, set by `build_fleets`
         self._nudge_due = False
 
     # -- geometry ------------------------------------------------------------------------------
@@ -227,6 +258,35 @@ class Spacing(Lanes):
         """Whether *node* is a dead end, entered and left along its one segment."""
         return self._shapes[("n", node)][0] == "rect"
 
+    def bay_room(self, stops) -> int | None:
+        """D1747: a drive into a dead end whose spur has no slot clear of both its ends takes the
+        room of the junction in front of it with the spur and the bay, all or none. The index of
+        the first stop of that room (the stops touching the junction that run up to it), or None
+        when the rule does not apply."""
+        if len(stops) <= 2 or not self.dead_end(stops[-1].node):
+            return None
+        jn = max(m for m in range(len(stops) - 1) if stops[m].node is not None)
+        junction, bay = ("n", stops[jn].node), ("n", stops[-1].node)
+        if any(junction not in self.conflicts[stops[m].slot] and bay not in self.conflicts[stops[m].slot]
+               for m in range(jn + 1, len(stops) - 1)):      # a place to wait on the spur
+            return None
+        # Back from the junction, not on from the start: a drive that turns off the junction and
+        # comes back (#2256) takes the room on its way back.
+        m = jn
+        while m > 0 and junction in self.conflicts[stops[m - 1].slot]:
+            m -= 1
+        return m
+
+    def shuts_in(self, mover, stops) -> bool:
+        """#2256: whether a drive into a dead end starts inside the room it must take with the
+        spur and the bay (D1747) while another vehicle keeps the bay: that vehicle leaves only
+        through the junction, so waiting there would lock the two for good."""
+        return self.bay_room(stops) == 0 and bool(self.blockers(mover, [stops[-1].slot]))
+
+    def free_for(self, mover, slot) -> bool:
+        """Whether no other vehicle keeps *mover* off *slot*."""
+        return self._free(mover, slot)
+
     def approaches(self, slot, node) -> bool:
         """Whether *slot* (inside a segment) is part of *node*'s approach: it overlaps the
         node, or a slot of another segment ending there. Lanes merging at a sharp angle touch
@@ -258,7 +318,8 @@ class Spacing(Lanes):
 
     def run_from(self, stops: list[Stop], segments, k: int) -> list[int] | None:
         """The stop indices a vehicle about to move onto stop *k* must reserve at once: from *k*
-        through the far node of the next one-lane run (consecutive `single_track` segments), when
+        through the far node of the next one-lane run (consecutive `single_track` segments, up to
+        where the drive turns back), when
         stop *k* lies on that run or on its approach where it would block the run's entry node;
         None otherwise."""
         start = None
@@ -279,6 +340,11 @@ class Spacing(Lanes):
             return None
         end = start
         while end + 1 < len(stops) and segments[stops[end + 1].j].single_track:
+            if stops[end].node is not None and segments[stops[end + 1].j] is segments[stops[end].j]:
+                # The drive turns back here (out and back off a junction, #2256): the way back is
+                # a run of its own, or the vehicle would hold its way back, and so the junction
+                # it left, before it set off.
+                break
             end += 1
         return list(range(k, end + 1))
 
@@ -402,15 +468,42 @@ class Spacing(Lanes):
         return None
 
     # -- waiting ---------------------------------------------------------------------------------
-    def wait(self, mover, slots: list, prefix: bool):
-        """Generator: wait until *mover* may take *slots* (see `grant`); returns how many."""
+    def wait(self, mover, slots: list, prefix: bool, segment=None):
+        """Generator: wait until *mover* may take *slots* (see `grant`); returns how many. The
+        wait is counted against *segment*, the one the vehicle waits to drive along (D2110)."""
         event = self.env.event()
         entry = [mover, list(slots), prefix, event, self.env.now]
+        if self.waits is not None and segment is not None:
+            self.waits.begin(mover, segment, self.env.now, self.passing(mover, slots))
         self.waiters.append(entry)
         self.waiting[mover] = entry
         self._blocked(mover, slots)
-        count = yield event
+        try:
+            count = yield event
+        finally:
+            if self.waits is not None:
+                self.waits.end(mover, self.env.now)
         return count
+
+    def passing(self, mover, slots) -> bool:
+        """D2110: whether *mover*, about to wait for *slots*, waits for vehicles that are moving.
+        A vehicle keeping the room that is itself waiting is followed to what it waits for; the
+        wait is for passing traffic when every vehicle reached so is driving, and a queue behind
+        a stopped one when any stands still (working, held, idle, or a cycle of waits)."""
+        seen, todo, moving = {mover}, list(self.blockers(mover, slots)), False
+        while todo:
+            other = todo.pop()
+            if other in seen:
+                continue
+            seen.add(other)
+            entry = self.waiting.get(other)
+            if entry is not None and not entry[3].triggered:
+                todo.extend(self.blockers(other, entry[1]))
+                continue
+            if not other.driving:
+                return False
+            moving = True
+        return moving
 
     def _retry(self) -> None:
         for entry in list(self.waiters):
@@ -656,7 +749,8 @@ def lane_shift(network, path, progress: float, lane: tuple) -> tuple[float, floa
     """Where a vehicle on a two-lane segment is drawn, as a shift from the segment's centre line
     (plan units): *lane* `(offset, taper)` from its leg (`y0`, `y1`) to the right of *path*'s
     direction, eased in from 0 over the taper's share of the segment at each end, so a vehicle
-    on a node stands on it (D1742)."""
+    on a node stands on it (D1742), but at an end the taper marks `KEEP_IN` or `KEEP_OUT`
+    (`Lanes.lane_on`), where it drives straight on in its lane (#2306)."""
     offset, taper = lane
     if not offset or len(path) < 2:
         return 0.0, 0.0
@@ -664,7 +758,14 @@ def lane_shift(network, path, progress: float, lane: tuple) -> tuple[float, floa
     length = math.hypot(bx - ax, by - ay)
     if length <= 0.0:
         return 0.0, 0.0
-    ease = min(1.0, min(progress, 1.0 - progress) / taper) if taper > 0 else 1.0
+    keep = int(taper // KEEP_IN) if taper > 1.0 else 0      # the taper itself is at most 1
+    taper -= KEEP_IN * keep
+    ease = 1.0
+    if taper > 0:
+        if not keep & 1:
+            ease = min(ease, progress / taper)
+        if not keep & 2:
+            ease = min(ease, (1.0 - progress) / taper)
     ease = max(ease, 0.0) * offset / length
     return (by - ay) * ease, -(bx - ax) * ease
 

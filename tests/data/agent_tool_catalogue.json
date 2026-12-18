@@ -1,65 +1,6 @@
 [
   {
-    "description": "List every block type this build can place in a model, with a one-line\nsummary and its required parameters.\n\nUse this FIRST when you are about to build a model and do not yet know the\nvocabulary. The `type` strings it returns are exactly what `add_block`\nexpects. Plugin block types appear here automatically.\n\n`multi_output` marks the only types allowed more than one outgoing link (DECIDE, LOGIC):\nevery other block may have at most one.",
-    "input_schema": {
-      "additionalProperties": false,
-      "properties": {},
-      "required": [],
-      "type": "object"
-    },
-    "name": "list_block_types",
-    "output_schema": {
-      "properties": {
-        "block_types": {
-          "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "read_only": true
-  },
-  {
-    "description": "Describe one block type: what it does and every parameter with its type,\ndefault and meaning.\n\nUse this before `add_block`/`update_block` whenever you are unsure which\nparams a type takes -- passing an unknown key is an error, and the defaults\ntell you what you may safely leave out. Each description is its first\nsentence unless `detail` is true.",
-    "input_schema": {
-      "additionalProperties": false,
-      "properties": {
-        "detail": {
-          "default": false,
-          "description": "Every description in full; by default each is its first sentence.",
-          "type": "boolean"
-        },
-        "type_name": {
-          "description": "Block type, e.g. \"PROCESS\".",
-          "type": "string"
-        }
-      },
-      "required": [
-        "type_name"
-      ],
-      "type": "object"
-    },
-    "name": "describe_block_type",
-    "output_schema": {
-      "properties": {
-        "description": {
-          "type": "string"
-        },
-        "multi_output": {
-          "type": "boolean"
-        },
-        "params": {
-          "type": "array"
-        },
-        "type": {
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "read_only": true
-  },
-  {
-    "description": "List the distribution names available for a duration or a random draw.\n\nPass `block_type` (CREATE, DELAY, PROCESS, ...) to get only the ones that\nblock is usually given; omit it for everything, including plugin entries.\nThe names are what goes in a block's `distribution` param, a link delay, or\na failure's uptime/downtime.\n\n`summary` is one plain sentence on when to use it. Call describe_distribution for parameter\nmeanings.",
+    "description": "List the distribution names available for a duration or a random draw.\n\nPass `block_type` (CREATE, DELAY, PROCESS, ...) to get only the ones that\nblock is usually given; omit it for everything, including plugin entries.\nThe names are what goes in a block's `distribution` param, a link delay, or\na failure's uptime/downtime.\n\n`summary` is one plain sentence on when to use it. get_model_format(distributions=[...]) gives\neach parameter's meaning.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -79,49 +20,6 @@
       "properties": {
         "distributions": {
           "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "read_only": true
-  },
-  {
-    "description": "Describe one distribution: when to use it and what each parameter means.\n\nUse it when choosing between, say, Exponential and Lognormal for a service\ntime, or when you need the exact parameter names for `dist_params`. Every\nnumeric parameter also accepts an expression string, so a rate may depend\non an entity attribute.",
-    "input_schema": {
-      "additionalProperties": false,
-      "properties": {
-        "name": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "name"
-      ],
-      "type": "object"
-    },
-    "name": "describe_distribution",
-    "output_schema": {
-      "properties": {
-        "arrival": {
-          "type": "boolean"
-        },
-        "category": {
-          "type": "string"
-        },
-        "delay": {
-          "type": "boolean"
-        },
-        "name": {
-          "type": "string"
-        },
-        "params": {
-          "type": "array"
-        },
-        "support_lower": {
-          "type": "number"
-        },
-        "use_case": {
-          "type": "string"
         }
       },
       "type": "object"
@@ -201,7 +99,7 @@
     "read_only": false
   },
   {
-    "description": "Load a model file from the workspace root into the workspace.\n\nUse it to inspect, modify or run an existing model, including the bundled\nexamples once they have been copied into the root. Older schema versions\nmigrate on load, so what you get back is always the current format.",
+    "description": "Load a model file from the workspace root into the workspace.\n\nUse it to inspect, modify or run an existing model; a bundled name (single_server) is\ncopied into the root first. Older schema versions migrate on load, so what you get back\nis always the current format.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -213,7 +111,7 @@
           ]
         },
         "path": {
-          "description": "Model .json path, relative to the workspace root.",
+          "description": "Model .json path in the root, or a bundled model's name.",
           "type": "string"
         }
       },
@@ -591,7 +489,7 @@
           ]
         },
         "type": {
-          "description": "Block type, e.g. \"CREATE\", \"PROCESS\", \"DISPOSE\" (see list_block_types).",
+          "description": "Block type, e.g. \"CREATE\", \"PROCESS\", \"DISPOSE\" (get_model_format lists them).",
           "type": "string"
         }
       },
@@ -1045,45 +943,7 @@
     "read_only": false
   },
   {
-    "description": "The JSON Schema of one record of *section*: what `upsert_record` expects.\n\nThe same `$defs/<item>` the model-file schema uses (MCP resource\nnaga://reference/schema), with the `$defs` it references. Read it once\nbefore writing the first record of a section.",
-    "input_schema": {
-      "additionalProperties": false,
-      "properties": {
-        "section": {
-          "description": "Record section, e.g. \"resources\", \"tables\", \"levels\", \"agent_types\", \"orders\" (get_record_schema lists them all).",
-          "type": "string"
-        }
-      },
-      "required": [
-        "section"
-      ],
-      "type": "object"
-    },
-    "name": "get_record_schema",
-    "output_schema": {
-      "properties": {
-        "$defs": {
-          "type": "object"
-        },
-        "def": {
-          "type": "string"
-        },
-        "key": {
-          "type": "string"
-        },
-        "schema": {
-          "type": "object"
-        },
-        "section": {
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "read_only": true
-  },
-  {
-    "description": "List every record of one section of the model, as stored.\n\nRecord sections: resources, resource_sets, schedules, failures, tables, sequences,\nvariables, entities, timeseries_inputs, levels, flows, conversions, fixed_costs, fleets,\nmotion_profiles, robots, pallet_patterns, zones, chargers, auxiliaries, delays, subscripts,\nagent_types, populations, reality_checks, orders and annotations (keyed by \"id\"; every\nother section by \"name\"). Record shape: schema $defs/<item>, see get_record_schema.\n\nSequences are the routings: the operation order a product follows through the stations (a\nROUTE block sends an entity whose `sequence` attribute names one to each step's STATION);\nthe answer adds \"stations\", the model's STATION blocks. Orders are released jobs with a due\ndate (\"make `quantity` of `entity_type` on routing `sequence`, released at `release`, due at\n`due`\", base time unit); the answer adds \"releases\", the CREATE blocks in Orders mode.\nRead them before naming either elsewhere.",
+    "description": "List every record of one section of the model, as stored.\n\nRecord sections: resources, resource_sets, schedules, failures, tables, sequences,\nvariables, entities, timeseries_inputs, levels, flows, conversions, fixed_costs, fleets,\nmotion_profiles, robots, pallet_patterns, zones, chargers, storage, auxiliaries, delays,\nsubscripts, agent_types, populations, reality_checks, orders and annotations (keyed by \"id\"),\nnetwork.nodes and network.segments (keyed \"from->to\"); every other by \"name\".\n\nSequences are the routings: the operation order a product follows through the stations (a\nROUTE block sends an entity whose `sequence` attribute names one to each step's STATION);\nthe answer adds \"stations\", the model's STATION blocks. Orders are released jobs with a due\ndate (\"make `quantity` of `entity_type` on routing `sequence`, released at `release`, due at\n`due`\", base time unit); the answer adds \"releases\", the CREATE blocks in Orders mode.\nRead them before naming either elsewhere.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -1092,7 +952,7 @@
           "type": "string"
         },
         "section": {
-          "description": "Record section, e.g. \"resources\", \"tables\", \"levels\", \"agent_types\", \"orders\" (get_record_schema lists them all).",
+          "description": "Record section, e.g. \"resources\", \"tables\", \"levels\", \"network.nodes\", \"orders\"; a record's fields: get_model_format(sections=[...]). \"continuous\" lists the time series (their sizes), levels, flows, auxiliaries, delays and subscripts in one answer.",
           "type": "string"
         }
       },
@@ -1105,8 +965,20 @@
     "name": "list_records",
     "output_schema": {
       "properties": {
+        "auxiliaries": {
+          "type": "array"
+        },
+        "delays": {
+          "type": "array"
+        },
+        "flows": {
+          "type": "array"
+        },
         "key": {
           "type": "string"
+        },
+        "levels": {
+          "type": "array"
         },
         "model": {
           "type": "string"
@@ -1117,10 +989,22 @@
         "releases": {
           "type": "array"
         },
+        "sd": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "section": {
           "type": "string"
         },
         "stations": {
+          "type": "array"
+        },
+        "subscripts": {
+          "type": "array"
+        },
+        "timeseries_inputs": {
           "type": "array"
         }
       },
@@ -1129,7 +1013,7 @@
     "read_only": true
   },
   {
-    "description": "Add one record to a section (resource, schedule, failure, ...), or REPLACE the one\nwith the same key.\n\nThe record is stored as given (record shape: schema $defs/<item>, see\nget_record_schema) and the answer reports the validation problems the edit\nintroduced or fixed -- a missing field, a wrong type, an undeclared\nreference. To change one field, list_records, edit, upsert. An image\nreads \"<image N chars ..>\"; send that or none to keep it.\n\nFirst records: \"resources\" {\"name\", \"capacity\"} for a PROCESS/SEIZE;\n\"variables\" {\"name\", \"initial\"} before an expression reads it; \"tables\" for\nTABLE(\"name\", k); \"levels\" and \"flows\" for continuous values; \"annotations\"\nfor graphics. An agent type's `python` cannot be written here (needs consent).",
+    "description": "Add one record to a section (resource, schedule, failure, ...), or REPLACE the one\nwith the same key.\n\nThe record is stored as given (its fields: get_model_format(sections=[section]))\nand the answer reports the validation problems the edit\nintroduced or fixed -- a missing field, a wrong type, an undeclared\nreference. To change one field, list_records, edit, upsert. An image\nreads \"<image N chars ..>\"; send that or none to keep it.\n\nFirst records: \"resources\" {\"name\", \"capacity\"} for a PROCESS/SEIZE;\n\"variables\" {\"name\", \"initial\"} before an expression reads it; \"tables\" for\nTABLE(\"name\", k); \"levels\" and \"flows\" for continuous values; \"annotations\"\nfor graphics. An agent type's `python` cannot be written here (needs consent).",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -1138,11 +1022,11 @@
           "type": "string"
         },
         "record": {
-          "description": "The whole record, shaped as get_record_schema(section) says; its key field (\"name\", or \"id\" for orders) picks the record to replace.",
+          "description": "The whole record, with the fields get_model_format(sections=[section]) lists; its key (\"name\", \"id\" for orders, \"from\" and \"to\" for a segment) picks the record to replace.",
           "type": "object"
         },
         "section": {
-          "description": "Record section, e.g. \"resources\", \"tables\", \"levels\", \"agent_types\", \"orders\" (get_record_schema lists them all).",
+          "description": "Record section, e.g. \"resources\", \"tables\", \"levels\", \"network.nodes\", \"orders\"; a record's fields: get_model_format(sections=[...]).",
           "type": "string"
         }
       },
@@ -1188,7 +1072,7 @@
       "additionalProperties": false,
       "properties": {
         "key": {
-          "description": "The record's key: its \"name\" (its \"id\" for orders).",
+          "description": "The record's key: its \"name\" (its \"id\" for orders, \"from->to\" for a segment).",
           "type": "string"
         },
         "model": {
@@ -1196,7 +1080,7 @@
           "type": "string"
         },
         "section": {
-          "description": "Record section, e.g. \"resources\", \"tables\", \"levels\", \"agent_types\", \"orders\" (get_record_schema lists them all).",
+          "description": "Record section, e.g. \"resources\", \"tables\", \"levels\", \"network.nodes\", \"orders\"; a record's fields: get_model_format(sections=[...]).",
           "type": "string"
         }
       },
@@ -1384,56 +1268,6 @@
     "read_only": false
   },
   {
-    "description": "List the model's time-series inputs, levels and flows in one answer.\n\nA time series is a profile read by TS(\"name\") -- a PV curve, a site load, a\ntariff by hour. A level is a continuous quantity with bounds (battery\nenergy, tank volume, stock on hand), read by LEVEL(\"name\"). A flow moves\nquantity between levels at a rate that is an expression, read by\nFLOW(\"name\"). Call this before writing any of those expressions.\n\nAuxiliaries (AUX(\"name\")) and delays (DELAY(\"name\")) are the system-dynamics\nrecords that go with them.\n\nSubscripts are the dimensions records run over. Edit any of these with\nupsert_record / remove_record.",
-    "input_schema": {
-      "additionalProperties": false,
-      "properties": {
-        "model": {
-          "description": "Workspace model name.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "model"
-      ],
-      "type": "object"
-    },
-    "name": "list_continuous",
-    "output_schema": {
-      "properties": {
-        "auxiliaries": {
-          "type": "array"
-        },
-        "delays": {
-          "type": "array"
-        },
-        "flows": {
-          "type": "array"
-        },
-        "levels": {
-          "type": "array"
-        },
-        "model": {
-          "type": "string"
-        },
-        "sd": {
-          "type": [
-            "object",
-            "null"
-          ]
-        },
-        "subscripts": {
-          "type": "array"
-        },
-        "timeseries_inputs": {
-          "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "read_only": true
-  },
-  {
     "description": "Read a `time,value` CSV under the workspace root into a time-series input.\n\nThe header row is optional. The file must be under the workspace root -- a\npath that escapes it is refused, and there is no argument that widens that.",
     "input_schema": {
       "additionalProperties": false,
@@ -1512,13 +1346,27 @@
     "read_only": false
   },
   {
-    "description": "The model's path network: the nodes assets sit on and the segments\nvehicles and walkers drive along, with the shortest-path distance between\nevery pair of places.\n\nCoordinates are layout coordinates -- metres once the model's background\nimage declares a scale. Travel time anywhere in the model is\n`distance / speed` along this graph, so this is what to read before\nreasoning about how long anything takes to move.",
+    "description": "The model's path network: the nodes assets sit on and the segments\nvehicles and walkers drive along, with the places that cannot reach each other.\nEdit it with upsert_record/remove_record, sections network.nodes and network.segments.\n\nCoordinates are layout coordinates -- metres once the model's background\nimage declares a scale. Travel time is `distance / speed` along this graph.\nWith `source` and `target`, the answer is their shortest path instead: the\nnumber DISTANCE(\"source\", \"target\") returns in an expression, null when no\npath joins them.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "model": {
           "description": "Workspace model name.",
           "type": "string"
+        },
+        "source": {
+          "description": "With target: a node, a STATION block or a station alias the trip starts at.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "description": "With source: where the trip ends, named the same way.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1527,287 +1375,6 @@
       "type": "object"
     },
     "name": "get_network",
-    "output_schema": {
-      "properties": {
-        "length_factor": {
-          "type": "number"
-        },
-        "model": {
-          "type": "string"
-        },
-        "nodes": {
-          "type": "array"
-        },
-        "places": {
-          "type": "object"
-        },
-        "segments": {
-          "type": "array"
-        },
-        "unreachable": {
-          "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "read_only": true
-  },
-  {
-    "description": "Add a network node, or move the one with this name.\n\nA node is a PLACE: a dock door, an aisle junction, a pick face. Attach a\nblock to it with the STATION `node` param and travel to and from that\nstation becomes the shortest path along the segments.",
-    "input_schema": {
-      "additionalProperties": false,
-      "properties": {
-        "model": {
-          "description": "Workspace model name.",
-          "type": "string"
-        },
-        "name": {
-          "description": "Node name; a STATION's `node` param, a fleet's `home` and DISTANCE(\"...\", ...) all address it by this.",
-          "type": "string"
-        },
-        "x": {
-          "description": "Layout x coordinate (metres once the background declares a scale).",
-          "type": "number"
-        },
-        "y": {
-          "description": "Layout y coordinate.",
-          "type": "number"
-        }
-      },
-      "required": [
-        "model",
-        "name",
-        "x",
-        "y"
-      ],
-      "type": "object"
-    },
-    "name": "upsert_node",
-    "output_schema": {
-      "properties": {
-        "errors": {
-          "type": "integer"
-        },
-        "fixed": {
-          "type": "array"
-        },
-        "introduced": {
-          "type": "array"
-        },
-        "node": {
-          "type": "string"
-        },
-        "ok": {
-          "type": "boolean"
-        },
-        "warnings": {
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "read_only": false
-  },
-  {
-    "description": "Delete a network node AND the segments that used it (a segment with a\ndangling end is not a thing a model can mean). Blocks whose `node` still\nnames it come back as E_NETWORK_NODE_UNKNOWN problems.",
-    "input_schema": {
-      "additionalProperties": false,
-      "properties": {
-        "model": {
-          "description": "Workspace model name.",
-          "type": "string"
-        },
-        "name": {
-          "description": "Node to delete; every segment touching it goes with it.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "model",
-        "name"
-      ],
-      "type": "object"
-    },
-    "name": "remove_node",
-    "output_schema": {
-      "properties": {
-        "errors": {
-          "type": "integer"
-        },
-        "fixed": {
-          "type": "array"
-        },
-        "introduced": {
-          "type": "array"
-        },
-        "ok": {
-          "type": "boolean"
-        },
-        "removed": {
-          "type": "string"
-        },
-        "warnings": {
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "read_only": false
-  },
-  {
-    "description": "Add a drivable segment between two nodes, or replace the one already\njoining that ordered pair.",
-    "input_schema": {
-      "additionalProperties": false,
-      "properties": {
-        "capacity": {
-          "description": "How many vehicles may be on it at once (zone control); omit for unlimited. Two-way with capacity 1 can deadlock head-on.",
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "length": {
-          "description": "Length in layout units. Omit for the straight-line distance times the network's length_factor -- set it for a ramp, a curve or a detour.",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "model": {
-          "description": "Workspace model name.",
-          "type": "string"
-        },
-        "source": {
-          "description": "Node the segment starts at.",
-          "type": "string"
-        },
-        "speed": {
-          "description": "Optional speed LIMIT on this segment. It changes travel TIME; the route chosen is still the shortest by length.",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "target": {
-          "description": "Node it ends at.",
-          "type": "string"
-        },
-        "two_way": {
-          "default": true,
-          "description": "False makes it one-way from source to target.",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "model",
-        "source",
-        "target"
-      ],
-      "type": "object"
-    },
-    "name": "upsert_segment",
-    "output_schema": {
-      "properties": {
-        "errors": {
-          "type": "integer"
-        },
-        "fixed": {
-          "type": "array"
-        },
-        "introduced": {
-          "type": "array"
-        },
-        "ok": {
-          "type": "boolean"
-        },
-        "segment": {
-          "type": "string"
-        },
-        "warnings": {
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "read_only": false
-  },
-  {
-    "description": "Delete one segment. Check `get_network`'s \"unreachable\" afterwards: a\nremoval that strands a routing is an E_NETWORK_UNREACHABLE error.",
-    "input_schema": {
-      "additionalProperties": false,
-      "properties": {
-        "model": {
-          "description": "Workspace model name.",
-          "type": "string"
-        },
-        "source": {
-          "description": "Node the segment starts at.",
-          "type": "string"
-        },
-        "target": {
-          "description": "Node it ends at.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "model",
-        "source",
-        "target"
-      ],
-      "type": "object"
-    },
-    "name": "remove_segment",
-    "output_schema": {
-      "properties": {
-        "errors": {
-          "type": "integer"
-        },
-        "fixed": {
-          "type": "array"
-        },
-        "introduced": {
-          "type": "array"
-        },
-        "ok": {
-          "type": "boolean"
-        },
-        "removed": {
-          "type": "string"
-        },
-        "warnings": {
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "read_only": false
-  },
-  {
-    "description": "Shortest path between two places on the model's network.\n\nThe same number `DISTANCE(\"source\", \"target\")` returns in an expression, so\nuse it to sanity-check a travel time before writing one: a trip at speed v\ntakes `distance / v`.\n\n`distance` is null when no path joins them.",
-    "input_schema": {
-      "additionalProperties": false,
-      "properties": {
-        "model": {
-          "description": "Workspace model name.",
-          "type": "string"
-        },
-        "source": {
-          "description": "A node, a STATION block or a station alias.",
-          "type": "string"
-        },
-        "target": {
-          "description": "Where the trip ends, named the same way.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "model",
-        "source",
-        "target"
-      ],
-      "type": "object"
-    },
-    "name": "get_distance",
     "output_schema": {
       "properties": {
         "distance": {
@@ -1819,17 +1386,32 @@
         "from": {
           "type": "string"
         },
+        "length_factor": {
+          "type": "number"
+        },
         "model": {
           "type": "string"
+        },
+        "nodes": {
+          "type": "array"
         },
         "path": {
           "type": "array"
         },
+        "places": {
+          "type": "object"
+        },
         "reachable": {
           "type": "boolean"
         },
+        "segments": {
+          "type": "array"
+        },
         "to": {
           "type": "string"
+        },
+        "unreachable": {
+          "type": "array"
         }
       },
       "type": "object"
@@ -2261,7 +1843,7 @@
     "read_only": true
   },
   {
-    "description": "Run (simulate) a model over its replications and return a COMPACT KPI digest, never the\nraw frames.\n\nValidate first: a model with errors will not run. Every KPI is a mean with the half-width\nof its 95% confidence interval over replications (null with one replication); a half-width\nnear the mean needs more replications (`run_to_precision` finds how many). Page the full\nframes with `get_kpi_table`; a lower `log_level` is faster.\n\n`bind_data=true` resolves `series:` and `orders` data bindings at RUN TIME within this\nworkspace's permissions (no permission argument); unresolved ones are counted in\n\"bindings\". Preview with `resolve_data_bindings`.\n\n\"laws\" are the operational-law checks (utilisation, load, Little, flow, censoring, initial\nbias): warnings, never failures. \"entities\", \"levels\", \"queues\" and \"agents\" appear when the\nmodel has them, as {mean, ci_half_width}; \"problems\" (code, message, hint, block) only when\nthe run raised some; \"log\" lists what the run logged, repeats counted.",
+    "description": "Run (simulate) a model over its replications and return a COMPACT KPI digest, never the\nraw frames.\n\nEvery KPI is a mean with the half-width of its 95% confidence interval over replications\n(null with one replication); a half-width near the mean needs more replications\n(`run_to_precision`). Page the full frames with `get_kpi_table`; a lower\n`log_level` is faster.\n\n`bind_data=true` resolves `series:` and `orders` data bindings at RUN TIME within this\nworkspace's permissions; unresolved ones are counted in \"bindings\". Preview with `resolve_data_bindings`.\n\n\"laws\": operational-law checks (utilisation, load, Little, flow, censoring, initial bias),\nwarnings only; \"not_run\" {count, names}: checks that could not run. \"entities\", \"levels\", \"queues\", \"agents\", \"wip\", \"stations\", \"release\",\n\"plates\": when the model has them, as {mean, ci_half_width}. \"problems\": only if the run\nraised some. \"log\": what the run logged, repeats counted.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -2338,6 +1920,14 @@
         "bindings": {
           "type": "object"
         },
+        "blocks": {
+          "description": "one line per FLOWBELT, PICKCELL and CONVEYOR, the worst first (most missed per minute or blocked %), at most 10; means over replications",
+          "type": "array"
+        },
+        "blocks_more": {
+          "description": "how many more block lines there were; `get_kpi_table` has them",
+          "type": "integer"
+        },
         "entities": {
           "type": "object"
         },
@@ -2356,10 +1946,16 @@
         "model": {
           "type": "string"
         },
+        "plates": {
+          "type": "object"
+        },
         "problems": {
           "type": "array"
         },
         "queues": {
+          "type": "object"
+        },
+        "release": {
           "type": "object"
         },
         "replications": {
@@ -2368,11 +1964,21 @@
         "resources": {
           "type": "object"
         },
+        "stations": {
+          "type": "object"
+        },
         "system": {
           "type": "object"
         },
         "user_stats": {
           "type": "object"
+        },
+        "wip": {
+          "type": "object"
+        },
+        "zero": {
+          "description": "KPI keys (as `kpis=` takes them) that were 0 in every replication; they are left out of the tables",
+          "type": "array"
         }
       },
       "type": "object"
@@ -2513,7 +2119,7 @@
     "read_only": false
   },
   {
-    "description": "Apply a list of model edits in one call, as one undo entry; use it for any large build.\n\nEach edit is {\"tool\": name, \"args\": {...}}: the tool's own arguments, `model` left out.\nAtomic: the first edit that fails stops the batch, nothing is applied, and the error names\nthat edit, counted from 0. The answer is the usual edit answer for the whole batch, plus\n\"applied\" and \"added\" (the blocks created, in order, named as created). A look write's\nchanged and skipped pieces are in \"looks\", by edit index.\n\nBatchable: add_block, update_block, remove_blocks, connect, disconnect, reorder_branches,\nset_resources, set_calendar, set_entity_types, set_simulation_settings, set_sd_settings,\nset_model_info, auto_layout, place_piece, place_feeder, place_transfer, upsert_record,\nremove_record. Also the path network and scenarios: upsert_node, remove_node,\nupsert_segment, remove_segment, upsert_scenario. At most 1,000 edits per call.",
+    "description": "Apply a list of model edits in one call, as one undo entry; use it for any large build.\n\nEach edit is {\"tool\": name, \"args\": {...}}: the tool's own arguments, `model` left out.\nAtomic: the first edit that fails stops the batch, nothing is applied, and the error names\nthat edit, counted from 0. The answer is the usual edit answer for the whole batch, plus\n\"applied\" and \"added\" (the blocks created, in order, named as created). A look write's\nchanged and skipped pieces are in \"looks\", by edit index.\n\nBatchable: add_block, update_block, remove_blocks, connect, disconnect, reorder_branches,\nset_resources, set_calendar, set_entity_types, set_simulation_settings, set_sd_settings,\nset_model_info, auto_layout, place_piece, place_feeder, place_transfer, upsert_record,\nremove_record (the path network too: sections network.nodes, network.segments). Also\nupsert_scenario. At most 1,000 edits per call.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -2680,6 +2286,10 @@
           "type": "object"
         },
         "scenarios": {
+          "type": "array"
+        },
+        "zero": {
+          "description": "KPI keys that were 0 in every scenario; they are left out of `comparison`",
           "type": "array"
         }
       },
@@ -3721,7 +3331,7 @@
       "additionalProperties": false,
       "properties": {
         "format": {
-          "description": "Exporter name: xlsx, csv, html, json, or a plugin's own.",
+          "description": "Exporter name: xlsx, csv, html, json, gltf, or a plugin's own.",
           "type": "string"
         },
         "model": {
@@ -3751,86 +3361,6 @@
         },
         "path": {
           "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "read_only": false
-  },
-  {
-    "description": "Evaluate a built-in controller against a Policy-mode DECIDE.\n\nRuns `episodes` episodes of `nagasim.rl.SimEnv`, driving every pending\ndecision at the named `policy` with `controller`. Use this to compare\n\"shortest\" against \"random\" (or \"roundrobin\") before ever training\nanything, or to sanity-check a model's Policy-mode DECIDE wiring.",
-    "input_schema": {
-      "additionalProperties": false,
-      "properties": {
-        "controller": {
-          "description": "Built-in controller to evaluate: \"random\", \"shortest\" or \"roundrobin\".",
-          "type": "string"
-        },
-        "episodes": {
-          "default": 20,
-          "description": "Independent episodes to average over; episode i uses seed + i.",
-          "type": "integer"
-        },
-        "horizon": {
-          "default": 500.0,
-          "description": "Episode length in base time units; the episode truncates there if the model has not drained first.",
-          "type": "number"
-        },
-        "model": {
-          "description": "Workspace model name.",
-          "type": "string"
-        },
-        "policy": {
-          "description": "Decision-point name -- must match a Policy-mode DECIDE's `policy` param.",
-          "type": "string"
-        },
-        "reward": {
-          "default": "neg_wip",
-          "description": "\"neg_wip\", \"throughput\", \"neg_time_in_system\", or an expression string evaluated over model state at each decision (no `entity` in scope).",
-          "type": "string"
-        },
-        "seed": {
-          "default": 0,
-          "description": "Base seed.",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "model",
-        "policy",
-        "controller"
-      ],
-      "type": "object"
-    },
-    "name": "evaluate_policy",
-    "output_schema": {
-      "properties": {
-        "controller": {
-          "type": "string"
-        },
-        "episodes": {
-          "type": "integer"
-        },
-        "lb": {
-          "type": "number"
-        },
-        "mean": {
-          "type": "number"
-        },
-        "model": {
-          "type": "string"
-        },
-        "policy": {
-          "type": "string"
-        },
-        "returns": {
-          "type": "array"
-        },
-        "reward": {
-          "type": "string"
-        },
-        "ub": {
-          "type": "number"
         }
       },
       "type": "object"
@@ -4319,7 +3849,7 @@
     "read_only": true
   },
   {
-    "description": "Check a plant mapping against a model and, given a recorded plant log,\nsay what the plant looked like at the log's last instant.\n\nA plant mapping says what each key a plant sends asserts about the model\n(which block an item is in, how many units of a resource are busy, what a\nlevel holds). The log's observations become the same trace events a run\nemits, so `blocks` and `resources` read exactly like a run's playback.\n\nBoth files are data under the workspace root. This tool opens no\nconnection and has no argument that could: watching a live plant is the\nperson's own `naga plant watch` with their connections file.\n\n`counts` says what was dropped, repaired or made up, by reason; `problems`\ncarries the mapping's errors (then nothing is replayed) and the replay's\nwarnings.\n\nWith a log, the answer adds the plant's state at the log's last instant.",
+    "description": "Check a plant mapping against a model and, given a recorded plant log,\nsay what the plant looked like at the log's last instant.\n\nA plant mapping says what each key a plant sends asserts about the model\n(which block an item is in, how many units of a resource are busy, what a\nlevel holds). The log's observations become the same trace events a run\nemits, so `blocks` and `resources` read exactly like a run's playback.\n\nBoth files are data under the workspace root. This tool opens no\nconnection and has no argument that could: watching a live plant is the\nperson's own `naga watch --map` with their connections file.\n\n`counts` says what was dropped, repaired or made up, by reason; `problems`\ncarries the mapping's errors (then nothing is replayed) and the replay's\nwarnings.\n\nWith a log, the answer adds the plant's state at the log's last instant.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -4520,12 +4050,22 @@
     "read_only": true
   },
   {
-    "description": "What a model file holds: call it ONCE before writing the first model file.\n\nWith no argument: a minimal example file, the top-level sections with their fields,\nevery block type with its parameters and defaults, every distribution with its\nparameter names and every expression function with what it reads. With `blocks` or\n`sections`: those in full, each field with its meaning. Generated from the registries\nand the JSON Schema (resource naga://reference/schema).",
+    "description": "Lists what a model file can hold, its block types included: call it ONCE before writing the first model file.\n\nWith no argument: a minimal example file, the sections with their fields, every block type\nwith its parameters and defaults, every distribution and expression function. Also the\nresource naga://reference/schema.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "blocks": {
-          "description": "Block types to describe in full (every parameter with its meaning); omit for the overview.",
+          "description": "Block types you can place, each described in full with every parameter.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "distributions": {
+          "description": "Distributions to describe in full: when to use each, every parameter.",
           "items": {
             "type": "string"
           },
@@ -4535,7 +4075,7 @@
           ]
         },
         "sections": {
-          "description": "Model file sections to describe field by field, e.g. [\"levels\", \"schedules\"]; omit for the overview.",
+          "description": "Sections to describe field by field, e.g. [\"network.nodes\"].",
           "items": {
             "type": "string"
           },
@@ -5468,17 +5008,22 @@
     "read_only": false
   },
   {
-    "description": "Check the last model version against a textbook answer and record the validation.\n\nkind=\"queue_formula\" applies when the model is one arrival stream (exponential interarrival\ntimes) feeding one FIFO resource: the engine runs the model 100 times longer than its own\nrun length (warm-up 10% of that, 10 replications, seed 0), compares the mean wait in queue\nwith M/M/c (Erlang C) or M/G/1 (Pollaczek-Khinchine) and records a known_answer validation\nthat passes within 5% relative error. Any other model answers E_STUDY_NOT_APPLICABLE with the\nreason, so the person is asked for another validation.\nExample: study_validate(study=\"naga-studies/cranes\").\n\n\"model\" and \"formula\" are the simulated and the formula's mean wait, \"rel_error\" their\nrelative difference and \"passed\" whether it is within 5%.",
+    "description": "Check the last model version against a textbook answer and record the validation.\n\nkind=\"queue_formula\" applies to one Poisson arrival stream feeding one FIFO resource (M/M/c,\nM/G/1), or a Jackson network (CREATEs with Poisson arrivals, PROCESSes each on its own FIFO\nresource with exponential service, Chance DECIDEs, DISPOSE). The engine runs the model\nlength_factor times its run length (warm-up 10%, 10 replications) and compares each mean wait\nin queue, and a network's time in system, with the formula: a pass needs each in its joint 95%\ninterval widened by 5%, the main one's half-width under 5%. Others answer\nE_STUDY_NOT_APPLICABLE with the reason. Example: study_validate(study=\"naga-studies/cranes\").\n\n\"model\", \"formula\", \"rel_error\", \"half_width\": the main one; \"metrics\": each and whether\nit agrees.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "kind": {
           "default": "queue_formula",
-          "description": "The known answer to check against; only queue_formula (M/M/c or M/G/1) exists.",
+          "description": "The known answer to check against; only queue_formula exists.",
           "enum": [
             "queue_formula"
           ],
           "type": "string"
+        },
+        "length_factor": {
+          "default": 100,
+          "description": "Multiple of the model's time_limit, 1-1000.",
+          "type": "number"
         },
         "study": {
           "description": "Study id from study_start (a folder in the workspace).",
@@ -5496,8 +5041,14 @@
         "formula": {
           "type": "number"
         },
+        "half_width": {
+          "type": "number"
+        },
         "kind": {
           "type": "string"
+        },
+        "metrics": {
+          "type": "array"
         },
         "model": {
           "type": "number"
@@ -5647,7 +5198,7 @@
     "read_only": true
   },
   {
-    "description": "Make an animated GIF of one replication of a version (the step's stored seed): boxes shaded by\nutilisation, queue counts and a clock. On request only; it needs nagasim[plot] (matplotlib).",
+    "description": "Make an animated GIF and a 3D `animation.glb` of one replication of a version (the step's\nstored seed), from the warm-up's end. On request only; the GIF needs nagasim[plot].",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -5680,6 +5231,12 @@
       "properties": {
         "frames": {
           "type": "integer"
+        },
+        "glb": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
         },
         "page_url": {
           "type": "string"

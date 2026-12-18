@@ -115,7 +115,7 @@ SECTION = "initial_state"
 # #509). A test keeps this and the schema in step.
 KEYS = frozenset({"time", "time_unit", "clock", "schedule_offset", "arrivals", "orders",
                   "order_book", "variables", "levels", "resources", "used", "tended",
-                  "resource_sets", "blocks", "fleets", "entities"})
+                  "resource_sets", "blocks", "fleets", "storage", "entities"})
 
 # Block types that can hold an entity handed to them out of nowhere. Everything
 # else either creates entities (CREATE), ends them (DISPOSE), routes them
@@ -446,6 +446,36 @@ def apply(env, model, state: dict) -> int:
         if spec.get("frees") and ctx.slot_counter is not None:
             ctx.slot_counter.lifted(name, spec["frees"])    # its loads still lifted out (#1749)
 
+    aisles = getattr(ctx, "storage", None) or {}
+    racks = {fleet.storage.name: fleet for fleet in ctx.fleets.values()
+             if fleet.motion == "crane" and fleet.storage is not None}
+    for name, aisle in aisles.items():
+        if name not in (state.get("storage") or {}):
+            # D2124: a state that says nothing of the aisle's slots (a plant's) fills it by its
+            # rule to the stock level it carries, as the opening stock is, plus one slot for
+            # each retrieval under way that names none: its unit has already left the level.
+            level = (system.levels.get(str(aisle.aisle.get("stock_level") or ""))
+                     if system is not None else None)
+            fleet = racks.get(name)
+            rack = aisle.aisle.get("node")
+            out = sum(1 for e in state.get("entities") or []
+                      if fleet is not None and e.get("trip") and e["trip"].get("slot") is None
+                      and e.get("block") in model.blocks
+                      and model.blocks[e["block"]].fleet_name == fleet.name
+                      and e["trip"].get("destination") != rack)
+            aisle.state = ["free"] * len(aisle.state)
+            try:
+                aisle.fill((level.level if level is not None else 0) + out)
+            except ValueError as exc:
+                raise RuntimeError(str(exc)) from exc
+    for name, spec in (state.get("storage") or {}).items():
+        aisle = aisles.get(name)
+        if aisle is not None:       # D2122: replaces the opening fill `_aisles` made
+            aisle.state = ["free"] * len(aisle.state)
+            for kind in ("full", "incoming", "outgoing"):
+                for n in spec.get(kind) or ():
+                    aisle.state[int(n)] = kind
+
     fleets = state.get("fleets") or {}
     for name, spec in fleets.items():           # before any load: where each vehicle is
         fleet = ctx.fleets.get(name)
@@ -482,6 +512,24 @@ def apply(env, model, state: dict) -> int:
                 continue
             trip = entry.get("trip")
             if trip is not None:        # a load: its TRANSPORT carries on at its stage (D385)
+                crane = ctx.fleets.get(block.fleet_name)
+                if crane is not None and crane.motion == "crane":
+                    # D2122: its slot stays reserved, never reserved again; the unit's job.
+                    # D2124: a plant names no slot, so the load reserves one as it would have.
+                    if trip.get("slot") is not None:
+                        crane.reserved[entity] = int(trip["slot"])
+                    else:
+                        # its direction from where it goes: a plant gives a load under way the
+                        # node its crane last reached as origin, which may be its destination
+                        aisle = crane.storage.aisle
+                        into = trip["destination"] == aisle["node"]
+                        crane.slot_ends(entity, aisle["io_node"] if into else aisle["node"],
+                                        trip["destination"])
+                    if trip.get("unit") is not None:
+                        crane.job = (entity, crane.reserved.get(entity))
+                        mover = crane.movers[trip["unit"]]
+                        if mover.node == crane.storage.aisle["node"] and mover.slot is None:
+                            mover.slot = crane.reserved.get(entity)     # it stands there
                 block.emit("entity_created", entity=entity)
                 holder = model.blocks.get(entry.get("held_by"))
                 if holder is not None:      # its machine holds it until the cobot picks (D446)
@@ -563,6 +611,10 @@ def apply(env, model, state: dict) -> int:
                 waiting.append((block, entity))
     if counter is not None:
         counter.placing = False
+    for fleet in racks.values():        # D2124: an idle crane at its rack with no slot said
+        for mover in fleet.movers:
+            if mover.node == fleet.storage.aisle["node"] and mover.slot is None:
+                mover.node = fleet.storage.aisle["io_node"]
     # Every cell is taken before a part waiting for one asks; the part at an end stop joins
     # that queue with the other waiting ones.
     for belt in sorted(belts, key=lambda b: b.name):

@@ -125,7 +125,7 @@ print(results["conveyor_summary"].round(2).to_string(index=False))
 
 ## Used in
 
-Bundled models: [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Palletizing line](../../gallery/manufacturing.md).
+Bundled models: [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Palletizing line](../../gallery/manufacturing.md), [Robot test line (test rooms, temperature machines, mobile cobots)](../../gallery/manufacturing.md).
 
 Guides: [Pick-and-place lines](../../modelling-guide/pick-and-place.md), [Appearance](../../appearance.md), [Emulating PLC logic with Open Industry Project](../../emulating-plc-logic.md), [How do I move parts along a belt?](../../how-to/recipes/belt-transit.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md) and 4 more.
 

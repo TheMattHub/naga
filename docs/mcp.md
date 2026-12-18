@@ -50,27 +50,30 @@ Besides the tools the server publishes:
   `naga://reference/expressions`, `naga://reference/schema`, `naga://guide/study` (the study guide,
   see [Run a study with an assistant](ai-study.md)) and `naga://examples/<name>` for each bundled
   model;
-- four prompts: `build_model_from_description` and `analyse_results` for a model and its numbers,
-  and `run_simulation_study` and `study_interview` for a study.
+- four prompts: `run_simulation_study` and `study_interview` for a study, and
+  `build_model_from_description` and `analyse_results` for a model and its numbers where the profile
+  publishes the tools they name (with `--tools all`, for example).
 
-## Publish fewer tools
+## Choose the tools
 
-`naga mcp --tools PROFILE` publishes the tools of one situation instead of all of them, so a
-client pays for fewer tool descriptions on every turn and picks among fewer. Tool names, arguments
-and answers are the same in every profile, and a tool outside the profile cannot be called by name.
-The default, `--tools all`, publishes every tool. Only the person who starts the server chooses a
-profile; no tool argument can change it. The server's instructions name only the profile's own tools,
-and `find_tool` is in every profile, so an assistant can always search for the right tool.
+`naga mcp` publishes the tools of one situation, a profile, so a client pays for fewer tool
+descriptions on every turn and picks among fewer. The default is `study`, which also builds, runs and
+compares the study's model; `--tools all` publishes every tool, and `--tools PROFILE` another profile.
+Tool names, arguments and answers are the same in every profile. A tool outside the profile cannot be
+called by name, and the refusal names the profiles that have it. Only the person who starts the server
+chooses a profile; no tool argument can change it. The server's instructions name only the profile's
+own tools, and `find_tool` is in every profile, so an assistant can always search for the right tool.
 
 | Profile | Tools | For |
 |---|---|---|
 | `compact` | 10 | Write a whole model file, run it, save it. |
-| `build` | 52 | Make and change a model: blocks and links, records, reference, validation, a picture. |
+| `build` | 48 | Make and change a model: blocks and links, records, reference, validation, a picture. |
 | `run` | 24 | Run a finished model: scenarios, what-if, precision, reality checks, the run debugger. |
-| `study` | 33 | A decision study (`study_*`) and the searches behind it: `optimize`, `calibrate`, `evaluate_policy`. |
+| `study` | 34 | The default. A decision study (`study_*`), the searches behind it (`optimize`, `calibrate`) and the layout tidy and check its guide uses. |
 | `twin` | 14 | A live twin: data bindings, initial state, forecast, plant timeline, recommendations. |
 
-Pick the profile that matches the session, or `all` when the work moves between situations.
+Pick the profile that matches the session, or `all` when the work moves between situations, for
+example building a model block by block and then studying it.
 A product built on the engine may add its own tools to a profile.
 
 ## The flags, all the person's
@@ -80,7 +83,7 @@ Every flag of `naga mcp` is set by the person who starts the server; no tool arg
 - `--root`: the one folder the server reads and writes (default: the current directory).
 - `--allow-network`, `--allow-private-network`, `--allow-host HOST`: network access for a `sql` or `json_url` data source.
 - `--connections FILE`: the connections a live source may name.
-- `--tools PROFILE`: the profile above.
+- `--tools PROFILE`: the profile above (default `study`; `all` for every tool).
 - `--tool-picker gte|haiku`, `--tool-picker-backup PATH`: the optional tool picker (see [Pick tools with a small model](tool-picker.md)).
 - `--room`: also serve the studies' live control room on `127.0.0.1`, at a random port with a token.
 - `--twin DIR`: the result directory of a twin you started, read by three read-only tools.
@@ -93,9 +96,10 @@ Every flag of `naga mcp` is set by the person who starts the server; no tool arg
 - **An error is a value**, `{"error": {"code", "message", "hint"}}`, never a traceback. Over MCP
   the answer is also flagged `isError`, and a wrongly shaped argument answers `E_BAD_ARGUMENT`
   naming it, before the tool runs.
-- **An answer is data, sent once.** Each tool publishes a typed `outputSchema`, and its answer
-  is the `structuredContent` with a one-line text summary beside it. A client that reads only
-  the text gets the summary, not the answer.
+- **An answer is data, sent once.** A tool's answer is the `structuredContent` with a one-line
+  text summary beside it. A client that reads only the text gets the summary, not the answer. The
+  tool list carries no `outputSchema`, which keeps it short; each answer's keys and types are in
+  `nagasim.agent_tools.tool_schemas()`.
 - **A result is a digest.** `run_model` returns the system KPIs with their confidence-interval
   half-widths and a summary per resource; `get_kpi_table` pages a whole frame on request.
 - **A run or load answer carries its log.** `run_model`, `run_scenarios`, `open_model`,

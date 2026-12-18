@@ -3,6 +3,8 @@ ARCHITECTURE D117). The oracle is tests/test_segment_traffic_oracle.py; this fil
 the holds, the interrupted return, playback, validation and the no-capacity
 fast path. Every number is hand-computed travel arithmetic (length / speed).
 """
+import math
+
 import pytest
 
 from nagasim import api
@@ -60,6 +62,11 @@ def test_a_waiting_mover_keeps_holding_the_segment_it_stands_at_the_end_of():
     assert segments.loc["A->B", "Wait Time"] == pytest.approx(1.0 + 6.0)
     assert segments.loc["B->C", "Wait Time"] == pytest.approx(4.0 + 4.0)
     assert segments.loc["A->B", "Max Occupancy"] == 1
+    # D2110: the same 15 of waiting is the fleet's `Traffic Wait %` of its 3 x 20 of vehicle
+    # time (the run ends with the last exit); zone control does not split it by cause.
+    row = results["fleet_summary"].iloc[0]
+    assert row["Traffic Wait %"] == pytest.approx(100.0 * 15.0 / 60.0)
+    assert math.isnan(row["Passing Wait %"])
     assert segments.loc["B->C", "Traversals"] == 3
     fleet_row = results["fleet_summary"].iloc[0]
     assert fleet_row["Distance Loaded"] == pytest.approx(3 * 40.0)   # waits add no distance
@@ -150,5 +157,5 @@ def test_no_capacity_keeps_the_one_timeout_drive(monkeypatch):
         seg["capacity"] = None
     results = api.run_model(model, replications=1)
     assert sorted(results["entity_log"]["Exited At"]) == pytest.approx([8.0, 9.0, 10.0])
-    assert results["segment_summary"]["Wait Time"].eq(0.0).all()
+    assert results["segment_summary"]["Wait Time"].isna().all()     # nothing tracks it (D2098)
     assert results["segment_summary"]["Max Occupancy"].isna().all()

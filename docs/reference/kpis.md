@@ -22,7 +22,7 @@ One row per metric (`Metric`, `Value` columns). Metrics observed on the probe ru
 | `Avg WIP` | Time-weighted average number of entities in the system over the observed window (a batch counts once, as the batch entity). |
 | `Max Queue Length` | Largest queue length observed across every resource, resource set and store. |
 | `Avg Queue Length` | Sum of the time-weighted average queue length across every resource, resource set and store. |
-| `Avg Resource Usage %` | Mean utilization (busy time over scheduled/available capacity) across real resources only -- a resource set's own collector re-counts its members, so it is excluded here to avoid double counting. |
+| `Avg Resource Usage %` | Mean utilization (busy time over the in-force capacity-time) across real resources only -- a resource set's own collector re-counts its members, so it is excluded here to avoid double counting. |
 | `Total Resource Cost` | Sum of every real resource's busy + idle + per-use cost over the run. |
 | `Total Entity Holding Cost` | Sum of every entity type's WIP holding cost accrued while entities were in the system. |
 | `Total Cost` | Sum of cost attributed to this object/run (resource busy+idle+usage cost, or an entity's own accumulated cost, or the model-wide total). |
@@ -77,10 +77,10 @@ A run can also emit one WARNING row, absent from the probe above because a healt
 | `Run` | Replication index (0-based). |
 | `Resource` | The resource or resource set this row summarizes. |
 | `Total Seizes` | Number of granted request units (a quantity-2 seize counts as 2), reset at warm-up. |
-| `Usage % (snapshot)` | Busy time over the scheduled (available) capacity integral -- off-shift and failed time never dilutes it. |
+| `Usage % (snapshot)` | Busy unit-time over the in-force unit-time: the capacity the schedule (and cap) puts in force, integrated over the window, its down units included -- off-shift time never dilutes it. Usage % + Idle % + Down % = 100 on this one base. A resource with no in-force time (scheduled to 0 units all run) reads no share: the three are empty. |
 | `Idle %` | Share spent holding no job. |
 | `Scheduled Capacity Avg` | Time-average of capacity available after capacity schedules/failures. |
-| `Down %` | Time-average of the resource's failure-active flag. |
+| `Down %` | Unit-time a failure holds down over the in-force unit-time: from when the failure takes the unit (under the WAIT rule, when the job in service frees it) to the last repair of the failures in progress. |
 | `Busy Cost` | Cost accrued while the resource was busy (`cost_busy` x busy time). |
 | `Idle Cost` | Cost accrued while the resource was scheduled but idle (`cost_idle` x idle time). |
 | `Usage Cost` | Cost accrued per seize (`cost_per_use` x seize count). |
@@ -101,8 +101,8 @@ A run can also emit one WARNING row, absent from the probe above because a healt
 | `Wait P95` | 95th percentile of completed wait times. |
 | `Wait P99` | 99th percentile of completed wait times. |
 | `Wait Std` | Sample standard deviation of completed wait times. |
-| `Bottleneck Score` | `round(utilization * avg_queue_length, 2)`, a heuristic ranking, not a standard KPI. |
-| `Bottleneck %` | 1 for the single highest-scoring resource with utilization >= 0.75, else 0. |
+| `Bottleneck Score` | `round(up_usage * avg_queue_length, 2)`, a heuristic ranking, not a standard KPI; `up_usage` is busy over the time the unit is up, Usage % / (100 - Down %), so a saturated machine that is often down still reads saturated. |
+| `Bottleneck %` | 1 for the single highest-scoring resource with up_usage >= 0.75, else 0. |
 
 ## resource_log
 
@@ -260,3 +260,57 @@ A run can also emit one WARNING row, absent from the probe above because a healt
 | `Series` | Which quantity this row samples, e.g. `system/WIP`, `resource/<name>/queue`, `store/<name>/size`, `user/<name>`, `level/<name>`, `agents/<population>/<state>`; for `dashboard`, the widget's series label (empty for a kpi/gauge widget). |
 | `Value` | The metric's/statistic's value, in the unit its row/kind implies. |
 | `Warmup` | True if this sample falls before the warm-up cutoff. |
+
+## wip_summary
+
+Only when the model sets `outputs.wip_by_type`.
+
+| Column | Definition |
+|---|---|
+| `Run` | Replication index (0-based). |
+| `Entity Type` | The entity type this row summarizes. |
+| `Avg Items` | Time-weighted average of the items of this type in the system over the observed window; a batch or lot counts as its members, each under its own type. `(all)` is the total, so it can exceed the system's `Avg WIP`, which counts a lot once. |
+| `Max Items` | Most items of this type held in the system for a positive time in the window. |
+
+## station_summary
+
+Only for a model with a seize together (`with_resources`, LOT_DISPATCH), a row per main unit.
+
+| Column | Definition |
+|---|---|
+| `Run` | Replication index (0-based). |
+| `Resource` | The resource or resource set this row summarizes. |
+| `Occupied %` | Share of the unit-time (capacity x window) the station was held by a job; a unit a job holds while it waits for its repair counts as down, not occupied. |
+| `Working %` | Share of the unit-time the job holding the station and its equipment was in a PROCESS service (changeover included). Occupied minus working is mostly the wait for an operator. |
+| `Operator Waits` | Jobs whose first seize after the station group's grant fell in the window. |
+| `Operator Wait Avg` | Mean time from the grant of the station group to the job's first seize after it (the operator); a later seize, as the unload's, is not counted. |
+| `Operator Wait Total` | Sum of those waits. |
+
+## release_summary
+
+Only for a model with a CREATE in arrival mode "Release", a row per plan row.
+
+| Column | Definition |
+|---|---|
+| `Run` | Replication index (0-based). |
+| `Source` | The CREATE in arrival mode "Release" whose plan row this is. |
+| `Entity Type` | The entity type this row summarizes. |
+| `Target` | The plan row's `target`. |
+| `Started` | Items of the row the CREATE has released since the start of the run. |
+| `Finished` | Items of the row disposed since the start of the run, the warm-up included. |
+| `Target Met At` | When `Finished` reached `Target`; empty (NaN) if it has not. |
+| `Target Met Day` | The working day of `Target Met At`, 1 the first, counted from the CREATE's `start_time` in days of `release_day` with `workdays_per_week`, the count the release rule itself uses: a finish exactly at a day's end counts in the next day, and a target met on a closed day reads the working day before it. |
+
+## plate_summary
+
+Only for a model with a LOT_DISPATCH area row that names `plates`, a row per such area.
+
+| Column | Definition |
+|---|---|
+| `Run` | Replication index (0-based). |
+| `Dispatcher` | The LOT_DISPATCH block whose area this row is. |
+| `Area` | The area row (`areas[].name`) whose `plates` pool this row counts. |
+| `Plates` | With `plate_limit`, the plate pool's capacity (the area's limit), its maximum: with a capacity schedule, the schedule's highest value; empty (NaN) without a limit. |
+| `Avg Plates` | Time-weighted average of the area's plates in use (held by an item, from its plate to the RELEASE of the pool) over the observed window. |
+| `Peak Plates` | Most plates of the area in use for a positive time in the window: without a limit, how many plates the area would need. |
+| `Plate Use %` | With `plate_limit`, `Avg Plates` as a share of `Plates`, the maximum, so a pool whose schedule lowers its capacity reads its use low; empty (NaN) without a limit. |

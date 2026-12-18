@@ -36,7 +36,7 @@ def _codes(doc: dict) -> list[str]:
 
 # -- schema version and migration --------------------------------------------
 def test_v29_migration_adds_nothing_to_a_model_without_the_new_keys():
-    assert CURRENT_VERSION == 33          # v30, v31 add no migration step; v32 moves only links, v33 BATCH keys
+    assert CURRENT_VERSION == 34          # v30, v31, v34 add no migration step; v32 moves only links, v33 BATCH keys
     raw = json.loads((Path(nagasim.__file__).parent / "models" / "ed_game.json").read_text("utf-8"))
     raw["schema_version"] = 28
     migrated = schema.migrate(raw)
@@ -55,21 +55,6 @@ def test_document_saves_a_section_that_holds_only_present_keys():
 
 
 # -- the generation rule -------------------------------------------------------
-@pytest.mark.parametrize("path", MODELS, ids=lambda p: p.stem)
-def test_every_bundled_models_default_validates_and_is_deterministic(path):
-    doc = schema.load_layout(path)
-    before = schema.format_problems(schema.validate_model_structured(doc))
-    generated = dashboard.default_dashboard(doc)
-    assert generated == dashboard.default_dashboard(copy.deepcopy(doc))
-    assert json.dumps(generated) == json.dumps(dashboard.default_dashboard(doc))
-    stored = {**doc, "dashboard": generated}
-    assert schema.format_problems(schema.validate_model_structured(stored)) == before
-    assert dashboard.check_inputs(stored) == []
-    assert dashboard.merge_generated(generated, generated) == (generated, [])
-    assert dashboard.resolve_dashboard(stored) == generated
-    assert len(generated["inputs"]) <= dashboard.MAX_GENERATED_INPUTS
-
-
 def test_single_server_generates_one_capacity_input_and_the_process_results():
     generated = dashboard.default_dashboard(_bundled("single_server"))
     assert generated["inputs"] == [{"path": "resources.Server.capacity", "label": "Server",
@@ -412,18 +397,6 @@ def test_a_what_if_is_a_scenario_nobody_saved():
 
 
 # -- generated charts (rule 3) ---------------------------------------------------
-@pytest.mark.parametrize("path", MODELS, ids=lambda p: p.stem)
-def test_the_generated_charts_validate_on_every_bundled_model(path):
-    doc = schema.load_layout(path)
-    charts = dashboard.generated_widgets(doc)
-    if (doc.get("dashboard") or {}).get("widgets"):
-        assert charts == []                 # the model's own charts win
-        return
-    shown = {**doc, "dashboard": {**(doc.get("dashboard") or {}), "widgets": charts}}
-    assert schema.fatal_problems(schema.validate_model_structured(shown)) == []
-    assert dashboard.generated_widgets(doc) == charts       # deterministic
-
-
 def test_the_generated_charts_name_what_runs_not_the_assets_templates():
     charts = {w["name"]: w for w in dashboard.generated_widgets(_bundled("line_with_buffers"))}
     assert [s["label"] for s in charts["Levels"]["series"]] == [

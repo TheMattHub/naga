@@ -29,7 +29,7 @@ A scenario can override a block parameter with the path `blocks.<name>.params.<p
 |---|---|---|---|---|---|
 | `name` | string | yes |  |  | Unique block name; the model's identifier for it. |
 | `description` | string |  |  |  | Label shown on the canvas. |
-| `type` | choice | yes |  |  | The block type; it decides which parameters the block takes. One of `ASSIGN`, `BATCH`, `BUFFER`, `CHARGE`, `CONVEYOR`, `CONVEYOR_TRANSFER`, `CREATE`, `DECIDE`, `DELAY`, `DISPOSE`, `DUPLICATE`, `FLOWBELT`, `HOLD`, `LOGIC`, `MATCH`, `MOTION`, `PICKCELL`, `PROCESS`, `RECORD`, `RELEASE`, `ROUTE`, `SEIZE`, `SEND`, `SEPARATE`, `SIGNAL`, `STATION`, `SUBMODEL`, `SUB_ENTRY`, `SUB_EXIT`, `TRANSFER`, `TRANSPORT`. |
+| `type` | choice | yes |  |  | The block type; it decides which parameters the block takes. One of `ASSIGN`, `BATCH`, `BUFFER`, `CHARGE`, `CONVEYOR`, `CONVEYOR_TRANSFER`, `CREATE`, `DECIDE`, `DELAY`, `DISPOSE`, `DUPLICATE`, `FLOWBELT`, `HOLD`, `LOGIC`, `LOT_DISPATCH`, `MATCH`, `MOTION`, `PICKCELL`, `PROCESS`, `RECORD`, `RELEASE`, `ROUTE`, `SEIZE`, `SEND`, `SEPARATE`, `SIGNAL`, `STATION`, `SUBMODEL`, `SUB_ENTRY`, `SUB_EXIT`, `TRANSFER`, `TRANSPORT`. |
 | `position` | point |  |  |  | Block CENTRE in scene units. |
 | `layout_position` | point |  |  |  | Where the block sits on the FLOOR PLAN, in layout units. Absent for a block that has never been placed in layout mode, and unnecessary for one attached to a network node. |
 | `layout_rotation` | number |  |  |  | How the block is turned on the FLOOR PLAN, in degrees CLOCKWISE as seen on screen (+x east, +y south); 0 or absent means unturned. Layout view only -- the schematic is never rotated. An asset's own network nodes are stored already turned. |
@@ -72,7 +72,7 @@ arrive >> leave        # links the two blocks
 
 ## Used in
 
-Bundled models: [Boids flock (continuous, heading)](../../gallery/agent-based.md), [Nagel-Schreckenberg traffic (ring)](../../gallery/agent-based.md), [Schelling segregation (grid)](../../gallery/agent-based.md), [SIR on a small-world network](../../gallery/agent-based.md), [Sugarscape with regrowth (grid, patches)](../../gallery/agent-based.md), [Wolf-Sheep predation with grass (grid)](../../gallery/agent-based.md) and 57 more.
+Bundled models: [Boids flock (continuous, heading)](../../gallery/agent-based.md), [Nagel-Schreckenberg traffic (ring)](../../gallery/agent-based.md), [Schelling segregation (grid)](../../gallery/agent-based.md), [SIR on a small-world network](../../gallery/agent-based.md), [Sugarscape with regrowth (grid, patches)](../../gallery/agent-based.md), [Wolf-Sheep predation with grass (grid)](../../gallery/agent-based.md) and 59 more.
 
 Guides: [Submodels](../../modelling-guide/submodels.md), [Model file format](../../model-file-format.md), [A plant as a timeline](../../plant-timeline.md), [Semantic diff](../../semantic-diff.md), [Appearance](../../appearance.md), [Coming from SimPy](../../coming-from/simpy.md) and 1 more.
 

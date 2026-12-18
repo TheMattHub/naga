@@ -2,28 +2,13 @@
 `migrate(fmt(m)) == migrate(m)`, which every reader (a run, validation, `naga diff`, the
 model hash) builds on."""
 import json
-from pathlib import Path
 
 import pytest
 
-from nagasim import modelfmt, state
+from nagasim import modelfmt
 from nagasim.core.schema import migrate
-from nagasim.modelschema import SCHEMA_ID
 
 from conftest import chain, create, dispose, layout, process
-
-MODELS = sorted((Path(__file__).resolve().parents[1] / "nagasim" / "models").glob("*.json"))
-
-
-@pytest.mark.parametrize("path", MODELS, ids=lambda p: p.stem)
-def test_a_bundled_model_formats_to_the_same_model_and_is_already_formatted(path):
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    text = modelfmt.dumps(modelfmt.minimal(raw))
-    short = json.loads(text)
-    assert migrate(short) == migrate(raw)
-    assert list(short)[:2] == ["$schema", "schema_version"] and short["$schema"] == SCHEMA_ID
-    assert modelfmt.dumps(modelfmt.minimal(short)) == text            # idempotent
-    assert path.read_text(encoding="utf-8") == text, "run `naga fmt` on it (D474)"
 
 
 def test_defaults_units_and_empty_sections_are_left_out_and_the_rest_is_kept():
@@ -42,12 +27,6 @@ def test_defaults_units_and_empty_sections_are_left_out_and_the_rest_is_kept():
     assert "description" not in by_name["d"] and "params" not in by_name["d"]
     assert list(by_name["p"]) == ["name", "type", "position", "params"]
     assert migrate(short) == migrate(model)
-
-
-@pytest.mark.parametrize("path", MODELS, ids=lambda p: p.stem)
-def test_the_model_hash_does_not_depend_on_the_form(path):
-    model = json.loads(path.read_text(encoding="utf-8"))
-    assert state.model_hash(modelfmt.minimal(model)) == state.model_hash(model)
 
 
 def test_fmt_rewrites_only_the_files_named_and_check_reports_them(tmp_path, capsys):

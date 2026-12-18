@@ -61,6 +61,7 @@ log = logging.getLogger(__name__)
 
 __all__ = ["ResourceManager", "LoggedSimpyResource", "ResourceSet", "PlanGates",
            "CapacityArbiter", "capacity_controller", "failure_controller",
+           "FAILURE_ACCRUE", "FAILURE_INTERRUPT", "failure_options",
            "DISCIPLINES", "RANKED_DISCIPLINES", "SELECTION_RULES", "ENERGY_STATES",
            "validate_resources_structured"]
 
@@ -68,7 +69,7 @@ DISCIPLINES = ("FIFO", "LIFO", "LowestValueFirst", "HighestValueFirst", "Plan")
 # The two disciplines that need a ranking expression to order the queue.
 RANKED_DISCIPLINES = ("LowestValueFirst", "HighestValueFirst")
 SELECTION_RULES = ("PreferredOrder", "Cyclical", "Random",
-                   "SmallestNumberBusy", "LargestRemainingCapacity")
+                   "SmallestNumberBusy", "LargestRemainingCapacity", "LeastBusyTime")
 # A resource/fleet's "power" states (PHASE6 W3 M1, D112): kW per unit, absent
 # keys 0 except "blocked", which defaults to "busy" (a blocked unit is seized,
 # D78). Busy excludes blocked so the five states partition unit-time.
@@ -294,14 +295,25 @@ class ResourceManager:
             name = entry.get("name", "failure")
             uptime = _failure_distribution(entry.get("uptime", {}))
             downtime = _failure_distribution(entry.get("downtime", {}))
+            options = failure_options(entry)
+            if options is not None:
+                options["repairer"] = (self.resources.get(options["repair_by"])
+                                       if options["repair_by"] else None)
+                if options["interrupt"] != "none":
+                    self.env.ctx.interrupting = True
             for resource_name in entry.get("resources", []):
                 resource = self.resources.get(resource_name)
                 if resource is None:
                     raise ValueError(f"Failure '{name}': unknown resource '{resource_name}'")
                 resource.has_controller = True
+                if options is not None and options["interrupt"] != "none":
+                    resource.interruptible = True
                 rng = np.random.default_rng(
                     np.random.SeedSequence([seed, deterministic_hash(name + resource_name)]))
-                self.env.process(failure_controller(resource, uptime, downtime, rng, name, base_unit))
+                # options None takes the controller's plain path, so a failure with no
+                # option keeps its event order and draws exactly as before (D1978).
+                self.env.process(failure_controller(resource, uptime, downtime, rng, name,
+                                                    base_unit, options))
                 log.info(f"Resource {resource_name}: failure '{name}'")
 
     def load_sets_from_json(self, set_list):
@@ -389,10 +401,23 @@ class _GroupRequest(PriorityRequest):
         super().__init__(resource, priority, preempt)
 
 
+class _TogetherRequest(PriorityRequest):
+    """A seize-together placeholder (D1967): it waits in this resource's queue like any request,
+    but reaching a free unit only keeps that one unit and wakes its waiter; the waiter grants it from its
+    own process (R1) once every resource of its group can be granted. Until then the unit stays
+    free for it, so singles behind it cannot starve it (R3). `waiter` is set BEFORE
+    `Put.__init__`, whose `_trigger_put` may already find it at the head."""
+
+    def __init__(self, resource, priority, waiter):
+        self.waiter = waiter
+        super().__init__(resource, priority, False)
+
+
 class _Resource(simpy.PreemptiveResource):
     """The SimPy resource every engine resource is built on."""
 
     PutQueue = _InsortQueue
+    _kept = 0       # units kept for seize-together placeholders in this pass of the queue
 
     def _trigger_put(self, get_event):
         """SimPy's own loop (BaseResource._trigger_put, 4.1), with the granted request
@@ -401,6 +426,7 @@ class _Resource(simpy.PreemptiveResource):
         `pop(idx)` itself. Our own copy, so it does not change with SimPy's version."""
         queue = self.put_queue
         idx = 0
+        self._kept = 0
         while idx < len(queue):
             put_event = queue[idx]
             proceed = self._do_put(put_event)
@@ -417,6 +443,16 @@ class _Resource(simpy.PreemptiveResource):
         # Only a `_GroupRequest` has a group (speed review R2: tested by type, no getattr)
         if event.__class__ is _GroupRequest:
             return self._put_group(event, event.group)
+        if event.__class__ is _TogetherRequest:
+            # One free unit is kept for the group and the loop goes on past it (second review
+            # critical 2); with none left it stops here, so nothing behind overtakes it.
+            if len(self.users) + self._kept < self._capacity:
+                self._kept += 1
+                ready = event.waiter.event
+                if ready._value is PENDING:
+                    ready.succeed()
+                return True
+            return None
         users = self.users
         # SimPy's own choice of the job to preempt, but for holders of EQUAL key: SimPy
         # leaves that tie to its implementation, and 4.1.2 changed it (`sorted()[-1]`,
@@ -430,7 +466,7 @@ class _Resource(simpy.PreemptiveResource):
                                                 resource=self))
         # `simpy.Resource._do_put` of SimPy 4.1 written out (R2): `_capacity` and `_now`
         # without their properties; `succeed` itself, so a triggered request still raises.
-        if len(users) < self._capacity:
+        if len(users) + self._kept < self._capacity:
             users.append(event)
             event.usage_since = self._env._now
             event.succeed()
@@ -456,7 +492,7 @@ class _Resource(simpy.PreemptiveResource):
         None stops SimPy's loop at this head, so nothing behind the group overtakes it."""
         if len(group) < group.size:
             return None                 # its last requests are still being made
-        need = group.size - (self.capacity - len(self.users))
+        need = group.size - (self.capacity - len(self.users) - self._kept)
         if need > 0:
             victims = self._victims(event, need) if event.preempt else None
             if victims is None:
@@ -605,20 +641,22 @@ class LoggedSimpyResource:
         self.seize_count = 0
         self.queue_len = TimeWeighted(env.now)
         self.busy = TimeWeighted(env.now)
-        # Scheduled capacity actually in force: the maximum minus the units a
-        # capacity schedule or a failure is currently holding (ROADMAP 1.4).
-        # It is the denominator of utilization, so off-shift and down time do
-        # not dilute it.
+        # Units up and in force: the maximum minus the units a capacity schedule or
+        # a failure is currently holding (ROADMAP 1.4). With `down_units` it makes
+        # the in-force time, the one base of Usage %, Idle % and Down % (D1989).
         self.available = TimeWeighted(env.now, level=float(capacity))
         self.down = TimeWeighted(env.now, level=0.0)   # 1 while a failure is active
-        # Units a failure's blockers actually hold (#192): energy's `down`
-        # unit-time. `down` above is a flag and stays what "Down %" reads.
+        # Units a failure's blockers actually hold (#192): energy's `down` unit-time
+        # and Down %'s numerator (D1989). `down` above is the flag the bottleneck
+        # tracker and the animation read.
         self.down_units = TimeWeighted(env.now, level=0.0)
         self._down_blockers = set()
         self.wait = Tally()
         self._enqueued = {}   # request -> time it entered the queue
         self._uncounted = set()  # requests whose queue stats belong to a ResourceSet
-        self._blockers = set()   # requests held by a schedule/failure controller
+        # requests held by a schedule/failure controller, in request order (a dict: a set's
+        # order is not reproducible, and book_granted_blockers walks it, #2310)
+        self._blockers = {}
         # Optional owner of the individual UNITS (PHASE4 T7): a mover fleet
         # sets this so a blocker takes a NAMED vehicle rather than an anonymous
         # unit, which is what makes the fleet's positions right while one of
@@ -637,7 +675,26 @@ class LoggedSimpyResource:
         # None until the repair is drawn); and what a state asked each to start from.
         self.failure_clock: dict = {}
         self.failure_start: dict = {}
+        # Events a waiting lot gives up on when a failure takes this unit down (#2265);
+        # empty for every model without a LOT_DISPATCH.
+        self.down_waiters: list = []
+        self.interruptible = False      # a failure of it may interrupt the job (D1979)
+        # {entity id: units} a job holds while it waits for this unit's repair ("hold"): those
+        # units count as down, not busy (D1979, integrator's ruling 2026-12-14).
+        self._held_down: dict = {}
         self.arbiter = CapacityArbiter(self)    # owns every blocker (PHASE6 L3)
+
+    def down_signal(self):
+        """An event that fires when the next failure of this resource starts."""
+        event = self.env.event()
+        self.down_waiters.append(event)
+        return event
+
+    def _signal_down(self) -> None:
+        waiters, self.down_waiters = self.down_waiters, []
+        for event in waiters:
+            if not event.triggered:
+                event.succeed()
 
     def __repr__(self):
         return f"<{self.__class__.__name__} name='{self.name}', capacity={self.capacity}, in_use={self.count}, queue={len(self.queue)}>"
@@ -656,7 +713,7 @@ class LoggedSimpyResource:
         return -value if self.discipline == "HighestValueFirst" else value
 
     def request(self, priority=0, rank=0, counted=True, preempt=False, charged=True, scope=None,
-                since=None, group=None):
+                since=None, group=None, waiter=None):
         """Queue a request. *counted* False means a ResourceSet is waiting for
         any of its members with this request and owns the queue statistics, so
         the entity is not counted twice (once here, once per other member).
@@ -668,10 +725,15 @@ class LoggedSimpyResource:
         request was made in; kept on the request only when this resource
         reranks, so `_RerankResource` can re-evaluate `ranking_expr` in it
         before every grant. *group*: the `_Group` of a seize of more than one unit
-        (`request_units`), granted whole or not at all.
+        (`request_units`), granted whole or not at all. *waiter*: a seize together's
+        placeholder (`_TogetherRequest`), granted by `grant_waiting`, never by the queue.
         """
-        req = (self._core_request(priority=(priority, rank), preempt=preempt) if group is None
-               else _GroupRequest(self._core, (priority, rank), preempt, group))
+        if waiter is not None:
+            req = _TogetherRequest(self._core, (priority, rank), waiter)
+        elif group is None:
+            req = self._core_request(priority=(priority, rank), preempt=preempt)
+        else:
+            req = _GroupRequest(self._core, (priority, rank), preempt, group)
         if self.rerank and scope is not None:
             req.rerank_scope = scope
         t = self.env.now
@@ -724,6 +786,37 @@ class LoggedSimpyResource:
             return [self.request(**kwargs)]
         group = _Group(quantity)
         return [self.request(group=group, **kwargs) for _ in range(quantity)]
+
+    def grantable(self, req) -> bool:
+        """Whether a free unit is there for the waiting *req*: fewer requests ahead of it than
+        free units (each placeholder ahead keeps one)."""
+        core = self._core
+        free = core._capacity - len(core.users)
+        for ahead, item in enumerate(core.put_queue):
+            if ahead >= free:
+                return False
+            if item is req:
+                return True
+        return False
+
+    def reoffer(self) -> None:
+        """Offer the queue its free units until nothing more is granted: SimPy's pass grants
+        one request, and a seize together may free or take several units at once."""
+        core = self._core
+        while True:
+            before = (len(core.users), len(core.put_queue))
+            core._trigger_put(None)
+            if (len(core.users), len(core.put_queue)) == before:
+                return
+
+    def grant_waiting(self, req) -> None:
+        """Give a `grantable` placeholder its unit, as `_do_put` gives a request one; the
+        caller re-offers the queue once its whole group is settled."""
+        core = self._core
+        core.put_queue.remove(req)
+        core.users.append(req)
+        req.usage_since = self.env._now
+        req.succeed()
 
     def _seized(self, req, t) -> None:
         """Count one grant at *t* (the clock), unless this request is a preempted job resuming."""
@@ -890,7 +983,7 @@ class LoggedSimpyResource:
         # preempt=False: a blocker outranks every entity but never interrupts
         # one -- Arena's WAIT rule, unchanged by PHASE4 A4 (ARCHITECTURE D55).
         req = self._core.request(priority=_BLOCKER_PRIORITY, preempt=False)
-        self._blockers.add(req)
+        self._blockers[req] = None
         if down:
             self._down_blockers.add(req)
         req.callbacks.append(self._on_blocker_granted)
@@ -904,10 +997,22 @@ class LoggedSimpyResource:
             self.unit_owner.take_unit()
         self._wake_continuous()
 
+    def book_granted_blockers(self) -> None:
+        """Book now the blockers already granted (a free unit) whose grant event is still
+        queued. #2293, #2310: a block reading MR in the same instant as a shift change saw the
+        old capacity, as `available` drops only when that event is processed. The schedule's
+        controller calls it after each change, `take_down` at each failure (#2311) and `set_cap`
+        at a session's capacity change (#2315); no event is added."""
+        for req in list(self._blockers):
+            callbacks = req.callbacks
+            if req.triggered and callbacks is not None and self._on_blocker_granted in callbacks:
+                callbacks.remove(self._on_blocker_granted)
+                self._on_blocker_granted(req)
+
     def release_blocker(self, req):
         """Put a blocked unit back in service; a blocker still queued when the
         shift turns back on is simply withdrawn."""
-        self._blockers.discard(req)
+        self._blockers.pop(req, None)
         was_down = req in self._down_blockers
         self._down_blockers.discard(req)
         if req.triggered:
@@ -919,6 +1024,39 @@ class LoggedSimpyResource:
             self._wake_continuous()
             return self._core.release(req)
         req.cancel()
+
+    def hold_down(self, entity_id, held: list) -> None:
+        """A job holding units of this resource waits for its repair (interrupt "hold"): the
+        units move from busy and in force to down, as a failure's granted blocker would make
+        them, so busy + down + idle stay within the whole unit (D1979 ruling). *held*: (units,
+        the set they were seized through or None) per hold; a set's own busy moves too."""
+        if not held or entity_id in self._held_down:
+            return
+        self._held_down[entity_id] = held
+        self._swap_held(held, 1)
+
+    def end_hold_down(self, entity_id=None) -> None:
+        """The held units of *entity_id* (None: of every job) count as busy again."""
+        if entity_id is None:
+            done = list(self._held_down.values())
+            self._held_down.clear()
+        else:
+            done = [self._held_down.pop(entity_id)] if entity_id in self._held_down else []
+        for held in done:
+            self._swap_held(held, -1)
+
+    def _swap_held(self, held: list, sign: int) -> None:
+        t = self.env.now
+        units = sign * sum(n for n, _ in held)
+        for n, rset in held:
+            if rset is not None:
+                rset.busy.add(-sign * n, t)
+        self.busy.add(-units, t)
+        self.available.add(-units, t)
+        self.down_units.add(units, t)
+        self._notify_bottleneck(t)
+        self.env.ctx.wake_power()
+        self._wake_continuous()
 
     def _wake_continuous(self):
         """A flow rate may read `AVAILABLE("me")` (Bio-1 G3), so the level
@@ -992,14 +1130,21 @@ class LoggedSimpyResource:
         return self.available.level
 
     def available_area(self, t_end):
-        """Integral of the scheduled capacity: utilization's denominator."""
+        """Integral of the units up and in force (`in_force_area` adds the down ones)."""
         return self.available.area(t_end)
 
     def scheduled_capacity_avg(self, t_end):
         return self.available.time_avg(t_end)
 
-    def down_fraction(self, t_end):
-        return self.down.time_avg(t_end)
+    def in_force_area(self, t_end):
+        """The one base of `Usage %`, `Idle %` and `Down %` (D1989): the unit-time the schedule
+        and cap put in force, busy, idle or down -- capacity x window less the off-shift time."""
+        return self.available.area(t_end) + self.down_units.area(t_end)
+
+    def down_area(self, t_end):
+        """Unit-time a failure holds down, `Down %`'s numerator (not the `down` flag: under the
+        WAIT rule the unit is busy until its job frees it, D1989)."""
+        return self.down_units.area(t_end)
 
     def cost_totals(self, t_end, base_unit):
         """(busy, idle, usage, total) cost over the observed window, ending at
@@ -1122,8 +1267,12 @@ class ResourceSet:
         # for the member: its queue head is granted when the release is processed, so the
         # unit is owed. A newcomer sent there would queue on that member alone, behind
         # them all (#352); with no candidate it queues on every member, as the others did.
-        candidates = [m for m in self.members if m.free >= quantity
-                      and len(m._core.put_queue) <= m._pending_blockers]
+        return self.choose([m for m in self.members if m.free >= quantity
+                            and len(m._core.put_queue) <= m._pending_blockers], rng)
+
+    def choose(self, candidates, rng):
+        """The rule's member among *candidates* (in member order), or None when there are
+        none. Only a choice moves the Cyclical cursor or draws a random number."""
         if not candidates:
             return None
         if self.rule == "PreferredOrder":
@@ -1138,6 +1287,13 @@ class ResourceSet:
             return chosen
         if self.rule == "SmallestNumberBusy":
             return min(candidates, key=lambda m: m.in_service)
+        if self.rule == "LeastBusyTime":
+            # Busy time so far, per unit: free single units all tie on `in_service`, so
+            # SmallestNumberBusy would hand every job to the first member and bias its use.
+            # "So far" is since the last statistics reset (warm-up), as `busy` is; per unit of
+            # the member's capacity; `min` leaves a tie to member order (D1966).
+            now = self.env.now
+            return min(candidates, key=lambda m: m.busy.area(now) / max(m.capacity, 1))
         return max(candidates, key=lambda m: m.free)  # LargestRemainingCapacity
 
     # -- statistics --------------------------------------------------------
@@ -1170,9 +1326,11 @@ class ResourceSet:
     def scheduled_capacity_avg(self, t_end):
         return sum(m.scheduled_capacity_avg(t_end) for m in self.members)
 
-    def down_fraction(self, t_end):
-        """Mean of the members' down fractions: "how much of the set is down"."""
-        return sum(m.down_fraction(t_end) for m in self.members) / len(self.members)
+    def in_force_area(self, t_end):
+        return sum(m.in_force_area(t_end) for m in self.members)
+
+    def down_area(self, t_end):
+        return sum(m.down_area(t_end) for m in self.members)
 
     def cost_totals(self, t_end, base_unit):
         """A set carries no cost of its own -- its members do, and each already
@@ -1322,6 +1480,7 @@ class CapacityArbiter:
     def set_cap(self, units: int) -> None:
         self.cap = int(units)
         self._apply()
+        self.resource.book_granted_blockers()   # a reader in this instant sees the new cap (#2315)
 
     def take_down(self) -> list:
         """A failure starts: its blockers (the caller yields on all of them)."""
@@ -1333,16 +1492,35 @@ class CapacityArbiter:
         # a grant is processed, and a shift closing in this very instant would be missed
         # (#347), leaving the failure to wait for a unit until the shift reopens.
         in_force = res.capacity - sum(1 for req in res._blockers if req.triggered)
-        return [res.request_blocker(down=True) for _ in range(max(in_force - claimed, 0))]
+        blockers = [res.request_blocker(down=True) for _ in range(max(in_force - claimed, 0))]
+        res.book_granted_blockers()     # a reader in this instant sees the units down (#2311)
+        return blockers
 
     def repair(self, blockers: list) -> None:
+        self.failing -= 1
+        if self.failing:
+            # Another failure is still on (#2270, D1989, review h15 C1). A blocker of this one still
+            # queued holds no unit: withdrawn. A unit it holds goes to a blocker still queued for
+            # it (another failure's, under WAIT): released, it is granted to that blocker in this
+            # instant, since a blocker outranks every entity, and that failure's downtime starts.
+            # Only a unit nobody queues for stays down in `_held` until the last repair.
+            res = self.resource
+            queued = sum(1 for req in res._blockers if not req.triggered and req not in blockers)
+            for blocker in blockers:
+                if not blocker.triggered:
+                    res.release_blocker(blocker)
+                elif queued:
+                    queued -= 1
+                    res.release_blocker(blocker)
+                else:
+                    self._held.append(blocker)
+            return
+        # The same release order as before the fix: this failure's own blockers, then the held.
         for blocker in blockers:
             self.resource.release_blocker(blocker)
-        self.failing -= 1
-        if not self.failing:
-            for blocker in self._held:
-                self.resource.release_blocker(blocker)
-            self._held = []
+        for blocker in self._held:
+            self.resource.release_blocker(blocker)
+        self._held = []
 
 
 def capacity_controller(resource, schedule):
@@ -1352,13 +1530,15 @@ def capacity_controller(resource, schedule):
     env = resource.env
     if env.ctx.settling:        # #346: a warm-started job in service seizes first
         yield env.timeout(0)
+    resource.arbiter.set_schedule(schedule.value_at(env.now))
+    resource.book_granted_blockers()    # the opening value holds for every reader (#2293)
     while True:
-        resource.arbiter.set_schedule(schedule.value_at(env.now))
-
         next_change = schedule.next_change_after(env.now)
         if next_change == float("inf"):
             return                      # the value holds for ever: nothing left to do
         yield env.timeout(next_change - env.now)
+        resource.arbiter.set_schedule(schedule.value_at(env.now))
+        resource.book_granted_blockers()    # and at every later change (#2310)
 
 
 def _failure_distribution(spec: dict) -> StochasticDistribution:
@@ -1376,9 +1556,17 @@ def _sample_scaled(dist: StochasticDistribution, rng, base_unit: str, determinis
     return value * base_factor("time", unit, ModelUnits(base_unit)) if unit != "base" else value
 
 
-def failure_controller(resource, uptime, downtime, rng, name, base_unit="minutes"):
+def failure_controller(resource, uptime, downtime, rng, name, base_unit="minutes", options=None):
     """Fail *resource* every `uptime` (clock time, not busy time) for
-    `downtime`; the units taken are the `CapacityArbiter`'s call."""
+    `downtime`; the units taken are the `CapacityArbiter`'s call.
+
+    *options* (`failure_options`, D1978-D1980), None for a failure that sets none: time to
+    failure on busy time (`accrue` "busy"), an interruption of the job in service
+    (`interrupt` "leave" or "hold": its downtime starts at once, as its repair does) and a
+    repair by a unit of `repair_by`, a held job's own if it has one, else one seized at
+    `repair_priority`; each repair takes `repair_fixed` plus the drawn downtime. Same draws in
+    the same order either way: uptime, then downtime. With None the path is the plain one, the
+    same events in the same order as before the options (D1978)."""
     env = resource.env
     # PHASE6 W4 P1, D119: TTF and TTR use their mean in deterministic mode,
     # the same substitution `sample_duration` makes for every block.
@@ -1389,6 +1577,13 @@ def failure_controller(resource, uptime, downtime, rng, name, base_unit="minutes
     if env.ctx.settling:        # #346: a warm-started job in service seizes first
         yield env.timeout(0)
     clock = resource.failure_clock
+    repairer, mode, busy, fixed = None, "none", False, 0.0
+    if options is not None:
+        repairer, mode = options["repairer"], options["interrupt"]
+        busy = options["accrue"] == "busy"
+        unit = downtime.time_unit
+        fixed = options["repair_fixed"] * (base_factor("time", unit, ModelUnits(base_unit))
+                                           if unit != "base" else 1.0)
     while True:
         if "down_until" not in first:
             if first.get("next") is not None:
@@ -1396,29 +1591,123 @@ def failure_controller(resource, uptime, downtime, rng, name, base_unit="minutes
                 yield timeout_at(env, float(first["next"]))
             else:
                 wait = _sample_scaled(uptime, rng, base_unit, deterministic)
-                clock[name] = ("up", env.now + wait)
-                yield env.timeout(wait)
+                if busy:
+                    clock[name] = ("up", None)      # when depends on the work to come
+                    yield from _busy_wait(resource, wait)
+                else:
+                    clock[name] = ("up", env.now + wait)
+                    yield env.timeout(wait)
         clock[name] = ("down", None if first.get("down_until") is None
                        else float(first["down_until"]))
         resource.down.set(1.0, env.now)     # down from the moment it is triggered
         resource.emit_state("down", 1)
         resource._notify_bottleneck_down(True, env.now)
+        if resource.down_waiters:
+            resource._signal_down()         # a lot waiting for this machine leaves (#2265)
         blockers = resource.arbiter.take_down()
-        yield env.all_of(blockers)          # WAIT: jobs in service finish first
+        repaired, holders = None, ()
+        if mode == "none":
+            yield env.all_of(blockers)      # WAIT: jobs in service finish first
+        else:
+            repaired = env.event()
+            holders = _interrupt_holders(resource, name, mode, repaired)
         if first.get("down_until") is not None:
             clock[name] = ("down", float(first["down_until"]))
             yield timeout_at(env, float(first["down_until"]))
         else:
+            request = None
+            # A leaving job gives its units back at once, its operator too: only a held job's
+            # operator is on site for the repair (review C2).
+            if repairer is not None and (mode == "leave" or not any(
+                    _holds_unit_of(h, repairer) for h in holders)):
+                request = repairer.request(priority=options["repair_priority"])
+                yield request
             wait = _sample_scaled(downtime, rng, base_unit, deterministic)
+            if fixed:
+                wait += fixed
             clock[name] = ("down", env.now + wait)
             yield env.timeout(wait)
+            if request is not None:
+                repairer.release(request)
         first = {}
         resource.arbiter.repair(blockers)
-        resource.down.set(0.0, env.now)
-        resource.emit_state("up", 0)
-        resource._notify_bottleneck_down(False, env.now)
+        if not resource.arbiter.failing:    # up only at the last repair of overlapping ones (#2269)
+            if resource._held_down:
+                resource.end_hold_down()    # the held jobs' units are busy again
+            resource.down.set(0.0, env.now)
+            resource.emit_state("up", 0)
+            resource._notify_bottleneck_down(False, env.now)
+        if repaired is not None:
+            repaired.succeed()
         if env.ctx.debug:
             log.debug(f"Resource {resource.name}: failure '{name}' repaired at {env.now}")
+
+
+FAILURE_ACCRUE = ("clock", "busy")
+FAILURE_INTERRUPT = ("none", "leave", "hold")
+
+
+def failure_options(entry: dict) -> dict | None:
+    """A failure's options (D1978-D1980), or None when it sets none and runs as before."""
+    keys = ("accrue", "interrupt", "repair_by", "repair_fixed", "repair_priority")
+    if not any(k in entry for k in keys):
+        return None
+    return {"accrue": entry.get("accrue", "clock"), "interrupt": entry.get("interrupt", "none"),
+            "repair_by": entry.get("repair_by") or "",
+            "repair_fixed": float(entry.get("repair_fixed", 0.0) or 0.0),
+            "repair_priority": int(entry.get("repair_priority", -1))}
+
+
+def _busy_wait(resource, amount):
+    """Wait until *resource* has been in service (a unit held by an entity) for *amount*:
+    time to failure on working time (D1978). Woken by every seize and release of it."""
+    env, ctx = resource.env, resource.env.ctx
+    key = ("res", resource.name)
+    left = amount
+    while True:
+        change = ctx.watched.get(key)
+        if change is None:
+            change = ctx.watched[key] = env.event()
+        if resource.in_service <= 0:
+            yield change
+            continue
+        started = env.now
+        due = env.timeout(left)
+        fired = yield due | change
+        if due in fired:
+            return
+        left -= env.now - started
+        if left <= 0:
+            return
+
+
+def _interrupt_holders(resource, name, mode, repaired) -> list:
+    """The entities holding a unit of *resource*; each in a PROCESS service is told the failure
+    (`_failed_event`, D1979) and leaves it or holds for *repaired*. The event's value lists
+    every failure that reached the job before it woke: two in one instant are both told. A job
+    told to hold waits for the repair: its units of *resource* count as down until then (D1979
+    ruling); a holder outside a PROCESS service is not told and stays busy."""
+    holders = []
+    for entity in list(resource.env.ctx.live_entities):
+        held = entity.__dict__.get("req_params")
+        if not held or not any(info.get("resource") is resource for info in held.values()):
+            continue
+        holders.append(entity)
+        event = entity.__dict__.get("_failed_event")
+        if event is not None:
+            if not event.triggered:
+                event.succeed([])
+            event.value.append((name, mode, repaired))
+            if mode == "hold":
+                resource.hold_down(entity.id, [(len(info["requests"]), info.get("set"))
+                                               for info in held.values()
+                                               if info.get("resource") is resource])
+    return holders
+
+
+def _holds_unit_of(entity, resource) -> bool:
+    held = entity.__dict__.get("req_params") or {}
+    return any(info.get("resource") is resource for info in held.values())
 
 
 def validate_resources_structured(layout: dict,

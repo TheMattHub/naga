@@ -1,4 +1,4 @@
-"""Data-only policy files for `evaluate_policy` / `naga policy-eval --policy-file` (D723).
+"""Data-only policy files for `SimEnv(others=)` and the `run_scenarios` agent tool's `policies` (D723).
 
 A policy file is JSON that maps an observation to an action. It is never code: no pickle, no
 torch, no Stable-Baselines3 zip is loaded here, because loading those executes code. Train

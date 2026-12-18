@@ -305,3 +305,13 @@ def test_a_motion_asset_binds_its_distances_and_validates_them_after_flattening(
     bad = {**test, "arguments": {**test["arguments"], "walk_m": -1.0}}
     assert "E_MOTION_SEGMENT" in problem_codes(libs.harness_layout(asset, bad))
     assert libs.run_tests(raw, "manual_assembly_motion")[0]["passed"]
+
+
+@pytest.mark.parametrize("action", ["Seize Delay Release", "Delay"])
+def test_a_motion_charges_its_setup_with_or_without_a_seize(action):
+    """#2291, D2023: a MOTION shares PROCESS's setup; a Delay one charges it too. Two jobs with
+    different keys: one changeover of 10 before the second cycle."""
+    env, model = run_env(cell_model(arrivals=2, action=action, setup="10", setup_key="entity.id"),
+                         1000)
+    cell = next(b for b in env.ctx.process_list if b.name == "cell")
+    assert (cell.setup_count, cell.setup_time_total) == (1, 10.0)

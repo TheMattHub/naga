@@ -87,10 +87,12 @@ class ReverseRide:
         return belt._rev
 
     # -- geometry ---------------------------------------------------------------------
-    def _odo(self) -> float:
+    def _odo(self, now: float | None = None) -> float:
+        """The odometer at *now* (default the clock): between events nothing changes, so a
+        summary may read it at the window's end (#2334)."""
         if not self.running:
             return self._s
-        return self._s + (self.env.now - self._s_at) * self.speed
+        return self._s + ((self.env.now if now is None else now) - self._s_at) * self.speed
 
     @staticmethod
     def _free(item, s: float) -> float:
@@ -100,9 +102,9 @@ class ReverseRide:
         """Spacing of two neighbours: the occupied length of the one farther from the entry."""
         return ahead.occ if self.forward else behind.occ
 
-    def _positions(self) -> list:
+    def _positions(self, now: float | None = None) -> list:
         """The true remaining distance of each riding part, nearest its exit first."""
-        s, out = self._odo(), []
+        s, out = self._odo(now), []
         prev, r_prev = self.standing[self.forward], 0.0
         for item in self.chain:
             floor = r_prev + self._gap(prev, item) if prev is not None else 0.0
@@ -237,11 +239,12 @@ class ReverseRide:
         old.succeed()
         self._changes()
 
-    def stood_now(self) -> float:
+    def stood_now(self, now: float | None = None) -> float:
         """A12 (R64): sum over the parts on the belt of occupied length x time stood so far:
         their time on it less the distance ridden, from the true places (exact, see above)."""
-        now, speed, total = self.env.now, self.speed, 0.0
-        riding = list(zip(self.chain, self._positions()))
+        now = self.env.now if now is None else now
+        speed, total = self.speed, 0.0
+        riding = list(zip(self.chain, self._positions(now)))
         riding += [(item, 0.0) for item in self.standing.values() if item is not None]
         for item, r in riding:
             stood = (now - item.entered) - (item.dist + item.rs - r) / speed

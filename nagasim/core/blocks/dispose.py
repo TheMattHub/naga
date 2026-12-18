@@ -3,6 +3,7 @@ import logging
 from nagasim.core import tending
 from nagasim.core.base_process import BaseProcess
 from nagasim.core.blocks._routing import end_routes
+from nagasim.core.blocks.create import release_exit
 from nagasim.core.block_spec import BlockSpec, DIST_PARAMS, ParamSpec
 from nagasim.core.distributions import StochasticDistribution
 from nagasim.core.movers import free_held
@@ -52,6 +53,8 @@ class Dispose(BaseProcess):
                 free_held(self, entity)            # D837: and a vehicle a TRANSPORT kept
             if self.ctx.route_ends:
                 end_routes(self.ctx, entity)       # R34: a rule counting it under way lets it go
+            if self.ctx.release_sources:
+                release_exit(self.ctx, entity)     # it leaves a release rule's work in process
 
     def _finish(self, entity):
             # The fields, not the properties, of an `Entity` (speed review R5); the clock

@@ -184,6 +184,16 @@ class GraphModel:
                 or bool(sim_settings.get("deterministic", False))):
             env.ctx.schedule_log = []
 
+        # Test plant KPIs: WIP per entity type on request (D1982), and the stations' occupied
+        # against working time with the wait for the operator wherever a seize together can
+        # happen (D1983, D1984); decided here, before any block's first entity.
+        if bool(layout.get("outputs", {}).get("wip_by_type", False)):
+            env.ctx.live_entities.track_types()
+        if any(isinstance(b, dict) and (b.get("type") == "LOT_DISPATCH"
+                                        or (b.get("params") or {}).get("with_resources"))
+               for b in layout.get("blocks") or []):
+            env.ctx.station_kpis = {}
+
         # Model variables start each replication at their declared initial value
         # (the context is rebuilt per replication, so this is the whole reset).
         env.ctx.variables = {v["name"]: v.get("initial", 0) for v in layout.get("variables", [])}

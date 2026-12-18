@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
-  "schema_version": 33,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
+  "schema_version": 34,
   "blocks": [
     {
       "name": "robot_arm_cell_1",
@@ -81,9 +81,9 @@
     {
       "name": "cases",
       "type": "CREATE",
-      "description": "A case every 20 s",
+      "description": "A case every 50 s",
       "position": [0.0, 100.0],
-      "params": {"dist_params": {"value": 20.0}}
+      "params": {"dist_params": {"value": 50.0}}
     },
     {
       "name": "Line out",
@@ -234,6 +234,7 @@
       },
       "length_m": 1.0,
       "width_m": 0.7,
+      "speed_unit": "m/min",
       "time_unit": "minutes"
     },
     {
@@ -261,6 +262,7 @@
       "arm": "$Auto Mobile arm",
       "length_m": 1.1,
       "width_m": 0.75,
+      "speed_unit": "m/min",
       "time_unit": "minutes"
     }
   ],
@@ -2577,7 +2579,7 @@
     },
     "Mobile cobot fleet": {
       "info": {
-        "description": "AMRs that carry an arm: a mobile cobot brings a part to a Tended machine, puts it in, and takes the finished part out and on. Wire every station's exit into this asset's \"in\" port, as for an AMR fleet. With \"exchange\" the cobot has a second holding place and swaps a finished part for a new one in one visit; one cobot without it can stall at a single machine. Battery and charger are an AMR fleet's; the base defaults are the 300 kg AMR class. Capex is base plus arm.",
+        "description": "AMRs that carry an arm: a mobile cobot brings a part to a Tended machine, puts it in, and takes the finished part out and on. Wire every station's exit into this asset's \"in\" port, as for an AMR fleet. With \"exchange\" the cobot has a second holding place and swaps a finished part for a new one in one visit; one cobot without it can stall at a single machine. With \"loads\" above 1 the cobot carries up to that many parts on its tray in one trip. Battery and charger are an AMR fleet's; the base defaults are the 300 kg AMR class. Capex is base plus arm.",
         "library": {"library": "automation", "asset": "mobile_cobot_fleet", "version": "2.5.0"},
         "parameters": [
           {
@@ -2785,6 +2787,19 @@
             "group": "Arm",
             "min": null,
             "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "loads",
+            "type": "int",
+            "default": 1,
+            "unit": "",
+            "label": "Parts on its tray",
+            "help": "How many parts a cobot carries on one trip, in the nests of its tray: with more than one, a freed cobot takes the requests that wait (up to this many) on one tour, picks each up and sets each down, using a station's pick and place cycles where it declares them. Not with exchange.",
+            "group": "Arm",
+            "min": 1,
+            "max": 4,
             "choices": [],
             "refers_to": ""
           },
@@ -3137,6 +3152,12 @@
           "description": "A double gripper or a tray: pick the finished part and place the new one in one visit."
         },
         {
+          "name": "loads",
+          "default": 1,
+          "type": "int",
+          "description": "How many parts a cobot carries on one trip, in the nests of its tray: with more than one, a freed cobot takes the requests that wait (up to this many) on one tour, picks each up and sets each down, using a station's pick and place cycles where it declares them. Not with exchange."
+        },
+        {
           "name": "arm_speed",
           "default": 1.0,
           "type": "number",
@@ -3201,7 +3222,8 @@
             "cost_idle": "maintenance_per_hour",
             "power.busy": "drive_kw",
             "battery.capacity_kwh": "battery_kwh",
-            "exchange": {"$arg": "exchange"}
+            "exchange": {"$arg": "exchange"},
+            "loads": {"$arg": "loads"}
           }
         },
         "motion_profiles": {

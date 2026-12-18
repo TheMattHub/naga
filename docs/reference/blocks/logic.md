@@ -81,4 +81,4 @@ Guides: [How do I route entities by a rule I write in Python?](../../how-to/reci
 ## See also
 
 - [All blocks](index.md), [KPI reference](../kpis.md), [Model file keys](../schema.md), [Model file format](../../model-file-format.md)
-- Same family (control): [DECIDE](decide.md), [HOLD](hold.md), [ROUTE](route.md), [SEND](send.md), [SIGNAL](signal.md)
+- Same family (control): [DECIDE](decide.md), [HOLD](hold.md), [LOT_DISPATCH](lot-dispatch.md), [ROUTE](route.md), [SEND](send.md), [SIGNAL](signal.md)

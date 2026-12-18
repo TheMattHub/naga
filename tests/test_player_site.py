@@ -12,6 +12,7 @@ import subprocess
 import threading
 from pathlib import Path
 
+from helpers import VIEWER_DRIVER
 import pytest
 
 from nagasim import player
@@ -211,7 +212,7 @@ def test_page_loops_and_loads_parts_in_browser(tmp_path):
                       " clock: document.getElementById('clock').textContent })); }, %d); })"
                       % int((play_time + 2) * 1000)}]
     try:
-        done = subprocess.run([NODE, str(HERE / "viewer_drive.cjs"), BROWSERS[0], str(stub),
+        done = subprocess.run([NODE, str(VIEWER_DRIVER), BROWSERS[0], str(stub),
                                str(tmp_path / "profile"), json.dumps(steps)], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=300)
     finally:

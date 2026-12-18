@@ -116,9 +116,9 @@ print(f"{len(products) - missed} of {len(products)} products placed, {missed} mi
 
 ## Used in
 
-Bundled models: [Flow-belt pick line with two delta cells](../../gallery/manufacturing.md), [Pick-and-place line with delta robots](../../gallery/manufacturing.md).
+Bundled models: [Pick-and-place line with delta robots](../../gallery/manufacturing.md).
 
-Guides: [Pick-and-place lines](../../modelling-guide/pick-and-place.md).
+Guides: [Pick-and-place lines](../../modelling-guide/pick-and-place.md), [The animated 3D file](../../3d-export.md).
 
 ## See also
 

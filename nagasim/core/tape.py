@@ -609,6 +609,8 @@ class TapeWriter:
                "truncated": truncated, "events": len(events)}
         if window:
             out["window"] = [_r(lo), _r(float(end) if end is not None else hi)]
+        if getattr(trace, "observed", False):
+            out["observed"] = True      # D2113: replayed from an event log, not simulated
         return out
 
     def scene(self, frames: list) -> dict:

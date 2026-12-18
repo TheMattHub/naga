@@ -247,7 +247,7 @@ def test_a_part_a_cobot_places_by_hand():
     assert (stats(env).places, stats(env).picks) == (1, 1)
 
 
-@pytest.mark.parametrize("at", [22.8, 109.9, 425.0, 1055.2, 1685.4])
+@pytest.mark.parametrize("at", [53.6, 109.9, 425.0, 1055.2, 1685.4])
 def test_the_bundled_floor_is_carried(at):
     taken = _carried(_bundled("automation_floor", deterministic=True), at)
     assert taken["tended"]

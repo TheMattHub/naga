@@ -860,3 +860,19 @@ def test_comparison_defaults_to_the_result_baseline():
     assert rows.loc["A", "Gap %"] == pytest.approx(-50.0)
     assert result.comparison(baseline="A").set_index("Scenario").loc["B", "Diff vs baseline"] == 1.5
     assert result._summary()[1]["Scenario"].tolist() == ["A"]        # the summary leaves the baseline out
+
+
+def test_record_run_is_the_recording_of_run_model_with_the_callers_policy():
+    """`record_run`: replication 0 recorded, plain; `capped` and `series_floor` are the film's policy."""
+    from nagasim.core.trace import TraceRecorder, cap_for
+
+    layout = api.load_layout(str(SINGLE_SERVER))
+    own = TraceRecorder()
+    expected = api.run_model(layout, replications=1, seed=3, trace=own)
+    recorder, results = experiments.record_run(layout, seed=3)
+    assert [repr(e) for e in recorder.events] == [repr(e) for e in own.events] and recorder.events
+    assert results.keys() == expected.keys()
+    capped, _ = experiments.record_run(layout, seed=3, max_events=7, capped=True)
+    assert len(capped.events) <= cap_for(layout, 7) == 7
+    _, series = experiments.record_run(layout, series_floor=500)
+    assert series.log_level == "series"

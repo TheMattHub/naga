@@ -33,12 +33,14 @@ class EntityIndex:
     removal too once disposed entities start being pruned (DEVLOG #62).
     """
 
-    __slots__ = ("_items", "_env", "wip")
+    __slots__ = ("_items", "_env", "wip", "by_type", "_typed")
 
     def __init__(self, entities=()):
         self._items = {e.id: e for e in entities}
         self._env = None
         self.wip = None     # time-weighted len(self), once `track` is called
+        self.by_type = None     # {e_type or ALL_TYPES: TimeWeighted}, once `track_types` is called
+        self._typed = {}        # entity id -> {e_type: count} it added to `by_type`
 
     def track(self, env) -> None:
         """Keep `wip`, the time-weighted count of the collection: the run's `live_entities`
@@ -47,20 +49,57 @@ class EntityIndex:
         self._env = env
         self.wip = TimeWeighted(env.now, len(self._items))
 
+    def track_types(self) -> None:
+        """Keep `by_type`, the time-weighted count per entity type and in all (D1982,
+        `outputs.wip_by_type`): an entity holding a batch counts as its members, each under
+        its own type, and itself as none, so items carried in a lot keep their type's count;
+        the type is the one an entity had when it came in. Called after `track`."""
+        self.by_type = {ALL_TYPES: TimeWeighted(self._env.now, 0.0)}
+        for entity in self._items.values():
+            self._count_in(entity)
+
+    def _count_in(self, entity) -> None:
+        counts: dict = {}
+        _members_by_type(entity, counts)
+        key = entity._id if type(entity) is Entity else entity.id
+        self._count_out(key)
+        self._typed[key] = counts
+        self._add_counts(counts, 1)
+
+    def _count_out(self, key) -> None:
+        counts = self._typed.pop(key, None)
+        if counts:
+            self._add_counts(counts, -1)
+
+    def _add_counts(self, counts: dict, sign: int) -> None:
+        t = self._env._now
+        by_type = self.by_type
+        for e_type, n in counts.items():
+            level = by_type.get(e_type)
+            if level is None:
+                level = by_type[e_type] = TimeWeighted(t, 0.0)
+            level.add(sign * n, t)
+        by_type[ALL_TYPES].add(sign * sum(counts.values()), t)
+
     # Speed review R5: an `Entity`'s id read from its field, not its property; the flat log
     # also holds `EntityRecord`s (D1061), which keep `id` as a slot.
     def append(self, entity) -> None:
         self._items[entity._id if type(entity) is Entity else entity.id] = entity
         if self.wip is not None:
             self.wip.set(len(self._items), self._env._now)     # no property (speed review R3)
+            if self.by_type is not None:
+                self._count_in(entity)
 
     def remove(self, entity) -> None:
+        key = entity._id if type(entity) is Entity else entity.id
         try:
-            del self._items[entity._id if type(entity) is Entity else entity.id]
+            del self._items[key]
         except KeyError:
             raise ValueError(f"{entity!r} not in this collection") from None
         if self.wip is not None:
             self.wip.set(len(self._items), self._env._now)
+            if self.by_type is not None:
+                self._count_out(key)
 
     def __contains__(self, entity) -> bool:
         return (entity._id if type(entity) is Entity else entity.id) in self._items
@@ -86,6 +125,18 @@ class EntityIndex:
 
     def __repr__(self):
         return f"EntityIndex({list(self)!r})"
+
+
+ALL_TYPES = "(all)"      # the total row of `by_type` and the "wip_summary" frame
+
+
+def _members_by_type(entity, counts: dict) -> None:
+    members = getattr(entity, "batch_elems", None)
+    if members:
+        for member in members:
+            _members_by_type(member, counts)
+    else:
+        counts[entity.e_type] = counts.get(entity.e_type, 0) + 1
 
 
 def _debug_wanted() -> bool:
@@ -187,6 +238,8 @@ class SimulationContext:
     zones: dict = field(default_factory=dict)
     # Automation sub-project 2 (D165): {name: Charger}, used by battery fleets.
     chargers: dict = field(default_factory=dict)
+    # D2116: {aisle name: storagemap.StorageState}, one per `storage` row; a crane fleet's own.
+    storage: dict = field(default_factory=dict)
     # Automation sub-project 3 (D169): {(station, fleet): TendingStats}, filled
     # as cobots tend; empty for a model with no arm fleet or tending station.
     tending: dict = field(default_factory=dict)
@@ -367,6 +420,18 @@ class SimulationContext:
     # dispatch lists (`resource_manager.PlanGates`), built only when a resource
     # uses "Plan"; None otherwise, so `seizing.acquire` pays one test.
     plan_gates: object = None
+    # CREATE blocks in arrival mode "Release", by name: DISPOSE reports their items' exits.
+    # Empty for every other model, so a dispose pays one truth test.
+    release_sources: dict = field(default_factory=dict)
+    # True once a failure may interrupt the job in service (D1979): PROCESS then races its
+    # service against the failure; False for every other model, which pays one truth test.
+    interrupting: bool = False
+    # Test plant KPIs (D1983, D1984): {main resource name: StationStats} of the seizes together,
+    # a dict only for a model with one (a `with_resources` or a LOT_DISPATCH); None otherwise,
+    # so a seize and a PROCESS service pay one test.
+    station_kpis: dict | None = None
+    # LOT_DISPATCH blocks with plates (D1988), for the "plate_summary" frame; empty otherwise.
+    plate_dispatchers: list = field(default_factory=list)
     # Event-driven HOLD conditions (PHASE5 O4): {key: simpy event} for the
     # state a waiting condition reads -- ("var", name), ("res", name),
     # ("store", name), ("level", name). EMPTY unless a HOLD is waiting, so a

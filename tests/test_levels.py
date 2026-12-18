@@ -550,7 +550,8 @@ def test_a_policy_observes_the_level_and_acts_on_a_setpoint():
     """`SimEnv` drives the clock loop unchanged: the observation is the live
     level and the action moves it. Always charging fills the battery, always
     discharging empties it."""
-    from nagasim.rl import SimEnv, evaluate_policy
+    from nagasim.rl import SimEnv
+    from test_rl import episode_returns
 
     layout = _dispatch_model()
     env = SimEnv(layout, policy="dispatch", reward="LEVEL(\"Battery\")", horizon=10.0)
@@ -559,11 +560,11 @@ def test_a_policy_observes_the_level_and_acts_on_a_setpoint():
     env.step(0)                                          # charge for one time unit
     assert env.last_request.observation[0] == pytest.approx(6.0)
 
-    charging = evaluate_policy(layout, lambda request: 0, episodes=1, policy="dispatch",
+    charging = episode_returns(layout, lambda request: 0, 1, policy="dispatch",
                                reward="LEVEL(\"Battery\")", horizon=10.0)
-    draining = evaluate_policy(layout, lambda request: 1, episodes=1, policy="dispatch",
+    draining = episode_returns(layout, lambda request: 1, 1, policy="dispatch",
                                reward="LEVEL(\"Battery\")", horizon=10.0)
-    assert charging["mean"] > draining["mean"]
+    assert charging[0] > draining[0]
 
 
 # =============================================== the two bundled example models

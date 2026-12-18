@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
-  "schema_version": 33,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
+  "schema_version": 34,
   "blocks": [
     {
       "name": "sir_small_world_1",

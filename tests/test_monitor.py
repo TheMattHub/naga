@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from nagasim import live, monitor, pagetext, player, twin
+from nagasim import fileio, live, monitor, pagetext, player, twin
 from nagasim.core.trace import TraceEvent
 from nagasim.core.playback import Timeline
 from test_twin_cycle import mock_plant, playing, slow_line
@@ -348,8 +348,8 @@ def test_a_page_that_cannot_be_written_leaves_the_old_one_whole(tmp_path, monkey
     def held(_src, _dst):
         raise PermissionError("a browser holds it")
 
-    real = twin.os.replace
-    monkeypatch.setattr(twin.os, "replace", held)
+    real = fileio.os.replace
+    monkeypatch.setattr(fileio.os, "replace", held)
     with caplog.at_level("WARNING"):
         said = [page.write(doc, []) for _ in range(3)]
     # Said once, with what a reader must do; not at every step for as long as it lasts.
@@ -358,7 +358,7 @@ def test_a_page_that_cannot_be_written_leaves_the_old_one_whole(tmp_path, monkey
     assert caplog.text.count("could not be written") == 1
     assert (tmp_path / monitor.PAGE_FILE).read_bytes() == before
     assert sorted(p.name for p in tmp_path.iterdir()) == [monitor.PAGE_FILE]
-    monkeypatch.setattr(twin.os, "replace", real)
+    monkeypatch.setattr(fileio.os, "replace", real)
     assert [page.write(doc, []), page.write(doc, [])] == ["monitor.html is written again", None]
 
 
@@ -499,7 +499,7 @@ def test_naga_twin_writes_the_page_only_when_asked_and_goes_on_when_it_cannot(
             raise OSError("PermissionError")
         real(path, text, **more)
 
-    monkeypatch.setattr(twin, "write_text", held)
+    monkeypatch.setattr(fileio, "write_text", held)
     assert twin.main(["run", model, *common, "--out", str(out), "--monitor", "--speed", "1000",
                       "--max-cycles", "3"], wait=lambda _s: None) == 0
     assert capsys.readouterr().out.count("monitor.html could not be written (PermissionError)") == 1

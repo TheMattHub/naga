@@ -37,7 +37,7 @@ options:
 
 ```text
 usage: naga watch [-h] --connections FILE [--source NAME] [--for SECONDS]
-                  [--record FILE] [--check]
+                  [--record FILE] [--check] [--map FILE] [--state FILE]
                   model
 
 Print what a model's live data sources (rest, mqtt, opcua) send, as it
@@ -59,6 +59,11 @@ options:
                       hole
   --check             print each connection the model uses, connect once and
                       stop
+  --map FILE          a plant mapping (*.plantmap.json): show the sources as
+                      an observed timeline of the model, one picture per
+                      change, not as raw events
+  --state FILE        with --map: write the state of the plant at the last
+                      instant, for naga run MODEL --state FILE
 ```
 
 ## naga state
@@ -82,14 +87,14 @@ options:
 ## naga plant
 
 ```text
-usage: naga plant [-h] {check,init,mock,replay,watch} ...
+usage: naga plant [-h] {check,init,mock,replay} ...
 
 A plant as a timeline: a plant mapping (*.plantmap.json) says what each key a
 plant sends asserts about a model, and the views of a run then show the plant.
 Read-only: nothing is sent to a plant.
 
 positional arguments:
-  {check,init,mock,replay,watch}
+  {check,init,mock,replay}
     check               say whether a mapping may be used with a model; exit 1
                         with the reasons when not
     init                write a starter mapping that names every block,
@@ -98,8 +103,6 @@ positional arguments:
                         have left, through the mapping read backwards
     replay              map a recorded log (naga watch --record) into an
                         observed timeline
-    watch               show a model's live sources as an observed timeline,
-                        as they send
 
 options:
   -h, --help            show this help message and exit

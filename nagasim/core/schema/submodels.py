@@ -344,6 +344,7 @@ def validate_submodels_structured(layout: dict) -> list[Problem]:
         _check_scoped_names(def_name, definition, layout, problems)
         _check_structural_arguments(def_name, definition, problems)
         _check_repeat(def_name, definition, problems)
+        _check_repeat_decides(def_name, definition, problems)
         if definition.get("code") is not None:      # item code: parsed only, never run (D1344)
             problems.extend(itemlogic.code_problems(def_name, definition["code"],
                                                     definition.get("blocks", []), variables))
@@ -354,6 +355,38 @@ def validate_submodels_structured(layout: dict) -> list[Problem]:
     _check_instances(layout.get("blocks", []), layout.get("links", []), definitions,
                      "model", problems, "")
     return problems
+
+
+def _check_repeat_decides(def_name: str, definition: dict, problems: list) -> None:
+    """W_REPEAT_DECIDE_OUTLETS, contiguity half (#2323, D2085): a Condition DECIDE's outlets
+    into repeat-group blocks must be one run in link order. A DECIDE's outlets are positional,
+    so dropping a group moves every later outlet up one slot; alternatives that sit side by
+    side share a slot whichever one stays, but a fixed outlet between them changes slot with
+    the groups' counts (#2322: the Turnaround's `done` took the flight copy's slot). The count
+    half needs an instance's counts and runs at flattening (`submodels.stamp`)."""
+    groups = definition.get("repeat")
+    if not isinstance(groups, list) or not groups:
+        return
+    member = {str(n) for g in groups if isinstance(g, dict) and isinstance(g.get("blocks"), list)
+              for n in g["blocks"]}
+    for block in definition.get("blocks", []) or []:
+        if not isinstance(block, dict) or str(block.get("type", "")).upper() != "DECIDE":
+            continue
+        if (block.get("params") or {}).get("mode", "Chance") != "Condition":
+            continue
+        name = str(block.get("name", ""))
+        outs = [str(link.get("target")) for link in definition.get("links", []) or []
+                if isinstance(link, dict) and link.get("source") == name and not link.get("source_port")]
+        at = [i for i, target in enumerate(outs) if target in member]
+        if at and at != list(range(at[0], at[-1] + 1)):
+            between = [outs[i] for i in range(at[0], at[-1] + 1) if outs[i] not in member]
+            problems.append(problem(
+                "W_REPEAT_DECIDE_OUTLETS",
+                f"submodel '{def_name}': DECIDE '{name}' has outlet {', '.join(between)} between "
+                f"outlets into repeat groups, so it changes branch when a group is dropped",
+                f"/submodels/{def_name}/links", block=name,
+                hint="list the links into optional blocks next to each other, alternatives side by side",
+                fields={"case": "split", "block": name, "between": ", ".join(between)}))
 
 
 def _library_clashes(layout: dict) -> list[Problem]:

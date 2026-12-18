@@ -26,7 +26,7 @@ from nagasim.core.document import ModelDocument
 from nagasim.core.expressions import FUNCTION_NOTES, FUNCTIONS
 from nagasim.core.timeunits import LENGTH_UNITS, UNITS
 
-from .core import (MAX_PROBLEMS, ToolError, _brief_problems, _document_args, _first_sentence,
+from .core import (MAX_PROBLEMS, ToolError, _brief_problems, document_args, _first_sentence,
                    _problems, _tell, tool, workspace)
 
 # The sections an overview spells out field by field; any other is one get_model_format call
@@ -51,7 +51,7 @@ def _brief(name: str) -> bool:
 def _note(name: str) -> str:
     """A function's note for the overview: its first clause, none when it only names the
     Python function it is (the name already says so)."""
-    note = _first_sentence(FUNCTION_NOTES.get(name, "").split(";")[0], 90)
+    note = _first_sentence(FUNCTION_NOTES.get(name, "").split(";")[0], 78)
     return "" if note.startswith(("math.", "plain Python", "1-2 args", "variadic")) else note
 
 
@@ -96,17 +96,31 @@ def _field(full: dict, name: str, node: dict, required: bool, detail: bool, dept
 
 def _fields(full: dict, definition: dict, detail: bool, depth: int = 0) -> str:
     required = set(definition.get("required") or ())
+    # A detail answer lists every field, the editor's too (D1993: it replaced get_record_schema, which
+    # showed them, an entity's `shape` among them); the overview leaves them out.
     return ", ".join(_field(full, name, node, name in required, detail, depth)
                      for name, node in definition.get("properties", {}).items()
-                     if name not in _SKIP_FIELDS and (detail or not _brief(name)))
+                     if detail or not _brief(name))
+
+
+def _section_node(full: dict, section: str):
+    """A section's schema node: an optional one (null or its $def) by its $def, and a part of one by a dotted
+    name, as the record tools address the network (`network.nodes`, D1993)."""
+    head, _, part = section.partition(".")
+    node = full["properties"].get(head)
+    if node is not None and "anyOf" in node:
+        node = next((p for p in node["anyOf"] if "$ref" in p), node)
+    if node is not None and part:
+        node = (_def_of(full, node) or node).get("properties", {}).get(part)
+    return node
 
 
 def _section_line(full: dict, section: str, detail: bool) -> str:
-    node = full["properties"].get(section)
+    node = _section_node(full, section)
     if node is None:
         raise ToolError("E_UNKNOWN_SECTION", f"'{section}' is not a model file section",
                         "use one of: " + ", ".join(full["properties"]))
-    definition = _def_of(full, node) or node
+    definition = _def_of(full, node) or (node.get("items") if node.get("type") == "array" else None) or node
     if "properties" not in definition:
         return f"{section}: see the JSON Schema (resource naga://reference/schema)"
     shape = "[{" + _fields(full, definition, detail) + "}]" if node.get("type") == "array" \
@@ -128,9 +142,15 @@ _SCENARIO_EXAMPLE = (
     "\"resources.<name>.capacity\", \"simulation.replications\".")
 
 
-def _block_line(name: str, detail: bool) -> str:
+def _block_line(name: str, detail: bool, told: dict | None = None) -> str:
     spec = BLOCK_REGISTRY[name]
     summary = _first_sentence(spec.cls.__doc__, 160)
+    if told is not None:
+        # Blocks that share one docstring (SUBMODEL, SUB_ENTRY, SUB_EXIT) say it once in the overview.
+        if summary in told:
+            summary = f"as {told[summary]}"
+        else:
+            told[summary] = name
     if not detail:
         params = ", ".join(p.name + ("*" if p.required else "") + _default(p.default)
                            for p in spec.params if not p.name.endswith("unit"))
@@ -139,6 +159,21 @@ def _block_line(name: str, detail: bool) -> str:
              + " ".join((spec.cls.__doc__ or "").split())]
     lines += [f"  {p.name}{'*' if p.required else ''}={_value(p.default)} ({p.type.__name__})"
               + (f" -- {_first_sentence(p.description)}" if p.description else "")
+              for p in spec.params]
+    return "\n".join(lines)
+
+
+def _distribution_line(name: str) -> str:
+    """One distribution in full (D1993, was describe_distribution): when to use it, where it goes,
+    and each parameter with its default, kind and meaning."""
+    spec = DISTRIBUTION_REGISTRY.get(name)
+    if spec is None:
+        raise ToolError("E_UNKNOWN_DISTRIBUTION", f"unknown distribution: {name}",
+                        f"use one of: {', '.join(sorted(DISTRIBUTION_REGISTRY))}")
+    where = "/".join(w for w, on in (("arrivals", spec.arrival), ("durations", spec.delay)) if on)
+    lines = [f"{spec.name} ({spec.category}{'; ' + where if where else ''}; values >= {spec.support_lower}): "
+             + " ".join(spec.use_case.split())]
+    lines += [f"  {p.name}={_value(p.default)} ({p.kind})" + (f" -- {p.hint}" if p.hint else "")
               for p in spec.params]
     return "\n".join(lines)
 
@@ -154,6 +189,7 @@ def _example() -> str:
 
 
 def _overview() -> str:
+    told: dict = {}
     full = _schema()
     simulation = full["$defs"]["simulation"]
     distributions = "; ".join(f"{name}({', '.join(p.name for p in spec.params)})"
@@ -184,7 +220,7 @@ def _overview() -> str:
         "a TNOW test on an sd grid switches up to dt late.",
         "Other sections (fields: get_model_format(sections=[...])): " + ", ".join(others) + ".",
         "Block types (TYPE: what it does | param=default; detail: get_model_format(blocks=[...])):",
-        *(_block_line(name, False) for name in sorted(BLOCK_REGISTRY)),
+        *(_block_line(name, False, told) for name in sorted(BLOCK_REGISTRY)),
         "Distributions, by name with their dist_params keys (each a number or an expression "
         "string): " + distributions + ".",
         "Expressions: restricted Python (+ - * / // % **, comparisons, and/or/not, a if c else b), "
@@ -194,11 +230,10 @@ def _overview() -> str:
     return "\n".join(parts)
 
 
-_document_args("get_model_format",
-               blocks="Block types to describe in full (every parameter with its meaning); "
-                      "omit for the overview.",
-               sections="Model file sections to describe field by field, e.g. "
-                        "[\"levels\", \"schedules\"]; omit for the overview.")
+document_args("get_model_format",
+               blocks="Block types you can place, each described in full with every parameter.",
+               distributions="Distributions to describe in full: when to use each, every parameter.",
+               sections="Sections to describe field by field, e.g. [\"network.nodes\"].")
 
 
 # #1891: what to do with the file, so this answer names its next call too.
@@ -206,16 +241,15 @@ _FORMAT_NEXT = "Send the whole file as layout to study_step (in a study) or writ
 
 
 @tool(read_only=True, returns={"format": str, "next_step": str})
-def get_model_format(blocks: list[str] | None = None, sections: list[str] | None = None) -> dict:
-    """What a model file holds: call it ONCE before writing the first model file.
+def get_model_format(blocks: list[str] | None = None, sections: list[str] | None = None,
+                     distributions: list[str] | None = None) -> dict:
+    """Lists what a model file can hold, its block types included: call it ONCE before writing the first model file.
 
-    With no argument: a minimal example file, the top-level sections with their fields,
-    every block type with its parameters and defaults, every distribution with its
-    parameter names and every expression function with what it reads. With `blocks` or
-    `sections`: those in full, each field with its meaning. Generated from the registries
-    and the JSON Schema (resource naga://reference/schema).
+    With no argument: a minimal example file, the sections with their fields, every block type
+    with its parameters and defaults, every distribution and expression function. Also the
+    resource naga://reference/schema.
     """
-    if not blocks and not sections:
+    if not blocks and not sections and not distributions:
         return {"format": _overview(), "next_step": _FORMAT_NEXT}
     full = _schema()
     lines = []
@@ -225,11 +259,12 @@ def get_model_format(blocks: list[str] | None = None, sections: list[str] | None
                             f"use one of: {', '.join(sorted(BLOCK_REGISTRY))}")
         lines.append(_block_line(str(name).upper(), True))
     lines += [_section_line(full, str(s), True) for s in sections or ()]
+    lines += [_distribution_line(str(d)) for d in distributions or ()]
     return {"format": "\n".join(lines), "next_step": _FORMAT_NEXT}
 
 
 # ---------------------------------------------------------------- write_model
-_document_args("write_model",
+document_args("write_model",
                model="Workspace name for the model: a new one is created, an open one replaced.",
                layout="The complete model file as one JSON object (get_model_format shows its "
                       "shape): blocks, links, resources, simulation, ...",

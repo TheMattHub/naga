@@ -38,7 +38,7 @@ def _same_frames(a, b) -> bool:
 
 
 def test_inert_keys_are_dropped_and_the_run_is_the_same():
-    assert CURRENT_VERSION == 33
+    assert CURRENT_VERSION >= 33
     layout = _layout()
     old = {**_with(layout, **INERT), "schema_version": 32}
     params = next(b for b in migrate(old)["blocks"] if b["name"] == "palletizer")["params"]

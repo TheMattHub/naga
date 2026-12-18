@@ -1,0 +1,494 @@
+{
+  "schema_version": 34,
+  "blocks": [
+    {
+      "name": "create_1",
+      "description": "create_1",
+      "type": "CREATE",
+      "position": [
+        180.0,
+        240.0
+      ],
+      "params": {
+        "max_arrivals": 10,
+        "e_type": "DEFAULT",
+        "arrival_mode": "Interarrival",
+        "schedule_name": "",
+        "distribution": "Constant",
+        "dist_params": {
+          "value": 1.0
+        },
+        "time_unit": "minutes",
+        "entities_per_arrival": 1,
+        "start_time": 0,
+        "start_time_unit": "minutes",
+        "sequence": "",
+        "population": "",
+        "lanes": [],
+        "release_rule": "Levelled",
+        "release_plan": [],
+        "release_day": 1.0,
+        "release_day_unit": "days",
+        "workdays_per_week": 7,
+        "release_check": 0.0,
+        "release_check_unit": "minutes",
+        "release_when": "",
+        "release_on": "",
+        "release_on_area": "",
+        "stall_after": 0.0,
+        "stall_after_unit": "minutes"
+      }
+    },
+    {
+      "name": "delay_1",
+      "description": "delay_1",
+      "type": "DELAY",
+      "position": [
+        440.0,
+        240.0
+      ],
+      "params": {
+        "dist_params": {
+          "value": 1.0
+        },
+        "distribution": "Constant",
+        "time_unit": "minutes",
+        "on": {}
+      }
+    },
+    {
+      "name": "dispose_1",
+      "description": "dispose_1",
+      "type": "DISPOSE",
+      "position": [
+        1020.0,
+        200.0
+      ],
+      "params": {
+        "distribution": "Constant",
+        "dist_params": {
+          "value": 0.0
+        },
+        "time_unit": "minutes",
+        "remove_agent": false
+      }
+    },
+    {
+      "name": "create_2",
+      "description": "create_2",
+      "type": "CREATE",
+      "position": [
+        180.0,
+        420.0
+      ],
+      "params": {
+        "e_type": "A",
+        "distribution": "Exponential",
+        "dist_params": {
+          "rate": 0.5
+        },
+        "max_arrivals": 10,
+        "arrival_mode": "Interarrival",
+        "schedule_name": "",
+        "time_unit": "minutes",
+        "entities_per_arrival": 1,
+        "start_time": 0,
+        "start_time_unit": "minutes",
+        "sequence": "",
+        "population": "",
+        "lanes": [],
+        "release_rule": "Levelled",
+        "release_plan": [],
+        "release_day": 1.0,
+        "release_day_unit": "days",
+        "workdays_per_week": 7,
+        "release_check": 0.0,
+        "release_check_unit": "minutes",
+        "release_when": "",
+        "release_on": "",
+        "release_on_area": "",
+        "stall_after": 0.0,
+        "stall_after_unit": "minutes"
+      }
+    },
+    {
+      "name": "seize_1",
+      "description": "seize_1",
+      "type": "SEIZE",
+      "position": [
+        440.0,
+        440.0
+      ],
+      "params": {
+        "distribution": "Triangular",
+        "dist_params": {
+          "low": 1.0,
+          "high": 5.0,
+          "mode": 3.0
+        },
+        "resource_name": "Dock",
+        "time_unit": "minutes",
+        "priority": 0,
+        "quantity": 1,
+        "with_resources": [],
+        "queue_capacity": 0,
+        "hold_until_space": false,
+        "space_of": "",
+        "worker_fleet": "",
+        "worker_skill": "",
+        "node": "",
+        "balk_if": "",
+        "renege_after": "",
+        "renege_time_unit": "minutes"
+      }
+    },
+    {
+      "name": "release_1",
+      "description": "release_1",
+      "type": "RELEASE",
+      "position": [
+        640.0,
+        440.0
+      ],
+      "params": {
+        "resource_name": "Dock",
+        "distribution": "Constant",
+        "dist_params": {
+          "value": 0.0
+        },
+        "time_unit": "minutes",
+        "worker_when_blocked": "leaves"
+      }
+    },
+    {
+      "name": "dispose_2",
+      "description": "dispose_2",
+      "type": "DISPOSE",
+      "position": [
+        1020.0,
+        400.0
+      ],
+      "params": {
+        "dist_params": {
+          "value": 0
+        },
+        "distribution": "Constant",
+        "time_unit": "minutes",
+        "remove_agent": false
+      }
+    },
+    {
+      "name": "decide_1",
+      "description": "decide_1",
+      "type": "DECIDE",
+      "position": [
+        880.0,
+        320.0
+      ],
+      "params": {
+        "probs": [
+          0.5
+        ],
+        "conditions": [
+          "True"
+        ],
+        "mode": "Chance",
+        "policy": "",
+        "observation": [],
+        "fallback": "first",
+        "queue_exprs": [],
+        "rule": {}
+      }
+    },
+    {
+      "name": "hold_2",
+      "description": "hold_2",
+      "type": "HOLD",
+      "position": [
+        660.0,
+        240.0
+      ],
+      "params": {
+        "signal_name": "Signal1",
+        "mode": "Signal",
+        "conditions": [],
+        "scan_interval": 1.0,
+        "scan_interval_unit": "minutes"
+      }
+    },
+    {
+      "name": "create_3",
+      "description": "create_3",
+      "type": "CREATE",
+      "position": [
+        200.0,
+        640.0
+      ],
+      "params": {
+        "distribution": "Uniform",
+        "dist_params": {
+          "low": 1.0,
+          "high": 3.0
+        },
+        "max_arrivals": 10,
+        "start_time": 2,
+        "e_type": "DEFAULT",
+        "arrival_mode": "Interarrival",
+        "schedule_name": "",
+        "time_unit": "minutes",
+        "entities_per_arrival": 1,
+        "start_time_unit": "minutes",
+        "sequence": "",
+        "population": "",
+        "lanes": [],
+        "release_rule": "Levelled",
+        "release_plan": [],
+        "release_day": 1.0,
+        "release_day_unit": "days",
+        "workdays_per_week": 7,
+        "release_check": 0.0,
+        "release_check_unit": "minutes",
+        "release_when": "",
+        "release_on": "",
+        "release_on_area": "",
+        "stall_after": 0.0,
+        "stall_after_unit": "minutes"
+      }
+    },
+    {
+      "name": "signal_1",
+      "description": "signal_1",
+      "type": "SIGNAL",
+      "position": [
+        320.0,
+        640.0
+      ],
+      "params": {
+        "signal_name": "Signal1",
+        "distribution": "Constant",
+        "dist_params": {
+          "value": 0.0
+        },
+        "time_unit": "minutes"
+      }
+    },
+    {
+      "name": "dispose_3",
+      "description": "dispose_3",
+      "type": "DISPOSE",
+      "position": [
+        480.0,
+        640.0
+      ],
+      "params": {
+        "dist_params": {
+          "value": 0
+        },
+        "distribution": "Constant",
+        "time_unit": "minutes",
+        "remove_agent": false
+      }
+    }
+  ],
+  "links": [
+    {
+      "source": "create_2",
+      "target": "seize_1"
+    },
+    {
+      "source": "seize_1",
+      "target": "release_1"
+    },
+    {
+      "source": "create_1",
+      "target": "delay_1"
+    },
+    {
+      "source": "release_1",
+      "target": "decide_1"
+    },
+    {
+      "source": "decide_1",
+      "target": "dispose_1"
+    },
+    {
+      "source": "decide_1",
+      "target": "dispose_2"
+    },
+    {
+      "source": "delay_1",
+      "target": "hold_2"
+    },
+    {
+      "source": "hold_2",
+      "target": "decide_1"
+    },
+    {
+      "source": "create_3",
+      "target": "signal_1"
+    },
+    {
+      "source": "signal_1",
+      "target": "dispose_3"
+    }
+  ],
+  "scenarios": [],
+  "orders": [],
+  "resources": [
+    {
+      "name": "Forklift1",
+      "capacity": 2,
+      "discipline": "FIFO",
+      "cost_time_unit": "hours"
+    },
+    {
+      "name": "TruckBay",
+      "capacity": 1,
+      "discipline": "FIFO",
+      "cost_time_unit": "hours"
+    },
+    {
+      "name": "Dock",
+      "capacity": 3,
+      "discipline": "FIFO",
+      "cost_time_unit": "hours"
+    }
+  ],
+  "resource_sets": [],
+  "schedules": [],
+  "failures": [],
+  "tables": [],
+  "sequences": [],
+  "variables": [],
+  "entities": [
+    {
+      "name": "A",
+      "shape": "square",
+      "color": "BLUE",
+      "graphic": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"5\" fill=\"#4C8DF6\" stroke=\"#25283D\" stroke-width=\"2.2\"/><circle cx=\"12\" cy=\"12\" r=\"4\" fill=\"#FFFFFF\" stroke=\"#25283D\" stroke-width=\"1.8\"/></svg>",
+      "holding_cost_time_unit": "minutes"
+    },
+    {
+      "name": "B",
+      "shape": "square",
+      "color": "RED",
+      "graphic": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"4\" y=\"8\" width=\"16\" height=\"8\" rx=\"2.5\" fill=\"#4C8DF6\" stroke=\"#25283D\" stroke-width=\"2.2\"/></svg>",
+      "holding_cost_time_unit": "minutes"
+    },
+    {
+      "name": "C",
+      "shape": "triangle",
+      "color": "ORANGE",
+      "graphic": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M4 19 L12 4 L20 19 Z\" fill=\"#2ECC71\" stroke=\"#25283D\" stroke-width=\"1.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>",
+      "holding_cost_time_unit": "minutes"
+    },
+    {
+      "name": "D",
+      "shape": "circle",
+      "color": "GREEN",
+      "graphic": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"3\" fill=\"#BFE3F7\" stroke=\"#25283D\" stroke-width=\"2.2\"/><line x1=\"3\" y1=\"10\" x2=\"21\" y2=\"10\" stroke=\"#25283D\" stroke-width=\"1.6\" stroke-linecap=\"round\"/><rect x=\"9\" y=\"13\" width=\"6\" height=\"5\" rx=\"1.5\" fill=\"#FFD166\" stroke=\"#25283D\" stroke-width=\"1.3\"/></svg>",
+      "holding_cost_time_unit": "minutes"
+    },
+    {
+      "name": "E",
+      "shape": "circle",
+      "color": "CYAN",
+      "holding_cost_time_unit": "minutes"
+    },
+    {
+      "name": "F",
+      "shape": "triangle",
+      "color": "PURPLE",
+      "holding_cost_time_unit": "minutes"
+    },
+    {
+      "name": "DEFAULT",
+      "shape": "circle",
+      "color": "BLACK",
+      "graphic": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M4 3 H16 L20 7 V21 H4 Z\" fill=\"#FFFFFF\" stroke=\"#25283D\" stroke-width=\"1.8\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M16 3 L16 7 L20 7 Z\" fill=\"#D8DEEA\" stroke=\"#25283D\" stroke-width=\"1.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><line x1=\"7\" y1=\"12\" x2=\"17\" y2=\"12\" stroke=\"#25283D\" stroke-width=\"1.4\" stroke-linecap=\"round\"/><line x1=\"7\" y1=\"16\" x2=\"17\" y2=\"16\" stroke=\"#25283D\" stroke-width=\"1.4\" stroke-linecap=\"round\"/></svg>",
+      "holding_cost_time_unit": "minutes"
+    },
+    {
+      "name": "TRUCK",
+      "shape": "square",
+      "color": "NAVY",
+      "graphic": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"7\" width=\"14\" height=\"10\" rx=\"2\" fill=\"#FF8A3D\" stroke=\"#25283D\" stroke-width=\"2.2\"/><rect x=\"15\" y=\"10\" width=\"7\" height=\"7\" rx=\"1.5\" fill=\"#FFAD77\" stroke=\"#25283D\" stroke-width=\"1.8\"/><rect x=\"17.5\" y=\"12\" width=\"3\" height=\"3\" rx=\"1\" fill=\"#BFE3F7\" stroke=\"#25283D\" stroke-width=\"1.1\"/><circle cx=\"7\" cy=\"19\" r=\"2.3\" fill=\"#3A3F55\" stroke=\"#25283D\" stroke-width=\"1.2\"/><circle cx=\"18\" cy=\"19\" r=\"2.3\" fill=\"#3A3F55\" stroke=\"#25283D\" stroke-width=\"1.2\"/></svg>",
+      "holding_cost_time_unit": "minutes"
+    },
+    {
+      "name": "VAN",
+      "shape": "square",
+      "color": "OLIVE",
+      "holding_cost_time_unit": "minutes"
+    },
+    {
+      "name": "DRONE",
+      "shape": "triangle",
+      "color": "CAROLINA_BLUE",
+      "holding_cost_time_unit": "minutes"
+    },
+    {
+      "name": "WORKER",
+      "shape": "circle",
+      "color": "LIME",
+      "graphic": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M4 22 q8 -14 16 0 Z\" fill=\"#9B7BEA\" stroke=\"#25283D\" stroke-width=\"1.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><circle cx=\"12\" cy=\"8\" r=\"4.6\" fill=\"#9B7BEA\" stroke=\"#25283D\" stroke-width=\"1.7\"/></svg>",
+      "holding_cost_time_unit": "minutes"
+    },
+    {
+      "name": "ROBOT",
+      "shape": "circle",
+      "color": "YELLOW",
+      "holding_cost_time_unit": "minutes"
+    }
+  ],
+  "timeseries_inputs": [],
+  "levels": [],
+  "flows": [],
+  "conversions": [],
+  "fixed_costs": [],
+  "fleets": [],
+  "motion_profiles": [],
+  "robots": [],
+  "pallet_patterns": [],
+  "zones": [],
+  "chargers": [],
+  "auxiliaries": [],
+  "delays": [],
+  "subscripts": [],
+  "agent_types": [],
+  "populations": [],
+  "reality_checks": [],
+  "network": null,
+  "annotations": [],
+  "submodels": {},
+  "background": {
+    "path": "plan.png",
+    "position": [
+      100.0,
+      150.0
+    ],
+    "scale": 12.0,
+    "opacity": 0.5,
+    "locked": true,
+    "units_per_metre": null
+  },
+  "info": {
+    "title": "Delay, seize/release and signal HOLD",
+    "category": "Teaching",
+    "description": "Three independent flows in one model: a plain delay chain, a SEIZE/RELEASE pair, and a HOLD gated by a SIGNAL -- demonstrates resource seizing and signal-based synchronization side by side.",
+    "written_by": "0.23.0"
+  },
+  "data_sources": [],
+  "data_bindings": [],
+  "initial_state": {},
+  "simulation": {
+    "time_limit": 200,
+    "warmup": 0,
+    "replications": 2,
+    "time_unit": "minutes",
+    "length_unit": "meters",
+    "currency": "EUR",
+    "energy_price": 0
+  },
+  "outputs": {}
+}

@@ -140,6 +140,21 @@ def _gate(source="class Gate:\n    def on_entry(self, entity, item):\n        re
             "links": [{"source": "in", "target": "route"}, {"source": "route", "target": "out"}]}
 
 
+def _repeat_split():
+    """A definition whose Condition DECIDE has a fixed outlet between two optional ones (#2323)."""
+    delay = {"distribution": "Constant", "dist_params": {"value": 1.0}, "time_unit": "minutes"}
+    blocks = [{"name": "in", "type": "SUB_ENTRY", "position": [0, 0], "params": {"port": "in"}},
+              {"name": "pick", "type": "DECIDE", "position": [0, 0],
+               "params": {"mode": "Condition", "probs": [], "conditions": ["entity.k == 0"]}},
+              {"name": "out", "type": "SUB_EXIT", "position": [0, 0], "params": {"port": "out"}}]
+    blocks += [{"name": n, "type": "DELAY", "position": [0, 0], "params": delay} for n in ("a", "done", "b")]
+    links = [{"source": "in", "target": "pick"}] + [{"source": "pick", "target": n} for n in ("a", "done", "b")]
+    links += [{"source": n, "target": "out"} for n in ("a", "done", "b")]
+    return {"parameters": [{"name": "flag", "type": "int", "default": 1}], "blocks": blocks, "links": links,
+            "repeat": [{"count": "1 if flag else 0", "blocks": ["a"]},
+                       {"count": "0 if flag else 1", "blocks": ["b"]}]}
+
+
 _VAR = {"name": "level", "initial": 0}
 _TANK = {"name": "tank", "capacity": 10, "initial": 0}
 
@@ -151,6 +166,14 @@ MUTANTS = {
                          "segments": [{"from": "A", "to": "B", "lane_width_m": 1.0}],
                          "traffic": {"spacing": True}}),
         _add("fleets", {"name": "F", "count": 1, "speed": 1.0, "home": "A", "width_m": 2.0})),
+    # a segment capacity under vehicle spacing (#2285)
+    "E_NETWORK_SPACING_CAPACITY": _set("network", {
+        "nodes": [{"name": "A", "x": 0, "y": 0}, {"name": "B", "x": 40, "y": 0}],
+        "segments": [{"from": "A", "to": "B", "capacity": 2}], "traffic": {"spacing": True}}),
+    # an aisle naming a fleet that is not a crane (D2116)
+    "E_STORAGE": _add("storage", {"name": "A1", "fleet": "Ghost", "io_node": "", "node": "",
+                                  "bays": 1, "levels": 1, "slots_per_bay": 1,
+                                  "slot_length_m": 1.0, "slot_height_m": 1.0}),
     "E_ROBOT": _add("robots", {"name": "R", "structure": "arm9", "axes": []}),
     "E_ROBOT_UNKNOWN": _robot_cell(robot="Ghost"),
     "E_ROBOT_TARGET": _robot_cell(**{"segments.0.to": "nowhere"}),
@@ -183,6 +206,40 @@ MUTANTS = {
     "E_DUPLICATE_RESOURCE": _add("resources", {"name": "Server", "capacity": 1}),
     "E_RESOURCE_DISCIPLINE": _set("resources.0.discipline", "NOT_A_RULE"),
     "E_RESOURCE_UNKNOWN": _set("blocks.1.params.resource_name", "Ghost"),
+    "E_FAILURE_OPTION": _add("failures", {"name": "f", "resources": ["Server"],
+                                          "uptime": {"distribution": "Constant",
+                                                     "dist_params": {"value": 5}},
+                                          "downtime": {"distribution": "Constant",
+                                                       "dist_params": {"value": 1}},
+                                          "interrupt": "maybe"}),
+    "W_FAILURE_INTERRUPT": _all(
+        _insert("SEIZE", {"resource_name": "Server"}),
+        _add("failures", {"name": "f", "resources": ["Server"],
+                          "uptime": {"distribution": "Constant", "dist_params": {"value": 5}},
+                          "downtime": {"distribution": "Constant", "dist_params": {"value": 1}},
+                          "interrupt": "hold"})),
+    "E_LOT_DISPATCH": _insert("LOT_DISPATCH", {"phases": ["P"], "areas": [], "variants": []}),
+    "W_LOT_DISPATCH_FIT": _all(
+        _insert("LOT_DISPATCH", {"phases": ["P"], "areas": [{"name": "a", "stations": "S"}],
+                                 "variants": [{"phase": "P", "area": "a", "time": 30,
+                                               "attended": True}],
+                                 "shift_schedule": "shifts"}),
+        _add("schedules", {"name": "shifts", "kind": "capacity", "repeat": True,
+                           "points": [[10, 1], [100, 0]]})),
+    "W_LOT_DISPATCH_PLATES": _all(
+        _add("resources", {"name": "Plates", "capacity": 2}),
+        _insert("LOT_DISPATCH", {"phases": ["P"],
+                                 "areas": [{"name": "a", "stations": "S", "plates": "Plates"}],
+                                 "variants": [{"phase": "P", "area": "a", "lot_size": 2}],
+                                 "plate_limit": True})),
+    "E_RELEASE_PLAN": _all(_set("blocks.0.params.arrival_mode", "Release"),
+                           _set("blocks.0.params.release_plan", [])),
+    "E_RELEASE_ON": _all(_set("blocks.0.params.arrival_mode", "Release"),
+                         _set("blocks.0.params.release_plan",
+                              [{"e_type": "A", "per_day": 1, "target": 2}]),
+                         _set("blocks.0.params.release_on", "nope"),
+                         _set("blocks.0.params.release_on_area", "a")),
+    "E_SEIZE_TOGETHER": _set("blocks.1.params.with_resources", ["Server"]),
     "E_UNKNOWN_DISTRIBUTION": _set("blocks.1.params.distribution", "NotADistribution"),
     "E_DIST_PARAM_UNKNOWN": _set("blocks.1.params.dist_params", {"rat": 1.25}),
     "E_DIST_PARAM_VALUE": _set("blocks.1.params.dist_params", {"rate": -1.0}),
@@ -297,6 +354,7 @@ MUTANTS = {
     "E_SEQUENCE_UNKNOWN": _set("blocks.0.params.sequence", "ghost"),
     "E_QUEUE_NO_LEAVE_LINK": _set("blocks.1.params.renege_after", 5),
     "E_ON_PREEMPT": _set("blocks.1.params.on_preempt", "ghost"),
+    "E_PROCESS_ACTION": _set("blocks.1.params.action", "Seize Delay Relase"),
     "E_DETERMINISTIC_NO_MEAN": _all(_set("simulation.deterministic", True),
                                     _set("blocks.1.params.distribution", "Cauchy"),
                                     _set("blocks.1.params.dist_params", {"location": 1, "scale": 1})),
@@ -342,6 +400,7 @@ MUTANTS = {
     "E_ITEM_CODE": _set("submodels", {"Gate": _gate("class Gate:\n    def on_entry(self, entity, item)\n"
                                                     "        return 0\n")}),
     "E_ITEM_HOOK": _set("submodels", {"Gate": _gate(timer=5)}),
+    "W_REPEAT_DECIDE_OUTLETS": _set("submodels", {"D": _repeat_split()}),     # #2323, D2085
     "E_CONVEYOR_EYE": _belt_cell(eyes=[{"at": 99}]),
     "W_CONVEYOR_OPEN_PORT": _floor_belt(diverts=[{"at": 5.0, "condition": "True"}]),
     # a second piece at the same place, fed by the CREATE and draining to the DISPOSE
@@ -431,7 +490,7 @@ WITHOUT_A_MUTANT = {
     "E_SUBMODEL_SCOPED_NAME", "E_SUBSCRIPT_AGGREGATE", "E_SUBSCRIPT_DIM", "E_SUBSCRIPT_ELEMENT",
     "E_SUBSCRIPT_MAP", "E_SUBSCRIPT_NAME", "E_SUBSCRIPT_RANGE", "E_SUBSCRIPT_SIZE",
     "E_SUBSCRIPT_UNKNOWN", "E_TABLE_KEYS", "E_TABLE_UNKNOWN", "E_TENDING", "E_TERMINAL_NOT_DISPOSE",
-    "E_TRANSFER_MODE", "E_TRANSPORT_KEEP_ARM", "E_TRAVEL_MODE", "E_UNIT_MISMATCH", "E_UNIT_TIME",
+    "E_TRANSFER_MODE", "E_TRANSPORT_KEEP_ARM", "E_TRANSPORT_KEEP_CRANE", "E_TRAVEL_MODE", "E_UNIT_MISMATCH", "E_UNIT_TIME",
     "E_WORKER_FLEET", "E_WORKER_NO_NODE", "E_WORKER_PREEMPT", "E_WORKER_SKILL_UNKNOWN",
     "E_WORKER_WHEN_BLOCKED", "E_ZONE", "W_AGENT_MESSAGE_UNUSED", "W_AGENT_SCAN",
     "W_AGENT_STATE_COMPOSITE", "W_AVAILABLE_IS_CAPACITY", "W_BACKGROUND_MISSING", "W_BLOCKING_LOOP",

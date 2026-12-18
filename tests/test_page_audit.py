@@ -2,7 +2,7 @@
 receives, in a real browser at a phone's 360 px and a desktop's 1440 px, light and dark. Each
 must: show no internal name (`system/`, `resource/`, `user/`), no "-inf", no command line; keep
 text at 4.5:1 against what is behind it; give every control 40 px of height at 360 px; never
-scroll sideways. Driven by tests/viewer_drive.cjs (node 22, Chrome or Edge, no package)."""
+scroll sideways. Driven by product/viewer_drive.cjs (node 22, Chrome or Edge, no package)."""
 import json
 import os
 import shutil
@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from helpers import VIEWER_DRIVER
 import pytest
 
 from conftest import make_nurse_study
@@ -147,7 +148,7 @@ def _audit(page: Path, tmp_path: Path) -> dict:
     # And once with every fold open: what a reader finds by opening one counts too (S4-03).
     steps += [{"eval": 'document.querySelectorAll("details").forEach(function (d) { d.open = true; }); 1'},
               {"eval": "new Promise(function (r) { setTimeout(r, 400); })"}, {"eval": AUDIT}]
-    done = subprocess.run([NODE, str(HERE / "viewer_drive.cjs"), BROWSERS[0], str(page), str(tmp_path / "profile"),
+    done = subprocess.run([NODE, str(VIEWER_DRIVER), BROWSERS[0], str(page), str(tmp_path / "profile"),
                            json.dumps(steps)], capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=420)
     assert done.returncode == 0 and done.stdout, done.stderr[-2000:]

@@ -40,7 +40,7 @@ import re
 import threading
 from dataclasses import dataclass
 
-from nagasim import netguard
+from nagasim import netguard, twinio
 from nagasim.core.utils import canonical_json, is_finite_number, sha256_text
 
 __all__ = ["FORMAT", "KIND", "LIMITS", "Refused", "Plan", "load", "identity", "apply",
@@ -289,14 +289,12 @@ class Refitter:
     def shadowed(self, record: dict, result) -> None:
         """The candidate's forecast beside *record*, the current model's on the same seed:
         the points of the refitted series, each with both bands."""
-        from nagasim import twin
-
         job = self._job
         if job is None or job["status"] != "scoring" or result is None \
                 or isinstance(result, Exception):
             return
         try:
-            mine, _cut = twin._record(record, result)
+            mine, _cut = twinio.make_record(record, result)
         except Exception:               # as a forecast that cannot be read: not scored
             return
         bands = {p["at"]: p for p in mine["points"] if p["series"] == job["series"]}
@@ -311,17 +309,15 @@ class Refitter:
 
     def fill(self, seen: dict) -> None:
         """As `twin.Cycle._compare` fills a forecast's points: once, or missed."""
-        from nagasim import twin
-
         job, now = self._job, seen.get("at")
         if job is None or job["status"] != "scoring" or not seen.get("observed") or now is None:
             return
         for shadow in job["shadows"]:
-            late = shadow["horizon"] / twin.LIMITS["times"]
+            late = shadow["horizon"] / twinio.LIMITS["times"]
             for point in shadow["points"]:
                 if point["observed"] is not None or point.get("missed") or point["at"] > now:
                     continue
-                value = None if now - point["at"] > late else twin._reading(
+                value = None if now - point["at"] > late else twinio.reading(
                     shadow, point["series"], seen)
                 if now - point["at"] > late or value is False:
                     point["missed"] = True

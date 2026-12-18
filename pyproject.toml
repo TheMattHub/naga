@@ -29,6 +29,7 @@ dependencies = [
     "numpy>=2.0",
     "pandas>=2.2",
     "scipy>=1.14",
+    "analytic-models>=0.1",   # the closed forms of study_validate and naga verify (D2001)
     "openpyxl>=3.1",
     "tzdata>=2024.1; sys_platform == 'win32'",
 ]

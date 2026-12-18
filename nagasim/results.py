@@ -21,7 +21,6 @@ imported lazily inside `.plot()`, never a hard dependency.
 from __future__ import annotations
 
 import logging
-import math
 from typing import NamedTuple
 
 import pandas as pd
@@ -234,7 +233,9 @@ class Results(dict):
                 # Local import: laws imports experiments, which imports api (the
                 # cycle noted in `kpis`).
                 from nagasim import laws
-                found = RunChecks(tuple(laws.checks(self._layout, self, warmup=self._warmup)))
+                not_run: list = []
+                found = RunChecks(tuple(laws.checks(self._layout, self, warmup=self._warmup,
+                                                    not_run=not_run)), not_run=tuple(not_run))
             except Exception as exc:     # D907: a check never raises into a run or a display
                 log.debug("law checks failed: %s", exc, exc_info=True)
                 found = RunChecks((), note=f"checks failed: {exc}")
@@ -302,16 +303,10 @@ class Results(dict):
         # Local import: experiments.py imports nagasim.api, so importing it at
         # module level here would make api.py -> results.py -> experiments.py
         # -> api.py a cycle.
-        from nagasim.experiments import flatten_kpis
+        from nagasim.experiments import kpi_table
 
-        flat = flatten_kpis(self)
-        rows = []
-        for metric, grp in flat.groupby("KPI", sort=False):
-            st = ci95(grp["Value"])
-            half = st["ub"] - st["mean"]
-            rows.append({"metric": metric, "mean": st["mean"], "std": st["sd"],
-                        "ci95": half})
-        return pd.DataFrame(rows, columns=["metric", "mean", "std", "ci95"])
+        return pd.DataFrame([{"metric": r["key"], "mean": r["mean"], "std": r["sd"], "ci95": r["ci95"]}
+                             for r in kpi_table(self)], columns=["metric", "mean", "std", "ci95"])
 
     def kpi(self, key: str) -> float:
         """Return the mean over runs of one KPI.
@@ -388,7 +383,7 @@ class Results(dict):
         >>> results.interval("system/Total Entities Completed").n
         3
         """
-        from nagasim.experiments import flatten_kpis     # late: experiments imports this module
+        from nagasim.experiments import flatten_kpis, kpi_table     # late: experiments imports this module
 
         flat = flatten_kpis(self)
         values = flat.loc[flat["KPI"] == key, "Value"]
@@ -396,9 +391,8 @@ class Results(dict):
             if (error := self.not_recorded(key)) is not None:      # D1395, as `kpi`
                 raise error
             raise _unknown_key(key, flat["KPI"].unique())
-        st = ci95(values)
-        return Interval(float(st["mean"]), float(st["ub"] - st["mean"]),
-                        int(values.map(math.isfinite).sum()))
+        row, = kpi_table(self, flat[flat["KPI"] == key])
+        return Interval(float(row["mean"]), float(row["ci95"]), row["n"])
 
     def __repr__(self) -> str:
         """The frame names and the first KPIs, not the dict of 30 frames (about 10,000 characters

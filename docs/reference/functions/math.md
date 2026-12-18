@@ -61,7 +61,7 @@ math.floor.
 
 Example: `floor(2.9)` gives 2.
 
-Used in the bundled models Wolf-Sheep predation with grass (grid).
+Used in the bundled models Wolf-Sheep predation with grass (grid), Order-driven warehouse (library assets).
 
 ## IF
 
@@ -71,7 +71,7 @@ a when c else b; only the branch taken is evaluated.
 
 Example: `IF(3 > 2, 10, 20)` gives 10.
 
-Used in the bundled models Boids flock (continuous, heading), Nagel-Schreckenberg traffic (ring), Schelling segregation (grid), Sugarscape with regrowth (grid, patches) and 4 more.
+Used in the bundled models Boids flock (continuous, heading), Nagel-Schreckenberg traffic (ring), Schelling segregation (grid), Sugarscape with regrowth (grid, patches) and 5 more.
 
 ## int
 
@@ -153,7 +153,7 @@ math.sqrt (the upper-case twin of sqrt).
 
 Example: `SQRT(16)` gives 4.
 
-Used in the bundled models Boids flock (continuous, heading).
+Used in the bundled models Boids flock (continuous, heading), Order-driven warehouse (library assets).
 
 ## XIDZ
 

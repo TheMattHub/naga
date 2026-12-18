@@ -127,6 +127,7 @@ nav:
               - "How do I keep a skewed time between a minimum and a maximum?": how-to/recipes/bounded-yield.md
               - "How do I use a histogram from a time study as a service time?": how-to/recipes/histogram-times.md
               - "How do I model a time that is a fixed part plus a random part?": how-to/recipes/formula-time.md
+              - "How do I build a manual task time from its elements?": how-to/recipes/labour-elements.md
               - "How do I stop a cycle time from going negative?": how-to/recipes/bounded-cycle.md
               - "How do I model a correction time that grows with a positioning error?": how-to/recipes/positioning-error.md
               - "What happens to a queue when service times have wild outliers?": how-to/recipes/wild-outliers.md
@@ -202,6 +203,7 @@ nav:
           - FLOWBELT: reference/blocks/flowbelt.md
           - HOLD: reference/blocks/hold.md
           - LOGIC: reference/blocks/logic.md
+          - LOT_DISPATCH: reference/blocks/lot-dispatch.md
           - MATCH: reference/blocks/match.md
           - MOTION: reference/blocks/motion.md
           - PICKCELL: reference/blocks/pickcell.md
@@ -290,6 +292,7 @@ nav:
           - pallet_patterns: reference/model-file/pallet_patterns.md
           - zones: reference/model-file/zones.md
           - chargers: reference/model-file/chargers.md
+          - storage: reference/model-file/storage.md
           - auxiliaries: reference/model-file/auxiliaries.md
           - delays: reference/model-file/delays.md
           - subscripts: reference/model-file/subscripts.md
@@ -411,6 +414,7 @@ nav:
           - Investment case: modelling-guide/investment.md
       - System dynamics: system-dynamics.md
       - Agent-based modelling: agent-based-modelling.md
+      - The animated 3D file: 3d-export.md
       - Security: security.md
       - Tools or code, an LLM case study: llm-study.md
       - Stability and deprecation: stability.md

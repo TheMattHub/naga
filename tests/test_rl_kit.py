@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 
 from nagasim.core.control import ShortestQueuePolicy
-from nagasim.rl import SimEnv, evaluate_policy
+from nagasim.rl import SimEnv
 
-from test_rl import EXAMPLE, MODELS_DIR, _block, _hand_computable_layout
+from test_rl import EXAMPLE, _block, _hand_computable_layout, episode_returns
 
 
 def _two_policy_layout():
@@ -73,12 +73,12 @@ def test_policy_files_table_and_linear_evaluate(tmp_path):
     n_obs = len(next(b for b in EXAMPLE["blocks"] if b["type"] == "DECIDE")["params"]["observation"])
     assert n_obs == 4
     table = _write(tmp_path, {"kind": "table", "edges": [[1], [1], [], []], "actions": [0, 1, 0, 0]})
-    out = evaluate_policy(EXAMPLE, table, 2, 0, policy="routing", horizon=50.0)
-    assert out["episodes"] == 2 and np.isfinite(out["mean"])
+    out = episode_returns(EXAMPLE, table, 2, 0, policy="routing", horizon=50.0)
+    assert len(out) == 2 and np.isfinite(out).all()
     # negative identity weights pick the smaller observation: the built-in shortest queue
     linear = _write(tmp_path, {"kind": "linear", "weights": [[-1.0, 0.0, 0.0, 0.0], [0.0, -1.0, 0.0, 0.0]]})
-    assert (evaluate_policy(EXAMPLE, linear, 2, 0, policy="routing", horizon=50.0)["returns"]
-            == evaluate_policy(EXAMPLE, "shortest", 2, 0, policy="routing", horizon=50.0)["returns"])
+    assert (episode_returns(EXAMPLE, linear, 2, 0, policy="routing", horizon=50.0)
+            == episode_returns(EXAMPLE, "shortest", 2, 0, policy="routing", horizon=50.0))
 
 
 @pytest.mark.parametrize("data, raw, message", [
@@ -102,15 +102,7 @@ def test_policy_file_too_large_and_wrong_shape(tmp_path):
         load_policy_file(_write(tmp_path, None, " " * (MAX_BYTES + 1)))
     wrong = _write(tmp_path, {"kind": "linear", "weights": [[1.0], [2.0]]})   # 1 column, 4 observations
     with pytest.raises(PolicyFileError, match="columns"):
-        evaluate_policy(EXAMPLE, wrong, 1, 0, policy="routing", horizon=20.0)
-
-
-def test_cli_policy_file(tmp_path, capsys):
-    from nagasim.rl import main
-    path = _write(tmp_path, {"kind": "linear", "weights": [[-1.0, 0.0, 0.0, 0.0], [0.0, -1.0, 0.0, 0.0]]})
-    assert main([str(MODELS_DIR / "parallel_routing_policy.json"), "--policy", "routing",
-                 "--policy-file", str(path), "--episodes", "2", "--horizon", "50"]) == 0
-    assert "p.json: mean return" in capsys.readouterr().out
+        episode_returns(EXAMPLE, wrong, 1, 0, policy="routing", horizon=20.0)
 
 
 @pytest.mark.slow

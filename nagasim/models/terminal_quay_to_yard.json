@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
-  "schema_version": 33,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
+  "schema_version": 34,
   "blocks": [
     {
       "name": "vessel_calls_1",
@@ -70,7 +70,7 @@
       "name": "transport",
       "type": "SUBMODEL",
       "description": "Horizontal transport",
-      "position": [600.0, 100.0],
+      "position": [440.0, 40.0],
       "layout_position": [0.0, 0.0],
       "params": {
         "definition": "Horizontal transport",
@@ -91,7 +91,7 @@
     {
       "name": "Quay",
       "type": "STATION",
-      "position": [450.0, 100.0],
+      "position": [440.0, 300.0],
       "params": {"station": "Quay", "node": "quay"}
     },
     {
@@ -115,51 +115,65 @@
     {
       "name": "to_a",
       "type": "TRANSPORT",
-      "position": [750.0, 40.0],
+      "position": [840.0, 300.0],
+      "layout_position": [423.2148292931, -85.4432070521],
       "params": {"fleet": "transport/CT Vehicles", "destination": "Yard A in"}
     },
     {
       "name": "to_b",
       "type": "TRANSPORT",
-      "position": [750.0, 160.0],
+      "position": [840.0, 400.0],
+      "layout_position": [423.2148292931, 43.360801763],
       "params": {"fleet": "transport/CT Vehicles", "destination": "Yard B in"}
     },
-    {"name": "split", "type": "DECIDE", "position": [600.0, 100.0], "params": {"probs": [0.5, 0.5]}},
+    {
+      "name": "split",
+      "type": "DECIDE",
+      "position": [640.0, 300.0],
+      "layout_position": [262.2098182741, -21.0412026445],
+      "params": {"probs": [0.5, 0.5]}
+    },
     {
       "name": "export",
       "type": "DECIDE",
       "position": [200.0, 300.0],
+      "layout_position": [-167.1368777764, 193.6321453807],
       "params": {"probs": [0.5, 0.5]}
     },
     {
       "name": "by_type",
       "type": "DECIDE",
       "position": [100.0, 200.0],
+      "layout_position": [-274.4735517891, 86.2954713681],
       "params": {"mode": "Condition", "conditions": ["entity.e_type == 'CONTAINER_40'"]}
     },
     {
       "name": "Yard out",
       "type": "DECIDE",
       "position": [1300.0, 100.0],
+      "layout_position": [1013.5665363625, -21.0412026445],
       "params": {"mode": "Condition", "conditions": ["entity.e_type == 'CONTAINER_40'"]}
     },
     {
       "name": "done",
       "type": "DISPOSE",
       "description": "The carriers' own exit, never used: they always have a destination",
-      "position": [1600.0, 260.0]
+      "position": [1600.0, 260.0],
+      "layout_position": [1335.5765584005, 150.6974757757]
     },
     {
       "name": "stacked",
       "type": "DISPOSE",
       "description": "Discharged containers in the stack",
-      "position": [1500.0, 40.0]
+      "position": [1500.0, 40.0],
+      "layout_position": [1228.2398843878, -85.4432070521]
     },
     {
       "name": "loaded",
       "type": "DISPOSE",
       "description": "Containers on the vessel",
-      "position": [1900.0, 160.0]
+      "position": [1900.0, 160.0],
+      "layout_position": [1657.5865804384, 43.360801763]
     }
   ],
   "links": [

@@ -2,7 +2,7 @@
 
 Adding, wiring and removing blocks; resources; the calendar; entity types;
 simulation and system-dynamics settings; `auto_layout`. Everything here
-mutates through `.core._open`/`_edit_result`, exactly like the rest of the
+mutates through `.core.open_document`/`edit_result`, exactly like the rest of the
 package.
 """
 from __future__ import annotations
@@ -16,12 +16,13 @@ from nagasim.core.conveyor_types import TYPES
 from nagasim.core.schema.shape import LAYER_KINDS, fill_problems
 from nagasim.core.timeunits import LENGTH_UNITS, UNITS, units_of
 
-from .core import (EDIT, ToolError, _document_args, _duration, _edit_result, _open, _problem_dicts,
+from .core import (EDIT, ToolError, document_args, _duration, edit_result, open_document, _problem_dicts,
                    _problems, tool, workspace)
+from nagasim.core.utils import is_finite_number
 
-_document_args("add_block",
+document_args("add_block",
                model="Workspace model name.",
-               type="Block type, e.g. \"CREATE\", \"PROCESS\", \"DISPOSE\" (see list_block_types).",
+               type="Block type, e.g. \"CREATE\", \"PROCESS\", \"DISPOSE\" (get_model_format lists them).",
                name="Block name; auto-generated (create_1, process_2, ...) when omitted.",
                params="Parameter values to set on the block; the type's defaults fill the rest.",
                position="[x, y] canvas centre in scene units; auto-placed in a row when omitted.")
@@ -40,7 +41,7 @@ def add_block(model: str, type: str, name: str | None = None, params: dict | Non
     A wrong param name or type comes back in "introduced" with code E_PARAM_UNKNOWN /
     E_PARAM_TYPE and a hint listing the params this type takes.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     if position is None:
         position = [200.0 + 220.0 * len(doc.blocks), 300.0]
     with doc.transaction():
@@ -48,7 +49,7 @@ def add_block(model: str, type: str, name: str | None = None, params: dict | Non
         if params:
             merged = {**doc.blocks[created].params, **params}
             doc.set_params(created, merged)
-    return _edit_result(doc, before, {"block": created})
+    return edit_result(doc, before, {"block": created})
 
 
 _LOOK_DOC = ("Conveyor look fields to set, sizes in metres: width, height, frame_color, "
@@ -60,7 +61,7 @@ _SCOPE_DOC = ("\"chain\": the look spreads along the piece's line (place_piece: 
               "joins), skipping other pieces' fields set by hand; \"piece\": this piece only, "
               "kept by hand until reset. Openings never spread.")
 
-_document_args("update_block",
+document_args("update_block",
                model="Workspace model name.",
                name="The block's current name.",
                params="Parameters to merge in.",
@@ -108,7 +109,7 @@ def update_block(model: str, name: str, params: dict | None = None,
     look goes in `look`, never `params`; `get_ports` reads it. Batch a large
     build through `apply_edits`.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     if name not in doc.blocks:
         raise ToolError("E_UNKNOWN_BLOCK", f"no block named '{name}' in model '{model}'",
                         f"blocks: {', '.join(doc.blocks) or '(none)'}")
@@ -155,10 +156,10 @@ def update_block(model: str, name: str, params: dict | None = None,
             if bad:
                 raise ToolError("E_FILL", bad[0].message, bad[0].hint)
         extra = _look(doc, final, look, scope, reset)     # after the rename: the answer names it
-    return _edit_result(doc, before, {"block": final, **extra})
+    return edit_result(doc, before, {"block": final, **extra})
 
 
-_document_args("remove_blocks",
+document_args("remove_blocks",
                model="Workspace model name.",
                names="Block names to delete; their links go with them.")
 
@@ -171,13 +172,13 @@ def remove_blocks(model: str, names: list[str]) -> dict:
     block is not an error. Expect new problems if you cut the flow in half --
     the answer says which.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     removed = [n for n in names if n in doc.blocks]
     doc.remove_blocks(removed)
-    return _edit_result(doc, before, {"removed": removed})
+    return edit_result(doc, before, {"removed": removed})
 
 
-_document_args("connect",
+document_args("connect",
                model="Workspace model name.",
                source="Name of the block the entity leaves.",
                target="Name of the block the entity arrives at.",
@@ -205,17 +206,17 @@ def connect(model: str, source: str, target: str, source_port: str | None = None
     two cases end the same way): the second call returns `index` 1, which
     `disconnect` takes to tell them apart.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     with doc.transaction():
         index = doc.add_link(source, target, source_port=source_port, target_port=target_port)
         if delay:
             doc.set_link_delay(source, target, _duration(delay, "delay"), index=index)
         if capacity is not None:
             doc.set_link_area(source, target, {"capacity": capacity}, index=index)
-    return _edit_result(doc, before, {"link": f"{source} -> {target}", "index": index})
+    return edit_result(doc, before, {"link": f"{source} -> {target}", "index": index})
 
 
-_document_args("disconnect", model="Workspace model name.",
+document_args("disconnect", model="Workspace model name.",
                source="Source block of the link to remove.",
                target="Target block of the link to remove.",
                index="Which of several parallel links between the pair, 0 first; "
@@ -232,7 +233,7 @@ def disconnect(model: str, source: str, target: str, index: int | None = None) -
     When several parallel links join the pair, name which one with *index*
     (0 is the first); leaving it out is then an error listing the candidates.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     count = doc.link_count(source, target)
     if index is None and count > 1:
         branches = [doc.branch_index(source, target, index=i) for i in range(count)]
@@ -240,10 +241,10 @@ def disconnect(model: str, source: str, target: str, index: int | None = None) -
                         f"{count} links join {source} -> {target} (branches {branches})",
                         f"set \"index\" to one of: {', '.join(str(i) for i in range(count))}")
     doc.remove_link(source, target, index=index or 0)
-    return _edit_result(doc, before)
+    return edit_result(doc, before)
 
 
-_document_args("reorder_branches", model="Workspace model name.",
+document_args("reorder_branches", model="Workspace model name.",
                source="The branching block (a DECIDE or LOGIC).",
                order="Its target block names in the branch order you want, branch 0 first.")
 
@@ -257,7 +258,7 @@ def reorder_branches(model: str, source: str, order: list[str]) -> dict:
     validation error. *order* must list exactly the current targets of *source*,
     permuted.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     current = doc.out_links(source)
     if sorted(order) != sorted(current):
         raise ToolError("E_BAD_BRANCH_ORDER",
@@ -269,10 +270,10 @@ def reorder_branches(model: str, source: str, order: list[str]) -> dict:
             # Search from wanted_index on: the branches before it are already
             # placed, and two of them may name the same target (D77).
             doc.reorder_link(source, present.index(target, wanted_index), wanted_index)
-    return _edit_result(doc, before, {"order": list(order)})
+    return edit_result(doc, before, {"order": list(order)})
 
 
-_document_args("set_resources", model="Workspace model name.",
+document_args("set_resources", model="Workspace model name.",
                resources="The complete resource list, each {\"name\", \"capacity\", "
                          "\"discipline\", cost fields...}.")
 
@@ -285,12 +286,12 @@ def set_resources(model: str, resources: list[dict]) -> dict:
     deletes one by leaving it out. A block's `resource_name` may name a resource or a resource set --
     they share one namespace.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     doc.set_resources(list(resources))
-    return _edit_result(doc, before, {"resources": [r.get("name") for r in doc.resources]})
+    return edit_result(doc, before, {"resources": [r.get("name") for r in doc.resources]})
 
 
-_document_args("set_calendar", model="Workspace model name.",
+document_args("set_calendar", model="Workspace model name.",
                start="ISO 8601 instant model time 0 stands for, e.g. \"2026-01-05T06:00:00\". "
                      "With no offset it is read in `timezone`, never in local time. "
                      "Pass null to remove the calendar.",
@@ -312,7 +313,7 @@ def set_calendar(model: str, start: str | None = None, timezone: str = "UTC",
     time series and orders may carry ISO timestamps, and results, charts,
     playback and exports all show wall-clock time.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     if not start:
         doc.set_simulation(calendar=None)
     else:
@@ -320,10 +321,10 @@ def set_calendar(model: str, start: str | None = None, timezone: str = "UTC",
         if end:
             spec["end"] = end
         doc.set_simulation(calendar=spec)
-    return _edit_result(doc, before, {"calendar": doc.simulation.get("calendar")})
+    return edit_result(doc, before, {"calendar": doc.simulation.get("calendar")})
 
 
-_document_args("set_entity_types", model="Workspace model name.",
+document_args("set_entity_types", model="Workspace model name.",
                entities="The complete entity-type list, each {\"name\", \"shape\"?, \"color\"?, "
                         "\"holding_cost\"?}.")
 
@@ -336,12 +337,12 @@ def set_entity_types(model: str, entities: list[dict]) -> dict:
     and carry the per-type WIP `holding_cost` used by the cost KPIs. A model
     with no declared types still runs: everything is "DEFAULT".
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     doc.set_entities(list(entities))
-    return _edit_result(doc, before, {"entities": [e.get("name") for e in doc.entities]})
+    return edit_result(doc, before, {"entities": [e.get("name") for e in doc.entities]})
 
 
-_document_args("set_simulation_settings", model="Workspace model name.",
+document_args("set_simulation_settings", model="Workspace model name.",
                run_length="Run length in base time units; 0/null: until the model drains. "
                           "With a calendar, set_calendar can set an end DATE instead.",
                warmup="Statistics reset time.",
@@ -363,7 +364,7 @@ def set_simulation_settings(model: str, run_length: float | None = None,
     ALWAYS set a run length for a model that cannot drain (an endless CREATE, a
     failure, a repeating schedule); without one a run raises.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     changes = {}
     if run_length is not None:
         changes["time_limit"] = run_length
@@ -384,10 +385,10 @@ def set_simulation_settings(model: str, run_length: float | None = None,
             changes["queue_limit"] = {**(doc.simulation.get("queue_limit") or {}), "on": False}
     if changes:
         doc.set_simulation(**changes)
-    return _edit_result(doc, before, {"simulation": doc.simulation})
+    return edit_result(doc, before, {"simulation": doc.simulation})
 
 
-_document_args("set_sd_settings", model="Workspace model name.",
+document_args("set_sd_settings", model="Workspace model name.",
                dt="Step of the system-dynamics grid, > 0; null removes the grid.",
                method="euler (Stella/Vensim default) or rk4 (fourth order; no random draws "
                       "in a dynamic rate).",
@@ -405,7 +406,7 @@ def set_sd_settings(model: str, dt: float | None, method: str = "euler",
     re-integrated every dt with Euler or RK4, the way Stella and Vensim do.
     Static rates are untouched, and events inside a step stay exact.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     spec = None
     if dt is not None:
         spec = {"dt": float(dt)}
@@ -414,7 +415,7 @@ def set_sd_settings(model: str, dt: float | None, method: str = "euler",
         if time_unit != "base":
             spec["time_unit"] = time_unit
     doc.set_sd_settings(spec)
-    return _edit_result(doc, before, {"sd": doc.simulation.get("sd")})
+    return edit_result(doc, before, {"sd": doc.simulation.get("sd")})
 
 
 @tool(returns={**EDIT, "moved": int})
@@ -424,13 +425,13 @@ def auto_layout(model: str) -> dict:
     stay apart. No behaviour or KPI changes. Call it once
     after building, then check_layout.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     arrangement = layout_tools.arrange(doc)
     layout_tools.apply_arrangement(doc, arrangement)
-    return _edit_result(doc, before, {"moved": len(arrangement.blocks)})
+    return edit_result(doc, before, {"moved": len(arrangement.blocks)})
 
 
-_document_args("set_item_code", model="Workspace model name.",
+document_args("set_item_code", model="Workspace model name.",
                definition="Name of the submodel definition whose code this is.",
                source="The whole Python source: a module defining the class.",
                class_name="The class in source the item runs, one instance per placed item.",
@@ -459,7 +460,7 @@ def set_item_code(model: str, definition: str, source: str, class_name: str,
     from nagasim.core import plainlines
     from nagasim.settings import itemtrust
 
-    doc, before = _open(model)
+    doc, before = open_document(model)
     if definition not in doc.submodels:
         raise ToolError("E_UNKNOWN_SUBMODEL", f"no submodel definition named '{definition}'",
                         "get_model_summary lists the definitions; write_model can add one")
@@ -474,7 +475,7 @@ def set_item_code(model: str, definition: str, source: str, class_name: str,
     mine = [p for p in _problems(doc) if p.code in ("E_ITEM_CODE", "E_ITEM_HOOK")
             and ((p.fields or {}).get("definition") == definition
                  or p.path.startswith(f"/submodels/{definition}/"))]
-    return _edit_result(doc, before, {"fingerprint": fp, "trusted": itemtrust.is_trusted(fp),
+    return edit_result(doc, before, {"fingerprint": fp, "trusted": itemtrust.is_trusted(fp),
                                       "problems": [plainlines.plain(p) for p in mine]})
 
 
@@ -491,7 +492,7 @@ def _model_units(doc):
     return units
 
 
-_document_args("place_piece",
+document_args("place_piece",
                model="Workspace model name.",
                name="Name of the new belt piece.",
                segments="The belt's pieces, entry to end (the CONVEYOR `path` param): {\"straight\": length} or {\"arc\": "
@@ -537,11 +538,6 @@ def _piece_kind(type: str, speed, segments) -> str:
     return kind
 
 
-def _is_number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) \
-        and math.isfinite(value)
-
-
 def _merge_hint(trunk_params: dict) -> str:
     """The hint for a refused merge point: no `at` helps on a trunk that is zoned, reversible or
     not accumulating (the engine refuses a merge there), so say what to change instead."""
@@ -556,7 +552,7 @@ def _gap_link(snap_to: str, gap, delay, capacity):
     """(gap, delay, capacity) of `place_piece`'s link, checked, or the E_PLACE_GAP saying why
     not. A gap needs a delay: an undelayed link between pieces that do not touch would move
     parts across the gap in no time (plan B: a delayed link is never a joint)."""
-    if not _is_number(gap) or gap < 0:
+    if not is_finite_number(gap) or gap < 0:
         raise ToolError("E_PLACE_GAP", f"gap {gap!r} is not a number of metres of 0 or more",
                         "give the gap in metres, or leave it at 0")
     if (gap > 0 or delay is not None or capacity is not None) and not snap_to:
@@ -593,7 +589,7 @@ def place_piece(model: str, name: str, segments: list[dict], type: str = "", x: 
     model's length unit. A snapped piece takes the look of the piece it snaps to, then *look*.
     Batch a large build through `apply_edits`.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     _model_units(doc)
     kind = _piece_kind(type, speed, segments)
     gap, delay, capacity = _gap_link(snap_to, gap, delay, capacity)
@@ -612,12 +608,12 @@ def place_piece(model: str, name: str, segments: list[dict], type: str = "", x: 
         if capacity is not None:
             doc.set_link_area(source.block, created, {"capacity": capacity})
         extra = _look(doc, created, look, scope, None)
-    return _edit_result(doc, before, {
+    return edit_result(doc, before, {
         "block": created, "layout_position": [x, y],
         "layout_rotation": doc.blocks[created].layout_rotation, **extra})
 
 
-_document_args("place_feeder",
+document_args("place_feeder",
                model="Workspace model name.",
                name="Name of the new feeder belt.",
                segments="The feeder's pieces, entry to end, in the model's length unit, as "
@@ -643,7 +639,7 @@ def place_feeder(model: str, name: str, segments: list[dict], trunk: str, at: fl
 
     The start pose is solved from *segments*, so no coordinates are computed by hand.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     units = _model_units(doc)
     found = floor.floor_geometry(doc, trunk)
     if found is None:
@@ -657,13 +653,13 @@ def place_feeder(model: str, name: str, segments: list[dict], trunk: str, at: fl
                         f"'{model}'", "give the feeder a name no block has")
     if not segments:
         raise ToolError("E_PLACE_PATH", "a feeder needs at least one segment", _PATH_HINT)
-    if not _is_number(angle) or not 0.0 < angle <= 90.0:
+    if not is_finite_number(angle) or not 0.0 < angle <= 90.0:
         raise ToolError("E_PLACE_ANGLE", f"angle {angle!r} is not above 0 and at most 90",
                         "90 is square on; less leans the feeder downstream")
     if side not in ("left", "right"):
         raise ToolError("E_PLACE_ANGLE", f"side {side!r} is not \"left\" or \"right\"",
                         "the side of the trunk's travel the feeder comes from")
-    if not _is_number(at):
+    if not is_finite_number(at):
         raise ToolError("E_PLACE_MERGE", f"at {at!r} is not a number", "a distance from the "
                         "trunk's entry, in its length unit")
     reason = floor.point_refusal(doc, trunk, "merges", float(at), source=name or None)
@@ -691,12 +687,12 @@ def place_feeder(model: str, name: str, segments: list[dict], trunk: str, at: fl
                                + [{"at": float(at), "from": created}]})
         # No target port: a merge's link enters at the merge point, not "in" (as the editor).
         doc.add_link(created, trunk, source_port="out")
-    return _edit_result(doc, before, {
+    return edit_result(doc, before, {
         "block": created, "layout_position": [x, y],
         "layout_rotation": doc.blocks[created].layout_rotation})
 
 
-_document_args("set_layout",
+document_args("set_layout",
                model="Workspace model name.",
                block="Name of the block to place.",
                x="Floor-plan x, in metres.",
@@ -710,7 +706,7 @@ def set_layout(model: str, block: str, x: float, y: float, rotation: float) -> d
     """Place a block on the floor plan: its position and rotation, one undo entry. Cosmetic for
     most blocks; a CONVEYOR's path starts from this pose. A belt piece or transfer moves as in
     the editor: the joins and merges it no longer meets are dropped and listed."""
-    doc, before = _open(model)
+    doc, before = open_document(model)
     if block not in doc.blocks:
         raise ToolError("E_UNKNOWN_BLOCK", f"no block named '{block}' in model '{model}'",
                         f"blocks: {', '.join(doc.blocks) or '(none)'}")
@@ -720,14 +716,14 @@ def set_layout(model: str, block: str, x: float, y: float, rotation: float) -> d
         # The editor's one move rule (O10), without capture as a nudge: the pose is the agent's.
         floor.move_floor(doc, {block: (float(x), float(y))}, {block: float(rotation)})
     if not piece:
-        return _edit_result(doc, before, {"block": block})
+        return edit_result(doc, before, {"block": block})
     # Read off the file, not off the rule's steps: a join dropped and made again at the same
     # ports is no change. A dropped merge's feeder link is listed with its merge only.
     merges_after = _merge_rows(doc)
     merges = [m for m in merges_before if m not in merges_after]
     gone = {(m["from"], m["trunk"]) for m in merges}
     lost = links_before - Counter(_link_pairs(doc))
-    return _edit_result(doc, before, {
+    return edit_result(doc, before, {
         "block": block, "dropped_merges": merges,
         "dropped_links": [f"{s} -> {t}" for (s, t), n in lost.items() if (s, t) not in gone
                           for _ in range(n)]})
@@ -767,7 +763,7 @@ def _snap_port(doc, model: str, snap_to: str):
     return found[0]
 
 
-_document_args("place_transfer",
+document_args("place_transfer",
                model="Workspace model name.",
                name="Name of the new transfer module.",
                mechanism="\"popup\" (default), \"turntable\" or \"lift\".",
@@ -792,7 +788,7 @@ def place_transfer(model: str, name: str, mechanism: str = "popup", exits: list[
     or link an existing one with `connect(source=<module>, target=<belt>, source_port=<exit>)`.
     The belt feeding the module is linked by *snap_to* or `connect`. `get_ports` lists the ports.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     _model_units(doc)
     from nagasim.core.blocks import transfer_piece
     kind = str(mechanism or "popup").strip().lower()
@@ -814,12 +810,12 @@ def place_transfer(model: str, name: str, mechanism: str = "popup", exits: list[
         x, y, rotation = source.pose
     x, y = round(float(x), 6), round(float(y), 6)
     created = floor.add_transfer_piece(doc, kind, listed, (x, y, rotation), source, name)
-    return _edit_result(doc, before, {
+    return edit_result(doc, before, {
         "block": created, "layout_position": [x, y],
         "layout_rotation": doc.blocks[created].layout_rotation})
 
 
-_document_args("get_ports",
+document_args("get_ports",
                model="Workspace model name.",
                block="Name of a CONVEYOR or CONVEYOR_TRANSFER.")
 

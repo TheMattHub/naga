@@ -19,7 +19,7 @@ from nagasim.core.session import SimSession
 from nagasim.core.trace import TraceRecorder
 from nagasim.factscli import run as record_facts
 
-from .core import ToolError, _budget, run_failed, _document_args, _runnable_layout, tool, workspace
+from .core import ToolError, _budget, run_failed, document_args, runnable_layout, tool, workspace
 
 # An agent pays for every token of an answer: a stop on a busy block can hit hundreds
 # of times in one step, a queue can hold thousands of entities and a batch arriving
@@ -108,7 +108,7 @@ def _arm(session, stops: list) -> Stops | None:
                         + ", ".join(session.model.blocks)) from None
 
 
-_document_args("debug_run", model="Workspace name of the model to debug.",
+document_args("debug_run", model="Workspace name of the model to debug.",
                stops="Replaces the stops (a list of at most 50, each text at most 500 "
                      "characters): [{\"block\": name}] stops when an entity enters that block "
                      "(a submodel instance name: anything inside it), [{\"entity\": id}] when "
@@ -179,7 +179,7 @@ def debug_run(model: str, stops: list[dict] | None = None, watches: list[str] | 
     changed = continuing and stops is not None and stops != run["stop_specs"]
     new_stops = _arm(run["session"], stops) if changed else None
     if not continuing:
-        layout = _runnable_layout(doc, model, "fix the errors; a debug run already started is kept "
+        layout = runnable_layout(doc, model, "fix the errors; a debug run already started is kept "
                                               "as it was")
         recorder = TraceRecorder(max_events=float("inf"))   # drained after every advance
         session = SimSession(layout, seed=seed, trace=recorder)
@@ -314,7 +314,7 @@ def _step_back(model, doc, run, stops, watches, max_seconds) -> dict:
     return _answer(model, doc, run, "back", [])
 
 
-_document_args("debug_inspect", model="Workspace name of a model with a debug run.",
+document_args("debug_inspect", model="Workspace name of a model with a debug run.",
                block="A block or submodel instance to look into; omit for the overview only.",
                entity="Id of an entity to read (from a hit, a queue or `pending`).")
 
@@ -360,7 +360,7 @@ def debug_inspect(model: str, block: str | None = None, entity: int | None = Non
     return _json_safe(out)
 
 
-_document_args("run_facts", model="Workspace model name.",
+document_args("run_facts", model="Workspace model name.",
                seed="Seed of the replication.",
                run_length="Model time to run to; omit for the model's own run length.")
 
@@ -384,7 +384,7 @@ def run_facts(model: str, seed: int = 0, run_length: float | None = None) -> dic
     truncated (the trace hit its cap, so the facts cover the run only up to `t`); at most 20 of
     each, then one fact saying how many more there are.
     """
-    layout = _runnable_layout(workspace().document(model), model)
+    layout = runnable_layout(workspace().document(model), model)
     try:
         answer = record_facts(layout, seed=seed, run_length=run_length)
     except RuntimeError as exc:

@@ -32,7 +32,6 @@ from nagasim import __version__
 from nagasim.core import outputs, schema
 from nagasim.core.export import calendar_of
 from nagasim.core.calendar import date_ticks, run_horizon
-from nagasim.core.stats import ci95
 from nagasim import pagefmt, svgcharts
 from nagasim.experiments import gap_scale
 from nagasim.player import token_css
@@ -107,14 +106,15 @@ def _system_rows(results: dict) -> list[tuple]:
     if df is None or df.empty:
         return []
     rows = []
+    summary = outputs.system_summary(df, exclude=("Run",)).set_index("Metric")
     for metric in df.loc[df["Metric"] != "Run", "Metric"].drop_duplicates():
         values = pd.to_numeric(df.loc[df["Metric"] == metric, "Value"], errors="coerce")
         # D1239: a row that describes the run (a flag, the time unit, a cost of zero) is no result.
         if values.isna().all() or pagefmt.is_bookkeeping(metric, values.tolist()):
             continue
-        st = ci95(values)
-        half = (st["ub"] - st["mean"]) if math.isfinite(st["ub"]) and math.isfinite(st["mean"]) else float("nan")
-        rows.append((metric, st["mean"], half, float(values.min()), float(values.max())))
+        st = summary.loc[metric]
+        half = (st["UB"] - st["Mean"]) if math.isfinite(st["UB"]) and math.isfinite(st["Mean"]) else float("nan")
+        rows.append((metric, st["Mean"], half, float(values.min()), float(values.max())))
     return rows
 
 
@@ -279,7 +279,12 @@ def _throughput_histogram(results: dict) -> str:
     times = pd.to_numeric(log_df["Throughput Time"], errors="coerce").dropna()
     if times.empty:
         return svgcharts.histogram("Entity throughput time", [], [], "Throughput time", "Count")
-    counts, edges = np.histogram(times, bins=_HIST_BINS)
+    low, high = float(times.min()), float(times.max())
+    # numpy pads only an exactly constant range; times that differ by float noise (all 25.80645161290323 up to the last digit)
+    # fail with "Too many bins", so a span within 1e-9 of the value (a noise tolerance, far above double resolution, ~2e-16)
+    # counts as constant too
+    span = (low - 0.5, high + 0.5) if high - low <= 1e-9 * max(1.0, abs(high)) else None
+    counts, edges = np.histogram(times, bins=_HIST_BINS, range=span)
     return svgcharts.histogram("Entity throughput time", edges.tolist(), counts.tolist(),
                                "Throughput time", "Count")
 
@@ -891,8 +896,8 @@ _METHODS_MORE = (
     "Scenario differences use the paired-t interval on common-random-number replications "
     "when CRN was used, otherwise Welch's interval on independent samples. "
     "Warm-up excludes each collector's statistics up to the warm-up time (the model state "
-    "itself is never reset). Resource utilization is busy time over the SCHEDULED capacity "
-    "in force (a resource off shift or down does not dilute it)."
+    "itself is never reset). Resource utilization is busy time over the capacity in force, down "
+    "units included (time off shift does not dilute it), so Usage %, Idle % and Down % sum to 100."
 )
 
 # D1240: the reader's light or dark (`player.token_css`); print stays light. A chart is a drawing in

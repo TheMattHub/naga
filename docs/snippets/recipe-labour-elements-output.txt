@@ -1,0 +1,2 @@
+task time by hand: 4 + 8 + 3.8 x (6 + 3 + 4) = 61.4 s = 1.023 minutes
+packer busy 51.0% (one order every 2 minutes: 51.2% by hand)

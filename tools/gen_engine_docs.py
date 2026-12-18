@@ -127,7 +127,7 @@ SECTION_FAMILIES = {
     "levels-and-flows": ("levels", "flows", "conversions"),
     "system-dynamics": ("auxiliaries", "delays", "subscripts"),
     "agents": ("agent_types", "populations"),
-    "vehicles-and-layout": ("fleets", "motion_profiles", "robots", "pallet_patterns", "zones", "chargers", "network"),
+    "vehicles-and-layout": ("fleets", "motion_profiles", "robots", "pallet_patterns", "zones", "chargers", "storage", "network"),
     "structure-and-notes": ("submodels", "annotations", "background", "building", "cranes", "stockpiles",
                             "info", "view"),
     "costs-and-decisions": ("fixed_costs", "investment", "dispatch"),
@@ -459,7 +459,7 @@ FUNCTION_GROUPS = (
     ("trigonometry", "Trigonometry", "Angles are in radians; `DEG` and `RAD` convert.", "scope",
      ("ACOS", "ASIN", "ATAN", "ATAN2", "COS", "COSH", "DEG", "PI", "RAD", "SIN", "SINH", "TAN", "TANH")),
     ("random", "Random draws", "Each call draws from the stream of the block (or agent) that evaluates it.", "scope",
-     ("EXPO", "NORM", "TRIA", "UNIF", "RAND", "DISC")),
+     ("EXPO", "NORM", "TRIA", "UNIF", "RAND", "DISC", "PICKROUTE")),
     ("system-dynamics", "System dynamics", "Delays, smoothing, test inputs and finance for stock-and-flow models; "
      "most need `simulation.sd`.", "model",
      ("ACTIVE_INITIAL", "DELAY1", "DELAY3", "DELAYN", "DELAYP", "FORECAST", "INITIAL", "NOISE_NORMAL", "NPV",
@@ -488,6 +488,7 @@ FUNCTION_EXAMPLES = {
     "SINH": "SINH(1)", "TAN": "TAN(RAD(45))", "TANH": "TANH(1)",
     "EXPO": "EXPO(2)", "NORM": "NORM(10, 2)", "TRIA": "TRIA(1, 2, 6)", "UNIF": "UNIF(0, 10)", "RAND": "RAND()",
     "DISC": "DISC(1, 0.5, 2, 0.3, 3, 0.2)",
+    "PICKROUTE": 'PICKROUTE(4, "optimal", 3, 10, 10, 4, 0.2, 0.8)',
     # system dynamics, read at t = 20 of a model whose step is 0.5
     "ACTIVE_INITIAL": "ACTIVE_INITIAL(STEP(10, 5), 1)", "DELAY1": "DELAY1(STEP(10, 5), 4)",
     "DELAY3": "DELAY3(STEP(10, 5), 4)", "DELAYN": "DELAYN(STEP(10, 5), 4, 2)", "DELAYP": "DELAYP(STEP(10, 5), 4)",
@@ -523,6 +524,7 @@ FUNCTION_SIGNATURES = {
     "AUX": 'AUX("name")', "AVAILABLE": 'AVAILABLE("resource")', "DELAY": 'DELAY("name")', "DISC": "DISC(value1, prob1, value2, prob2, ...)",
     "EXPO": "EXPO(mean)", "IDLE": 'IDLE("resource")', "MR": 'MR("resource")', "NORM": "NORM(mean, sd)",
     "NQ": 'NQ("resource")', "NR": 'NR("resource")', "NS": 'NS("store")', "POWER": 'POWER("name")',
+    "PICKROUTE": "PICKROUTE(lines, rule, aisles, slots, length_m, pitch_m[, fast_slots, fast_lines])",
     "RAND": "RAND()", "TABLE": 'TABLE("name", key1[, key2])', "TRIA": "TRIA(low, mode, high)", "UNIF": "UNIF(low, high)",
 }
 EVALUATION_NOTES = {
@@ -724,7 +726,7 @@ KPI_DEFINITIONS: dict[str, str] = {
     "Max Queue Length": "Largest queue length observed across every resource, resource set and store.",
     "Avg Queue Length": "Sum of the time-weighted average queue length across every resource, "
                         "resource set and store.",
-    "Avg Resource Usage %": "Mean utilization (busy time over scheduled/available capacity) across "
+    "Avg Resource Usage %": "Mean utilization (busy time over the in-force capacity-time) across "
                             "real resources only -- a resource set's own collector re-counts its "
                             "members, so it is excluded here to avoid double counting.",
     "Total Resource Cost": "Sum of every real resource's busy + idle + per-use cost over the run.",
@@ -777,11 +779,16 @@ KPI_DEFINITIONS: dict[str, str] = {
     # -- resource_summary ------------------------------------------------
     "Resource": "The resource or resource set this row summarizes.",
     "Total Seizes": "Number of granted request units (a quantity-2 seize counts as 2), reset at warm-up.",
-    "Usage % (snapshot)": "Busy time over the scheduled (available) capacity integral -- off-shift and "
-                          "failed time never dilutes it.",
-    "Idle %": "100 minus Usage % (snapshot).",
+    "Usage % (snapshot)": "Busy unit-time over the in-force unit-time: the capacity the schedule "
+                          "(and cap) puts in force, integrated over the window, its down units "
+                          "included -- off-shift time never dilutes it. Usage % + Idle % + Down % "
+                          "= 100 on this one base. A resource with no in-force time (scheduled to 0 units "
+                          "all run) reads no share: the three are empty.",
+    "Idle %": "In force, neither busy nor down, over the in-force unit-time.",
     "Scheduled Capacity Avg": "Time-average of capacity available after capacity schedules/failures.",
-    "Down %": "Time-average of the resource's failure-active flag.",
+    "Down %": "Unit-time a failure holds down over the in-force unit-time: from when the "
+              "failure takes the unit (under the WAIT rule, when the job in service frees it) "
+              "to the last repair of the failures in progress.",
     "Busy Cost": "Cost accrued while the resource was busy (`cost_busy` x busy time).",
     "Idle Cost": "Cost accrued while the resource was scheduled but idle (`cost_idle` x idle time).",
     "Usage Cost": "Cost accrued per seize (`cost_per_use` x seize count).",
@@ -803,8 +810,11 @@ KPI_DEFINITIONS: dict[str, str] = {
     "Wait P95": "95th percentile of completed wait times.",
     "Wait P99": "99th percentile of completed wait times.",
     "Wait Std": "Sample standard deviation of completed wait times.",
-    "Bottleneck Score": "`round(utilization * avg_queue_length, 2)`, a heuristic ranking, not a standard KPI.",
-    "Bottleneck %": "1 for the single highest-scoring resource with utilization >= 0.75, else 0.",
+    "Bottleneck Score": "`round(up_usage * avg_queue_length, 2)`, a heuristic ranking, not a "
+                        "standard KPI; `up_usage` is busy over the time the unit is up, "
+                        "Usage % / (100 - Down %), so a saturated machine that is often down "
+                        "still reads saturated.",
+    "Bottleneck %": "1 for the single highest-scoring resource with up_usage >= 0.75, else 0.",
     # -- resource_log ------------------------------------------------
     "time": "Simulation time of this snapshot row.",
     "in_use": "Resource units in use at this snapshot.",
@@ -921,6 +931,44 @@ KPI_DEFINITIONS: dict[str, str] = {
                             "cycle.",
     "Avg Stay": "Under `cobot: \"stay\"`: mean time the cobot waited at the station, from the end "
                 "of its place cycle until the part reached its next TRANSPORT or a DISPOSE.",
+    # -- wip_summary, station_summary, release_summary (test plant, D1982-D1985) --
+    "Avg Items": "Time-weighted average of the items of this type in the system over the "
+                 "observed window; a batch or lot counts as its members, each under its own "
+                 "type. `(all)` is the total, so it can exceed the system's `Avg WIP`, which "
+                 "counts a lot once.",
+    "Max Items": "Most items of this type held in the system for a positive time in the window.",
+    "Occupied %": "Share of the unit-time (capacity x window) the station was held by a job; a "
+                  "unit a job holds while it waits for its repair counts as down, not occupied.",
+    "Working %": "Share of the unit-time the job holding the station and its equipment was in a "
+                 "PROCESS service (changeover included). Occupied minus working is mostly the "
+                 "wait for an operator.",
+    "Operator Waits": "Jobs whose first seize after the station group's grant fell in the window.",
+    "Operator Wait Avg": "Mean time from the grant of the station group to the job's first seize "
+                         "after it (the operator); a later seize, as the unload's, is not counted.",
+    "Operator Wait Total": "Sum of those waits.",
+    "Source": "The CREATE in arrival mode \"Release\" whose plan row this is.",
+    "Target": "The plan row's `target`.",
+    "Started": "Items of the row the CREATE has released since the start of the run.",
+    "Finished": "Items of the row disposed since the start of the run, the warm-up included.",
+    "Target Met At": "When `Finished` reached `Target`; empty (NaN) if it has not.",
+    "Target Met Day": "The working day of `Target Met At`, 1 the first, counted from the "
+                      "CREATE's `start_time` in days of `release_day` with `workdays_per_week`, "
+                      "the count the release rule itself uses: a finish exactly at a day's end "
+                      "counts in the next day, and a target met on a closed day reads the working "
+                      "day before it.",
+    # -- plate_summary (test plant plates, D1988) --
+    "Dispatcher": "The LOT_DISPATCH block whose area this row is.",
+    "Area": "The area row (`areas[].name`) whose `plates` pool this row counts.",
+    "Plates": "With `plate_limit`, the plate pool's capacity (the area's limit), its maximum: "
+              "with a capacity schedule, the schedule's highest value; empty (NaN) without a "
+              "limit.",
+    "Avg Plates": "Time-weighted average of the area's plates in use (held by an item, from "
+                  "its plate to the RELEASE of the pool) over the observed window.",
+    "Peak Plates": "Most plates of the area in use for a positive time in the window: without "
+                   "a limit, how many plates the area would need.",
+    "Plate Use %": "With `plate_limit`, `Avg Plates` as a share of `Plates`, the maximum, so "
+                   "a pool whose schedule lowers its capacity reads its use low; empty (NaN) "
+                   "without a limit.",
     # -- level_summary / flow_summary (PHASE4 D1) --------------------------
     "Level": "The continuous quantity this row summarizes.",
     "Unit": "The level's unit label (kWh, tonnes, units); never enters the arithmetic.",
@@ -994,12 +1042,17 @@ KPI_DEFINITIONS: dict[str, str] = {
     "Idle %": "Share spent holding no job.",
     "Avg Request Wait": "Mean time a TRANSPORT waited for a vehicle to become free.",
     "Max Request Wait": "Longest such wait.",
+    "Traffic Wait %": "Share of the fleet's vehicle-time spent standing for room on the floor "
+                      "(segment capacity or vehicle spacing), part of the two travel shares; "
+                      "blank where nothing tracks it.",
+    "Passing Wait %": "The part of Traffic Wait % spent waiting for vehicles that were moving, "
+                      "which another route could save; blank without vehicle spacing.",
     "Length": "The segment's or belt's length, in layout units (metres once a scale is set).",
     "Segment": "A path-network segment, `a<->b` when two-way and `a->b` when one-way.",
     "Traversals": "Times a vehicle crossed the segment, either direction, all fleets together.",
     "Distance Driven": "Traversals x length -- where the fleet's kilometres actually went.",
-    "Wait Time": "Total time vehicles stood waiting to enter the segment (zone control); 0 "
-                 "for a segment with no capacity.",
+    "Wait Time": "Total time vehicles stood waiting to drive along the segment, under a "
+                 "capacity (zone control) or vehicle spacing; blank where nothing tracks it.",
     "Conveyor": "The CONVEYOR block this row summarizes.",
     "Capacity": "floor(length / spacing): how many entities fit on the belt at once.",
     "Entered": "Entities that got on the belt in the window.",
@@ -1013,9 +1066,9 @@ KPI_DEFINITIONS: dict[str, str] = {
     # -- buffer_summary (PHASE4 T5) -----------------------------------------
     "Avg Content": "Time-average number of parts waiting in this block's finite input space.",
     "Max Content": "Most parts it ever held at one time.",
-    "Starved %": "Share of the station's scheduled capacity-time with no part to work on -- the "
+    "Starved %": "Share of the station's in-force capacity-time with no part to work on -- the "
                  "other half of a buffer-allocation study. Working % + Blocked % + Starved % "
-                 "= 100 over the time the station was scheduled and not down.",
+                 "+ Down % = 100 over the in-force time, the base Usage % uses.",
     # -- energy_summary (PHASE6 W3 M1, ARCHITECTURE D112); one row per resource
     # or fleet that declares "power" (kW per unit, per state).
     "Busy kWh": "power.busy x the unit-time seized and not blocked, converted to hours.",
@@ -1089,6 +1142,17 @@ KPI_FRAMES = ("system", "entity_summary", "entity_log", "resource_summary", "res
               "charging_summary", "battery_summary", "tending_summary", "timeseries")
 
 
+# (frame, its columns in `nagasim.core.outputs`, when a run has it), after KPI_FRAMES.
+FEATURE_FRAMES = (
+    ("wip_summary", "WIP_SUMMARY_COLS", "when the model sets `outputs.wip_by_type`"),
+    ("station_summary", "STATION_SUMMARY_COLS",
+     "for a model with a seize together (`with_resources`, LOT_DISPATCH), a row per main unit"),
+    ("release_summary", "RELEASE_SUMMARY_COLS",
+     "for a model with a CREATE in arrival mode \"Release\", a row per plan row"),
+    ("plate_summary", "PLATE_SUMMARY_COLS",
+     "for a model with a LOT_DISPATCH area row that names `plates`, a row per such area"))
+
+
 def gen_kpis(out: Path, product: bool = False) -> None:
     from nagasim.api import run_model
 
@@ -1143,6 +1207,12 @@ def gen_kpis(out: Path, product: bool = False) -> None:
             for col in cols:
                 lines.append(f"| `{col}` | {KPI_DEFINITIONS.get(col, '--')} |")
         lines.append("")
+    # Frames only a model with the feature has, so the probe above never shows them.
+    from nagasim.core import outputs
+    for frame_name, cols, when in FEATURE_FRAMES:
+        lines += [f"## {frame_name}", "", f"Only {when}.", "", "| Column | Definition |", "|---|---|"]
+        lines += [f"| `{col}` | {KPI_DEFINITIONS[col]} |" for col in getattr(outputs, cols)]
+        lines.append("")
     _write(out, "kpis.md", lines, product)
 
 
@@ -1180,7 +1250,7 @@ def _capture_help(args, main) -> str:
 CLI_GROUPS = (
     ("run-and-compare", "Run and compare",
      "Run a model, compare scenarios and search for the best settings.",
-     ("examples", "plugins", "run", "scenarios", "explain", "invest", "fit", "uncertainty", "doe", "optimize", "policy-eval")),
+     ("examples", "plugins", "run", "scenarios", "explain", "invest", "fit", "uncertainty", "doe", "optimize")),
     ("model-files", "Check and edit model files",
      "Validate, format, diff, merge and test model files, and export them as code.",
      ("schema", "validate", "fmt", "export", "diff", "merge", "check", "verify", "facts", "ci-template")),
@@ -1393,6 +1463,10 @@ SECTION_EXAMPLES: dict[str, object] = {
                          "limits": {"layers": 4}}],
     "zones": ([{"name": "Cell", "node": "A", "radius_m": 2.0}], {"network": _NODES}),
     "chargers": ([{"name": "Dock", "node": "A", "power_kw": 10}], {"network": _NODES}),
+    "storage": ([{"name": "Aisle 1", "fleet": "Crane", "io_node": "A", "node": "B", "bays": 20, "levels": 8,
+                  "slots_per_bay": 1, "slot_length_m": 1.4, "slot_height_m": 1.5, "rule": "random"}],
+                {"network": _NODES, "fleets": [{"name": "Crane", "motion": "crane", "speed": 1.0, "speed_x": 180,
+                                                "speed_y": 50, "home": "A"}]}),
     "auxiliaries": [{"name": "Demand", "expr": "10 + 2"}],
     "delays": [{"name": "Shipping", "kind": "pipeline", "input": "5", "delay_time": "3"}],
     "subscripts": [{"name": "Region", "elements": ["north", "south"]}],

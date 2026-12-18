@@ -9,14 +9,14 @@ import math
 import re
 from pathlib import Path
 
-from nagasim import player, study as study_mod, studyextensions, studypage, svgcharts
+from nagasim import player, study as study_mod, studyextensions, studybase, svgcharts
 from nagasim.report import esc
 from nagasim.core.timeunits import units_of
 from nagasim.studychecks import goal_kpi, judge
 from nagasim.pagefmt import REFERENCE, kpi_label
-from nagasim.studypage import (_first, _goal_words, _hw, _is_share, _n, _page, _ascii, _prec, _read, _reps,
-                               _validation_level, _value_text, _when)
-from nagasim.twin import write_json, write_text
+from nagasim.studybase import (_first, _goal_words, _hw, _is_share, _n, _page, _ascii, _prec, _read, _reps,
+                               _validation_level, _value_text)
+from nagasim.fileio import write_json, write_text
 
 
 def _finite(v):
@@ -78,8 +78,8 @@ def _verdict(study: dict, last: dict, prec: dict, sc: dict, best: list, base_bad
     if sc:
         said = {}
         for name, r in sc.items():
-            kpis, cav = r.get("kpis") or {}, bool(studypage.option_caveat(r))
-            said[name] = _settled([] if studypage.option_invalid(r) else [
+            kpis, cav = r.get("kpis") or {}, bool(studybase.option_caveat(r))
+            said[name] = _settled([] if studybase.option_invalid(r) else [
                 _within(g, (kpis.get(goal_kpi(g)) or {}).get("mean"), (kpis.get(goal_kpi(g)) or {}).get("ci_half_width"),
                         cav) for g in goals])
         yes = [n for n in best if said.get(n) == "yes"] + [n for n, s in said.items() if s == "yes"]
@@ -116,10 +116,10 @@ def facts(folder: Path, study: dict) -> dict:
     # list order is no reason to recommend one, and the verdict names them all.
     best = meeting if len(meeting) == 1 else []
     # #1880: a Baseline whose law checks warned is written as not valid, with why, never as a number.
-    base_bad = studypage.base_invalid(step)
+    base_bad = studybase.base_invalid(step)
     # D1316: a Baseline that only censoring or initial bias warned keeps its numbers, with the caveat.
-    base_cav = studypage.base_caveat(step)
-    opt_cav = studypage.option_caveat(sc.get(best[0]) or {}) if best else ""
+    base_cav = studybase.base_caveat(step)
+    opt_cav = studybase.option_caveat(sc.get(best[0]) or {}) if best else ""
     goals = []
     for spec, g in zip(study["goals"], study_mod.goals_status(study)):
         kpi = goal_kpi(spec)
@@ -135,7 +135,7 @@ def facts(folder: Path, study: dict) -> dict:
         # D1237: the recommended option leads; the Baseline is its comparison, never the headline.
         mine = ((sc.get(best[0]) or {}).get("kpis") or {}).get(kpi) if best and kpi else None
         if mine and _finite(mine.get("mean")) is not None:
-            diff = studypage.diff_text(mine.get("diff_vs_baseline"), kpi)
+            diff = studybase.diff_text(mine.get("diff_vs_baseline"), kpi)
             # D1316: a low bias on either side could reverse a comparison: not verified, the numbers kept.
             cav = "; ".join(x for x in (opt_cav and f"{best[0]} {opt_cav}",
                                         base_cav and f"the {REFERENCE} {base_cav}") if x)
@@ -146,12 +146,12 @@ def facts(folder: Path, study: dict) -> dict:
                                # D1264, D1265: "" for a record from before them
                                "diff": f"not verified, {cav}: {diff}" if diff and cav else diff,
                                "steadier": "" if cav else
-                               studypage.steadier_text(g["text"], best[0], kpi, mine.get("spread"))}
+                               studybase.steadier_text(g["text"], best[0], kpi, mine.get("spread"))}
         goals.append(entry)
     scen_rows = []
     options: dict = {}
     for name, r in sc.items():
-        if why := studypage.option_invalid(r):
+        if why := studybase.option_invalid(r):
             # #1880: an option whose run is not valid has no result: why, in place of its numbers.
             scen_rows.append([name] + ([why] + ["-"] * (len(study["goals"]) - 1) if study["goals"] else []))
             continue
@@ -161,7 +161,7 @@ def facts(folder: Path, study: dict) -> dict:
             k = goal_kpi(spec)
             v = (r.get("goals") or {}).get(spec.get("id"), "not_verified").replace("_", " ")
             cells.append(f"{_value_text(e.get('mean'), e.get('ci_half_width'), k)}: {v}" if e else v)
-        if (cav := studypage.option_caveat(r)) and len(cells) > 1:
+        if (cav := studybase.option_caveat(r)) and len(cells) > 1:
             # D1316: the numbers stand, with what may bias them low; the name stays plain (the
             # slides' bars are keyed by it)
             cells[-1] += f" ({cav})"
@@ -185,7 +185,7 @@ def facts(folder: Path, study: dict) -> dict:
         "version": last["id"], "replications": _reps(last, step), "seed": step.get("seed"),
         "precision": [(k, _hw(p.get("half_width"), k), _hw(p.get("target"), k)) for k, p in prec.items()
                       if isinstance(p, dict)],
-        "uncertainties": studypage.trust_rows(folder, study, steps),
+        "uncertainties": studybase.trust_rows(folder, study, steps),
         "simulation": model.get("simulation") or {}, "model": model,
         "target": [str(c.get("name", "")) for c in study["target"]],
         "target_pending": [str(c.get("name", "")) for c in study["target"] if not c.get("blocks")],
@@ -199,11 +199,11 @@ def facts(folder: Path, study: dict) -> dict:
                         for a in study["assumptions"]],
         "sources": [[s.get("text") or s.get("id") or "",
                      Path(str(s["input"])).name if s.get("input") else ""] for s in study["sources"]],
-        "validation": [[v.get("level", "").replace("_", " "), studypage.validation_result(v),
+        "validation": [[v.get("level", "").replace("_", " "), studybase.validation_result(v),
                         study_mod.validation_note(v)] for v in study["validation"]],
-        "level": _validation_level(study) + studypage._reported(study),
+        "level": _validation_level(study) + studybase._reported(study),
         "checks": [[c["title"], c["verdict"].replace("_", " "),
-                    " ".join(x for x in (c["why"], studypage.revalidate_note(study, folder, None)
+                    " ".join(x for x in (c["why"], studybase.revalidate_note(study, folder, None)
                                          if c["item"] == "validation" else "") if x)] for c in checks],
         "open": [c for c in checks if c["verdict"] != "passed" and c["item"] not in study_mod.MODELLER_ITEMS],
         "sensitivity": _read(folder / "versions" / last["id"] / "sensitivity.json"),
@@ -387,10 +387,10 @@ def _html_block(b: list, f: dict, folder: Path, study: dict) -> str:
             f'<div class="flow">{svgcharts.bar_chart(k, [n for n, _ in rows], [v for _, v in rows], "%" if sh else "")}</div>'
             for k, rows, sh in b[1]) + "</div>"
     if kind == "table":
-        return studypage._table(b[1], [[esc(c) for c in r] for r in b[2]]) if b[2] else ""
+        return studybase._table(b[1], [[esc(c) for c in r] for r in b[2]]) if b[2] else ""
     if b[1] == "flow":
         v = study["versions"][-1]
-        svg = studypage._flow(folder, study, v, _read(folder / "versions" / v["id"] / "step.json") or {})
+        svg = studybase._flow(folder, study, v, _read(folder / "versions" / v["id"] / "step.json") or {})
     else:
         rows = sorted(f["sensitivity"]["factors"],
                       key=lambda r: -((r["kpis"].get(b[1]) or {}).get("swing") or 0))
@@ -415,7 +415,7 @@ def _tile(g: dict) -> str:
            + (f'<span class="pm"> {esc(pm)}</span>' if pm else "") + "</div>"
            + f'<div>{esc(g["text"])}' + (f", with {esc(o['name'])}" if o else "")
            + (f"; goal {esc(g['limit'])}" if g["limit"] else "") + "</div>"
-           + studypage._badge(o["status"] if o else g["status"]))
+           + studybase._badge(o["status"] if o else g["status"]))
     if o:
         out += (f'<div class="pm">{REFERENCE}: {esc(g["interval"] or g["value"] or "n/a")}, '
                 f'{esc(g["status"].replace("_", " "))}</div>')
@@ -451,7 +451,7 @@ td{overflow-wrap:anywhere}th{overflow-wrap:break-word}
 figure{margin:12px 0}figcaption{font-size:13px;color:var(--muted)}.flow{overflow-x:auto;background:#fff;border-radius:6px}
 .flow svg{max-width:100%;height:auto}
 @media print{h2{break-after:avoid}figure,table{break-inside:avoid}body{background:#fff}}
-""" + studypage.STACK_CSS
+""" + studybase.STACK_CSS
 
 
 def _stamp(out: Path, key: str, study: dict) -> None:
@@ -528,7 +528,7 @@ main{padding:24px 16px}
  .tile{flex-basis:100%;padding:10px 12px;border-radius:6px}.big{font-size:26px}.pm{font-size:14px}
  .badge{font-size:12px}.charts{flex-direction:column;gap:8px}
  .foot{position:static;margin-top:12px;font-size:12px;gap:8px}}
-""" + studypage.STACK_CSS + """@page{size:16in 9in;margin:0}
+""" + studybase.STACK_CSS + """@page{size:16in 9in;margin:0}
 @media print{html{scroll-snap-type:none}body{background:#fff}main{padding:0}
  .slide{width:16in;height:9in;max-width:none;margin:0;box-shadow:none;break-after:page;page-break-after:always}}
 """

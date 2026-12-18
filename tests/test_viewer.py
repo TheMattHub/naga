@@ -10,6 +10,7 @@ import tarfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
+from helpers import VIEWER_DRIVER
 import pytest
 
 from nagasim import viewer_runtime as vr
@@ -136,6 +137,9 @@ from nagasim import dashboard, experiments, pagetext, viewer        # noqa: E402
 from nagasim.api import load_layout                                 # noqa: E402
 
 MODELS = Path(nagasim.__file__).parent / "models"
+# The small (CDN) page's budget, only goes down: 3.30 MB on 2026-12-18 after #2368 left the agent
+# tools, the optimizer and openpyxl out of the engine zip (3.87 MB before, against 3.8).
+SMALL_PAGE_BYTES = 3.4e6
 
 
 def model(name="single_server.json"):
@@ -464,11 +468,10 @@ def test_the_page_carries_the_engine_as_installed_without_the_authors_code(tmp_p
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         names = set(archive.namelist())
         assert archive.read("nagasim/viewer.py") == Path(viewer.__file__).read_bytes()
-    assert {"nagasim/__init__.py", "nagasim/core/blocks/logic.py", "simpy/__init__.py",
-            "openpyxl/__init__.py", "et_xmlfile/__init__.py"} <= names
+    assert {"nagasim/__init__.py", "nagasim/core/blocks/logic.py", "simpy/__init__.py"} <= names
     assert "nagasim/core/custom_logic.py" not in names
     assert not [n for n in names if n.startswith("nagasim/models/") or n.endswith(".pyc")]
-    assert {title.split(" ")[0] for title, _text in licences} == {"simpy", "openpyxl", "et_xmlfile"}
+    assert {title.split(" ")[0] for title, _text in licences} == {"simpy"}
     notices = viewer._notices(licences)
     for owed in ("Mozilla Public License", "github.com/pyodide/pyodide/tree/314.0.7",
                  "PYTHON SOFTWARE FOUNDATION LICENSE", "OpenBLAS", "AT&T", "Apache License",
@@ -648,7 +651,7 @@ def test_naga_knows_the_viewer_command():
 
 # ---------------------------------------------------------------- a real browser (V5)
 # The page run for real: the runtime as fetched, node 22 (its own WebSocket drives the
-# DevTools protocol, tests/viewer_drive.cjs) and Chrome or Edge. Firefox has no DevTools
+# DevTools protocol, product/viewer_drive.cjs) and Chrome or Edge. Firefox has no DevTools
 # protocol and is checked by hand (site_docs/sharing-a-model.md).
 import math                                                         # noqa: E402
 import os                                                           # noqa: E402
@@ -724,7 +727,7 @@ def _title_then(expr):
 
 def _drive(browser, page, tmp_path, steps):
     done = subprocess.run(
-        [NODE, str(Path(__file__).with_name("viewer_drive.cjs")), browser, str(page),
+        [NODE, str(VIEWER_DRIVER), browser, str(page),
          str(tmp_path / "profile"), json.dumps(steps)],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420)
     assert done.returncode == 0 and done.stdout, done.stderr[-2000:]
@@ -1580,8 +1583,7 @@ def test_live_a_small_page_runs_a_model_on_the_real_cdn(tmp_path):
         pytest.skip("cdn.jsdelivr.net cannot be reached")
     page = tmp_path / "small.html"
     made = viewer.build_viewer(MODELS / "single_server.json", page, runtime=RUNTIME, pyodide="cdn")
-    # 3.51 MB at f97340c4 (the engine with plans H-I's look modules, the recording, the notices)
-    assert made["bytes"] < 3.8e6
+    assert made["bytes"] < SMALL_PAGE_BYTES
     out = _drive(BROWSERS[0], page, tmp_path, [READY, _set(2), _click("run"), RAN, _text("record"),
                                                _text("versions")])
     ready, _value, _clicked, ran, record, versions = out["answers"]
@@ -1617,3 +1619,57 @@ def test_refused_lever_named_by_its_label():
             text = pagetext.explain(caught.value, language)
             assert text.startswith("Servers:") and "resources." not in text, text
         assert said in pagetext.explain(caught.value)
+
+
+# ------------------------------------------------ the page leaves out what it never runs
+# The 3D export, the agent tools, the optimizer and openpyxl (#2368).
+_NOT_IN_PAGE = ("nagasim/scene/", "nagasim/agent_tools/", "nagasim/optimize/", "openpyxl/", "et_xmlfile/")
+
+
+def test_the_engine_zip_holds_no_scene_package():
+    names = zipfile.ZipFile(io.BytesIO(viewer._build_engine_zip())).namelist()
+    assert [n for n in names if n.startswith(_NOT_IN_PAGE)] == []
+    assert "nagasim/netguard.py" in names
+
+
+@pytest.mark.slow
+def test_the_page_run_path_imports_no_scene_module(tmp_path):
+    """The page's Python (`page_run`) and the player's floor-plan read import nothing the
+    zip leaves out: with those packages blocked, a plan still reaches the page and a run of
+    each model ends with a player."""
+    import subprocess
+    import sys
+
+    shutil.copy(MODELS / "single_server.json", tmp_path / "m.json")
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (300).to_bytes(4, "big") + (200).to_bytes(4, "big")
+    (tmp_path / "plan.png").write_bytes(png + b"\x00" * 20)
+    code = (
+        "import sys, json\n"
+        "for name in ('nagasim.scene', 'nagasim.agent_tools', 'nagasim.optimize', 'openpyxl', 'et_xmlfile'):\n"
+        "    sys.modules[name] = None\n"
+        "from nagasim import player, viewer\n"
+        "from nagasim.api import load_layout\n"
+        "folder = sys.argv[1]\n"
+        "floor = player.background_from_disk({'background': {'path': 'plan.png'}}, folder + '/m.json')\n"
+        "assert floor and floor['image'].startswith('data:image/png;base64,'), floor\n"
+        "for name in sys.argv[2:]:\n"
+        "    layout = load_layout(name)\n"
+        "    answer = viewer.page_run(layout, viewer.what_if(layout, replications=1),\n"
+        "                             {'values': {}, 'replications': 1})\n"
+        "    assert 'error' not in answer, (name, answer)\n"
+        # page_run swallows a failing player branch (#833), so an empty player is the tell.
+        "    assert answer['player'], ('player branch failed', name)\n"
+        # A changed input with recorded answers (the input note) and one against another scenario.
+        "layout = load_layout(sys.argv[2])\n"
+        "base = viewer.what_if(layout, replications=1)\n"
+        "asked = [{'tool': 'input_uncertainty', 'measure': 'level', 'resamples_used': 4, 'replications': 2,\n"
+        "          'kpis': [{'kpi': 'Avg Throughput Time', 'mean': 1.0, 'input_interval': [0.5, 1.5],\n"
+        "                    'input_share': 0.5}]}]\n"
+        "for extra in ({}, {'against': {'resources.Server.capacity': 2}, 'names': ['Three', 'Two']}):\n"
+        "    answer = viewer.page_run(layout, base, {'values': {'resources.Server.capacity': 3},\n"
+        "                                            'replications': 1, **extra}, asked=asked)\n"
+        "    assert 'error' not in answer and answer['player'], (extra, answer)\n"
+        "assert not [m for m in sys.modules if m.startswith('nagasim.scene.')]\n")
+    models = [str(tmp_path / "m.json")] + [str(MODELS / f"{n}.json") for n in ("warehouse_library", "test_line")]
+    done = subprocess.run([sys.executable, "-c", code, str(tmp_path), *models], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

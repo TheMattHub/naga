@@ -12,8 +12,8 @@
     },
     "data": {
       "multi": 0,
-      "units": 84,
-      "words": 227
+      "units": 85,
+      "words": 228
     },
     "dialogs": {
       "multi": 1,
@@ -47,8 +47,8 @@
     },
     "properties": {
       "multi": 0,
-      "units": 610,
-      "words": 965
+      "units": 743,
+      "words": 1168
     },
     "publish 3d": {
       "multi": 0,
@@ -57,8 +57,8 @@
     },
     "results": {
       "multi": 0,
-      "units": 254,
-      "words": 669
+      "units": 259,
+      "words": 675
     },
     "window": {
       "multi": 0,
@@ -124,8 +124,8 @@
     },
     "scenario report": {
       "multi": 1,
-      "units": 99,
-      "words": 246
+      "units": 101,
+      "words": 251
     },
     "schedule replay": {
       "multi": 0,

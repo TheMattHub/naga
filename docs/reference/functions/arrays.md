@@ -21,7 +21,7 @@ Used in the bundled models Boids flock (continuous, heading).
 
 `PROD(x)`: 1 argument.
 
-x multiplied over every element its "[*]" index runs over (subscripts).
+x multiplied over its "[*]" index elements (subscripts).
 
 Example: `PROD(AUX("sales[*]"))` gives 6,000.
 
@@ -37,7 +37,7 @@ Example: `SUM(AUX("sales[*]"))` gives 60.
 
 `VMAX(x)`: 1 argument.
 
-the largest x over every element its "[*]" index runs over (subscripts).
+the largest x over its "[*]" index elements (subscripts).
 
 Example: `VMAX(AUX("sales[*]"))` gives 30.
 
@@ -45,7 +45,7 @@ Example: `VMAX(AUX("sales[*]"))` gives 30.
 
 `VMIN(x)`: 1 argument.
 
-the smallest x over every element its "[*]" index runs over (subscripts).
+the smallest x over its "[*]" index elements (subscripts).
 
 Example: `VMIN(AUX("sales[*]"))` gives 10.
 

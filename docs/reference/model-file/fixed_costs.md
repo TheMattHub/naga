@@ -50,7 +50,7 @@ m.add_fixed_cost(name='Machine', amount=50000, capex=True)
 
 ## Used in
 
-Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Depot: PV, EV charging and heat pump](../../gallery/energy.md), [PV + battery sizing and dispatch](../../gallery/energy.md), [PV + battery site (library assets)](../../gallery/energy.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md) and 3 more.
+Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Depot: PV, EV charging and heat pump](../../gallery/energy.md), [PV + battery sizing and dispatch](../../gallery/energy.md), [PV + battery site (library assets)](../../gallery/energy.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md) and 4 more.
 
 Guides: [Costing](../../modelling-guide/costing.md), [Investment case](../../modelling-guide/investment.md), [Model file format](../../model-file-format.md), [Semantic diff](../../semantic-diff.md).
 

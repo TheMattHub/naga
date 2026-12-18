@@ -36,7 +36,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from nagasim.core import schema as model_schema, submodels
-from nagasim.core.initial_state_validation import OWN, geometry_of, occupied, typed_belts
+from nagasim.core.blocks.conveyor import geometry_of, occupied, typed_belts
+from nagasim.core.initial_state_validation import OWN
 from nagasim.core.movers import start_nodes
 from nagasim.core.network import build_network
 from nagasim.core.problems import Problem, problem
@@ -77,7 +78,7 @@ KINDS = {
     "blocked": ("resource", ()),
     "job": ("resource", ()),
     "queue": ("block", ("type",)),
-    "at": ("blocks", ("gone", "merged", "type", "type_field", "types", "attributes",
+    "at": ("blocks", ("gone", "merged", "away", "type", "type_field", "types", "attributes",
                       "batch_field", "order_field")),
     # An order of the plant's book, one row a key (D481): no name of the model, so its
     # "target" is the table of the cells it reads.
@@ -297,7 +298,7 @@ def check(mapping, layout=None) -> list[Problem]:
                                                and "status" in signal[name]):
                     bad(f"signal {index}: fields names the cell of each of "
                         f"{', '.join(ORDER_FIELDS)}, status always", f"{at}/fields", fields={"case": "signal", "index": index})
-        for name in ("gone", "merged"):
+        for name in ("gone", "merged", "away"):
             codes = signal.get(name, [])
             if not isinstance(codes, list) or len(codes) > LIMITS["entries"] or not all(
                     isinstance(c, (str, int, float, bool, type(None))) for c in codes):
@@ -442,6 +443,8 @@ def schema() -> dict:
                         "blocks": {**table, "description": "Plant value -> block."},
                         "gone": {**values, "description": "Values that end the entity (a null always does)."},
                         "merged": {**values, "description": "Values that take it into a batch."},
+                        "away": {**values, "description": "Values that say it is in no block for "
+                                 "now, as a case between two activities of an event log."},
                         "type": {**text, "description": "The entity type of what this signal names."},
                         "type_field": {**text, "description": "The cell of a row that holds the product."},
                         "attributes": {**table, "maxProperties": LIMITS["attributes"],
@@ -967,6 +970,15 @@ class Mapper:
                 elif batch is not None and batch != "":
                     entity.batch = _text(batch)
                 self._attributes(signal, entity, row)
+            return None
+        if code in map(_text, signal.get("away", ())):
+            # D2113: in no block for now (a case between two activities of an event log): it
+            # leaves for no block, which the timeline draws as no trip; not gone, not merged.
+            if entity is not None and entity.present:
+                self._leave(entity, t)
+                entity.present = False
+                entity.batch = None
+                out.append(_event(t, "entity_moved", entity.id, entity.e_type, entity.block, ""))
             return None
         block = signal["blocks"].get(code)
         if block is None:
@@ -1708,8 +1720,10 @@ def log_of(events, mapping, source: str = "plant", attributes=None) -> list[dict
                 at = e.t + e.duration
                 riding[e.entity_id] = (len(steps), at)
         steps.append((at, at == e.t, n, e))
+    # #2359: a ride, drive or tend still under way when the run stopped never ended in it.
+    end = max((e.t for e in events), default=0.0)
     for t, _on_time, n, e in sorted(
-            (step for step in steps if step is not None), key=lambda step: step[:3]):
+            (step for step in steps if step is not None and step[0] <= end), key=lambda step: step[:3]):
         if isinstance(e, tuple):
             tell(t, *e)
         elif e.kind == "entity_created":
@@ -1780,10 +1794,58 @@ def _finish(mapper, layout, model_path, state_out) -> int:
     return _say(problems)
 
 
+def _usable(path, layout):
+    """(mapping, problems): the mapping read, with the model's time unit as its default, and
+    the errors that stop it being used with *layout* (an empty list when it may be)."""
+    mapping, problems = load(path)
+    problems = problems or [p for p in check(mapping, layout) if p.severity == "error"]
+    if not problems:
+        mapping["time"].setdefault("unit", layout_names(layout)["unit"])
+    return mapping, problems
+
+
+def watch(layout, args) -> int:
+    """`naga watch MODEL --map FILE`: the model's live sources as an observed timeline, one
+    picture per change. *args* is `live.main`'s namespace (map, connections, source, seconds,
+    state, model)."""
+    from nagasim.core.playback import Timeline
+    from nagasim.live import watch_specs
+
+    mapping, problems = _usable(args.map, layout)
+    if problems:
+        return _say(problems)
+    connections = netguard.load_connections(args.connections)
+    specs = watch_specs(layout, connections, args.source)
+    if not specs:
+        return 1
+    failed, timeline, observed = False, Timeline([], live=True), None
+    try:
+        with Feed(specs, network=netguard.NetworkPolicy(connections=connections)) as feed:
+            observed = Watch(mapping, layout, feed, [s["name"] for s in specs])
+            deadline = time.monotonic() + (args.seconds or math.inf)
+            while not failed and time.monotonic() < deadline:
+                try:
+                    events = observed.step()
+                except (ReadError, netguard.GuardError) as exc:
+                    print(f"{exc.code}: {exc.message}")
+                    failed = True
+                    continue
+                if events:
+                    timeline.append(events)
+                    print(_picture(timeline, observed.now))
+                feed.wait(min(1.0, max(0.0, deadline - time.monotonic())))
+    except KeyboardInterrupt:
+        pass
+    if observed is None:
+        return 1
+    return _finish(observed.mapper, layout, args.model, args.state) or int(failed)
+
+
 def main(argv=None) -> int:
-    """`naga plant check | init | mock | replay | watch`."""
+    """`naga plant check | init | mock | replay` (the live view is `naga watch --map`)."""
     import argparse
     import dataclasses
+    import sys
     import types
 
     from nagasim import api
@@ -1791,6 +1853,10 @@ def main(argv=None) -> int:
     from nagasim.core.playback import Timeline
 
     setup_cli()
+    if (sys.argv[1:] if argv is None else list(argv))[:1] == ["watch"]:
+        print("naga plant watch is now: naga watch MODEL --connections FILE --map MAPPING "
+              "[--state FILE]")
+        return 2
     parser = argparse.ArgumentParser(
         prog="naga plant",
         description="A plant as a timeline: a plant mapping (*.plantmap.json) says what each key "
@@ -1815,9 +1881,7 @@ def main(argv=None) -> int:
     mock_.add_argument("--seed", type=int, default=0)
     replay_ = verbs.add_parser("replay", help="map a recorded log (naga watch --record) into an "
                                              "observed timeline")
-    watch_ = verbs.add_parser("watch", help="show a model's live sources as an observed timeline, "
-                                           "as they send")
-    for verb in (check_, replay_, watch_):
+    for verb in (check_, replay_):
         verb.add_argument("mapping", help="path to the plant mapping")
         add_model_argument(verb)
     replay_.add_argument("log", help="path to the recorded log")
@@ -1825,16 +1889,9 @@ def main(argv=None) -> int:
                          help="write the observed timeline as a self-contained HTML player")
     replay_.add_argument("--trace", default=None, metavar="FILE",
                          help="write the trace events, one JSON object a line")
-    watch_.add_argument("--connections", required=True, metavar="FILE",
-                        help="your connections file, as for naga watch")
-    watch_.add_argument("--source", action="append", default=None, metavar="NAME",
-                        help="only this source; may repeat (default: every live source)")
-    watch_.add_argument("--for", dest="seconds", type=float, default=30.0, metavar="SECONDS",
-                        help="how long to watch (default 30; 0: until Ctrl+C)")
-    for verb in (replay_, watch_):
-        verb.add_argument("--state", default=None, metavar="FILE",
-                          help="write the state of the plant at the last instant, for "
-                               "naga run MODEL --state FILE")
+    replay_.add_argument("--state", default=None, metavar="FILE",
+                         help="write the state of the plant at the last instant, for "
+                              "naga run MODEL --state FILE")
     args = parser.parse_args(argv)
 
     layout = api.load_layout(Path(args.model))
@@ -1846,15 +1903,13 @@ def main(argv=None) -> int:
             text = f"mapping written to {args.out}"
         print(text)
         return 0
-    mapping, problems = load(args.map if args.verb == "mock" else args.mapping)
-    problems = problems or [p for p in check(mapping, layout) if p.severity == "error"]
+    mapping, problems = _usable(args.map if args.verb == "mock" else args.mapping, layout)
     if problems:
         return _say(problems)
     if args.verb == "check":
         _say(epoch_hint(mapping))
         print(f"the mapping reads {len(mapping.get('signals', []))} signals of this model")
         return 0
-    mapping["time"].setdefault("unit", layout_names(layout)["unit"])
     if args.verb == "mock":
         recorder = Recorder()
         api.run_model(layout, replications=1, seed=args.seed, trace=recorder, record_logs=False)
@@ -1881,36 +1936,6 @@ def main(argv=None) -> int:
                 events=events, truncated=mapper.truncated)}, path=args.player)
             print(f"player written to {args.player}")
         return _finish(mapper, layout, args.model, args.state)
-
-    connections = netguard.load_connections(args.connections)
-    specs = [s for s in layout.get("data_sources", []) if s.get("kind") in readers.KINDS
-             and (not args.source or s.get("name") in args.source)]
-    if not specs:
-        print("no live data source to watch")
-        return 1
-    for name in sorted({s.get("connection") for s in specs} & set(connections)):
-        print(netguard.describe_connection(connections[name]))
-    failed, timeline, watch = False, Timeline([], live=True), None
-    try:
-        with Feed(specs, network=netguard.NetworkPolicy(connections=connections)) as feed:
-            watch = Watch(mapping, layout, feed, [s["name"] for s in specs])
-            deadline = time.monotonic() + (args.seconds or math.inf)
-            while not failed and time.monotonic() < deadline:
-                try:
-                    events = watch.step()
-                except (ReadError, netguard.GuardError) as exc:
-                    print(f"{exc.code}: {exc.message}")
-                    failed = True
-                    continue
-                if events:
-                    timeline.append(events)
-                    print(_picture(timeline, watch.now))
-                feed.wait(min(1.0, max(0.0, deadline - time.monotonic())))
-    except KeyboardInterrupt:
-        pass
-    if watch is None:
-        return 1
-    return _finish(watch.mapper, layout, args.model, args.state) or int(failed)
 
 
 if __name__ == "__main__":

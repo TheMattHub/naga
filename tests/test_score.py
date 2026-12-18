@@ -11,7 +11,7 @@ import pytest
 import nagasim
 from conftest import chain, create, dispose, layout, process
 from test_twin_cycle import make
-from nagasim import api, monitor, plant, score, twin
+from nagasim import api, monitor, plant, score, twin, twinio
 from nagasim.core.playback import Timeline
 from nagasim.core.trace import TraceRecorder
 
@@ -230,7 +230,7 @@ def test_a_count_is_not_compared_across_a_reset_nor_without_a_start(tmp_path):
     assert doc["view"]["counters"]["p"]["resets"] == 1
     compared = {r["series"] for r in doc["comparison"]}
     assert "block/d/out" in compared and "block/p/out" not in compared
-    history = twin._read(tmp_path / twin.HISTORY_FILE, twin.KIND + "-history", 10 ** 7)
+    history = twinio.read_doc(tmp_path / twin.HISTORY_FILE, twin.KIND + "-history", 10 ** 7)
     lost = [p for p in history["forecasts"][0]["points"] if p["series"] == "block/p/out"][0]
     assert lost["missed"] is True and lost["lost"] is True      # said apart from "late"
     assert history["forecasts"][0]["score"]["lost"] == 1 == doc["scores"]["basis"]["lost"]
@@ -721,8 +721,8 @@ def test_a_number_no_float_can_hold_stops_neither_a_counter_nor_a_twin(tmp_path)
     assert mapper.counters()["p"] == {"total": 2, "since": 1.0, "resets": 0}
     assert mapper.report()["counts"]["value"] == 4
     json.dumps(mapper.snapshot(), allow_nan=False)
-    assert score.point(4, 2, 6, 10 ** 400) is None and twin._num(10 ** 400) is None
-    assert twin._num(-(10 ** 400)) is None and twin._num(2 ** 60) == float(2 ** 60)
+    assert score.point(4, 2, 6, 10 ** 400) is None and twinio.num(10 ** 400) is None
+    assert twinio.num(-(10 ** 400)) is None and twinio.num(2 ** 60) == float(2 ** 60)
     # In the twin's own files: the history's horizon, a sum of the score.
     cycle, source, _clock, _calls = make(tmp_path)
     cycle.step()

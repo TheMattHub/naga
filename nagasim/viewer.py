@@ -23,11 +23,11 @@ from nagasim._cli import add_model_argument
 
 import json
 import math
-import os
 import re
 import time
 
 from nagasim import dashboard, experiments, pagefmt, pagetext
+from nagasim.fileio import staged
 from nagasim.core import meta as meta_mod
 from nagasim.core.problems import Problem, problem
 from nagasim.core.schema.sections_validation import DASHBOARD_LIMITS
@@ -503,8 +503,8 @@ def compare(record: dict, baseline: dict, tolerance: float = 1e-9) -> dict:
 #   main thread and a `blob:` worker do so). The worker answers Pyodide's `fetch` from
 #   the embedded bytes only.
 # * Embedded, each as released: Pyodide's core files and wheels (`viewer_runtime`), the
-#   author's installed simpy, openpyxl and et_xmlfile, and this package without its
-#   example models and without `core/custom_logic.py` (the author's own code, which only
+#   author's installed simpy, and this package without its
+#   example models, agent tools and optimizer and without `core/custom_logic.py` (the author's own code, which only
 #   a LOGIC block imports, and a viewer refuses those).
 # The viewer's own rules, after the tokens and the rules it shares with the player
 # (`player.style_sheet`, D697): one style sheet, pinned by its hash.
@@ -1381,7 +1381,8 @@ __FILES__
 _GZIPPED = (".wasm", ".mjs", ".json")
 _LICENCE_NAME = ("licen", "copying", "notice")
 # The pure-Python distributions a run imports besides the engine and Pyodide's wheels.
-_PURE = ("simpy", "openpyxl", "et_xmlfile")
+# Not openpyxl (#2368): a page writes no Excel file and reads none beside it.
+_PURE = ("simpy",)
 
 
 _NOT_ON_DISK = ("the engine's files are not on disk here (a frozen build), so a viewer cannot "
@@ -1448,8 +1449,12 @@ def _build_engine_zip() -> bytes:
         inside = path.relative_to(root).as_posix()
         # D1047: nor what a run never reads: typing stubs, the agents' skill texts and the
         # notices, which the page carries once on their own.
+        # `scene/` too: a run in the browser never writes a .glb (the page's frames come from
+        # `core/trace`), and its one shared helper, `confine_plan`, lives in `netguard`.
+        # Nor the agent tools and the optimizer, which a page never calls (#2368).
         if (not path.is_file() or "__pycache__" in path.parts
-                or inside.startswith(("models/", "skills/")) or inside == "core/custom_logic.py"
+                or inside.startswith(("models/", "skills/", "scene/", "agent_tools/", "optimize/"))
+                or inside == "core/custom_logic.py"
                 or inside.endswith(".pyi") or inside == "templates/viewer_notices.txt"):
             continue
         entries["nagasim/" + inside] = path.read_bytes()
@@ -1810,9 +1815,8 @@ def build_viewer(layout, path, *, runtime=None, title: str | None = None,
     page = re.sub("__([A-Z_]+)__", lambda found: parts[found.group(1)], shell)
     step(4)
     # Bytes, so the file is the same on every system; whole or not at all.
-    temporary = Path(str(path) + ".part")
-    temporary.write_bytes(page.encode("ascii"))
-    os.replace(temporary, path)
+    with staged(path) as temporary:
+        temporary.write_bytes(page.encode("ascii"))
     if on_progress is not None:
         on_progress(5, 5)
     return {"bytes": len(page), "estimate": estimate, "warnings": warnings, "baseline": baseline}

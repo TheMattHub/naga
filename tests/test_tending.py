@@ -81,7 +81,7 @@ def _tend(doc):
     (lambda d: _fleet(d).update(arm="Nobody"), "E_FLEET_ARM"),
     (lambda d: _fleet(d).update(kind="worker"), "E_FLEET_ARM"),
     (lambda d: _fleet(d).update(motion="gantry", speed_x=1.0, speed_y=1.0), "E_FLEET_ARM"),
-    (lambda d: _fleet(d).update(loads=2), "E_FLEET_ARM"),
+    (lambda d: _fleet(d).update(loads=2, exchange=True), "E_FLEET_ARM"),     # D1959
     (lambda d: (_fleet(d).pop("arm"), _fleet(d).update(exchange=True)), "E_FLEET_ARM"),
     (lambda d: _tend(d).update(place=[{"time": 2.0}]), "E_TENDING"),
     # a segment's time expression is checked where MOTION's are
@@ -395,3 +395,33 @@ def test_tending_summary_reports_the_exchange_run_and_its_kpi_keys():
     kpis = flatten_kpis(results).set_index("KPI")["Value"]
     assert kpis["tending/Lathe/Cobot/Exchanges"] == 1
     assert kpis["tending/Lathe/Cobot/Avg Loaded Wait"] == pytest.approx(5.75)
+
+
+def test_the_layout_view_reads_object_links_in_order_and_walks_past_any_block():
+    """Audit B6: one layout graph (`blocking.LayoutView`) for the hand-built link maps; a
+    v7 pair link and a non-dict block are skipped, not raised on."""
+    from nagasim.core import blocking
+    doc = {"blocks": [{"name": "a", "type": "station"}, {"name": "b", "type": "PROCESS"},
+                      {"name": "c", "type": "DISPOSE"}, "junk"],
+           "links": [{"source": "a", "target": "c"}, ["a", "b"], {"source": "a", "target": "b"}]}
+    view = blocking.LayoutView(doc)
+    assert view.out == {"a": ["c", "b"]} == blocking.link_targets(doc)
+    assert view.kind("a") == "STATION" and view.kind("zz") == "" and blocking.type_of(None) == ""
+    assert sorted(view.first("a", lambda n: view.kind(n) == "PROCESS")) == ["b"]
+    assert isinstance(tending._Graph(doc), blocking.LayoutView)
+
+
+def test_the_machine_a_placed_part_is_held_by_is_read_from_the_layout():
+    """Audit B7: `tending.machine_block`, the layout reader beside `machine_of`, which the
+    state and its validation share: the one station after the tended STATION that seizes,
+    serves and releases with no worker and no input queue (#470)."""
+    def doc(**extra):
+        blocks = [{"name": "st", "type": "STATION", "params": {}},
+                  {"name": "a", "type": "ASSIGN", "params": {}},
+                  {"name": "m", "type": "PROCESS", "params": {"resource_name": "M", **extra}}]
+        return {"blocks": blocks, "links": [{"source": "st", "target": "a"},
+                                            {"source": "a", "target": "m"}]}
+    assert tending.machine_block(doc(), "st")["name"] == "m"
+    for extra in ({"queue_capacity": 2}, {"worker_fleet": "w"}, {"action": "Seize Delay"},
+                  {"hold_until_space": True}, {"resource_name": ""}):
+        assert tending.machine_block(doc(**extra), "st") is None, extra

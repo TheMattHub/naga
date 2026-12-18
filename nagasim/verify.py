@@ -1,7 +1,8 @@
 """`naga verify`: the engine against textbook queueing theory (D689).
 
 Each `Case` builds a small model, computes its theory from the case parameters
-(never a pasted number) and names the KPIs to compare. A KPI passes when
+(never a pasted number; the closed forms analytic-models has are its, D2001) and
+names the KPIs to compare. A KPI passes when
 |mean - theory| <= max(3 x CI half-width, 2% of theory), the mean and the 95%
 half-width taken over seeded replications. `tests/test_oracles.py` imports
 `CASES` so the suite and the command share one source.
@@ -16,6 +17,8 @@ from dataclasses import dataclass
 from typing import Callable
 
 import numpy as np
+from analytic_models.networks import jackson
+from analytic_models.queues import mg1, mm1, mmc
 
 from nagasim.core.base_process import deterministic_hash
 from nagasim.core.sim_runner import run_single_simulation
@@ -77,20 +80,6 @@ _SINGLE_KPIS = {"utilization": "resource:Server:Usage % (snapshot)",
 
 
 # ---------------------------------------------------------------- theory
-def _erlang_c_lq(lam, mu, c):
-    """Lq of M/M/c (Erlang C; Gross & Harris, Fundamentals of Queueing Theory, 2.6)."""
-    a = lam / mu
-    rho = a / c
-    p0 = 1.0 / (sum(a ** n / math.factorial(n) for n in range(c))
-                + a ** c / (math.factorial(c) * (1 - rho)))
-    return p0 * a ** c * rho / (math.factorial(c) * (1 - rho) ** 2)
-
-
-def _pk_wq(lam, mean_s, var_s):
-    """Wq of M/G/1 (Pollaczek-Khinchine): lam E[S^2] / (2 (1 - rho))."""
-    return lam * (var_s + mean_s ** 2) / (2 * (1 - lam * mean_s))
-
-
 def _mm1k_blocking(rho, k):
     """P(system full) of M/M/1/K: (1 - rho) rho^K / (1 - rho^(K+1))."""
     return (1 - rho) * rho ** k / (1 - rho ** (k + 1))
@@ -124,10 +113,9 @@ def _tandem_markov(mu1, mu2, places):
 # ---------------------------------------------------------------- cases
 def _mm1() -> Case:
     lam, mu = 1.0, 1.25
-    rho = lam / mu
+    q = mm1(lam, mu)
     return Case("M/M/1", lambda: _single(_exp(lam), _exp(mu)),
-                {"utilization": rho, "Lq": rho ** 2 / (1 - rho),
-                 "W": 1 / (mu - lam), "L": rho / (1 - rho)},
+                {"utilization": q.rho, "Lq": q.Lq, "W": q.W, "L": q.L},
                 {**_SINGLE_KPIS, "L": "system:Avg WIP"})
 
 
@@ -142,16 +130,16 @@ def _mm2() -> Case:
                        [("TellerA", 1), ("TellerB", 1)], resource_sets=sets)
 
     return Case("M/M/2 (Erlang C)", layout,
-                {"utilization": lam / (c * mu), "Lq": _erlang_c_lq(lam, mu, c)},
+                {"utilization": mmc(lam, mu, c).rho, "Lq": mmc(lam, mu, c).Lq},
                 {"utilization": "resource:Tellers:Usage % (snapshot)",
                  "Lq": "resource:Tellers:Queue Length Avg"})
 
 
 def _mg1(name, service, mean_s, var_s) -> Case:
     lam = 1.0
-    wq = _pk_wq(lam, mean_s, var_s)
+    q = mg1(lam, mean_s, var_s / mean_s ** 2)
     return Case(name, lambda: _single(_exp(lam), service),
-                {"utilization": lam * mean_s, "Lq": lam * wq, "W": wq + mean_s}, _SINGLE_KPIS)
+                {"utilization": q.rho, "Lq": q.Lq, "W": q.W}, _SINGLE_KPIS)
 
 
 def _dd1() -> Case:
@@ -185,7 +173,8 @@ def _jackson() -> Case:
                        [("M1", 1), ("M2", 1)])
 
     # Jackson: each node of an open M/M/1 tandem is an independent M/M/1, sojourn times add.
-    return Case("Jackson tandem", layout, {"W": 1 / (mu1 - lam) + 1 / (mu2 - lam)},
+    net = jackson([lam, 0.0], [[0.0, 1.0], [0.0, 0.0]], [mu1, mu2])
+    return Case("Jackson tandem", layout, {"W": float(net.W)},
                 {"W": "system:Avg Throughput Time"}, run_len=4000)
 
 

@@ -400,11 +400,23 @@ class Level:
         sequence: str | dict[str, Any] = '',
         population: str | dict[str, Any] = '',
         lanes: list[Any] | dict[str, Any] = ...,
+        release_rule: str | dict[str, Any] = 'Levelled',
+        release_plan: list[Any] | dict[str, Any] = ...,
+        release_day: float | dict[str, Any] = 1.0,
+        release_day_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'days',
+        workdays_per_week: int | dict[str, Any] = 7,
+        release_check: float | dict[str, Any] = 0.0,
+        release_check_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
+        release_when: str | dict[str, Any] = '',
+        release_on: str | dict[str, Any] = '',
+        release_on_area: str | dict[str, Any] = '',
+        stall_after: float | dict[str, Any] = 0.0,
+        stall_after_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
     ) -> Block:
         """Add a CREATE block. Source of arrivals: creates parts, orders, customers or jobs at random intervals or on an hourly arrival schedule. Either samples the inter-arrival gap from `distribution` (`arrival_mode = "Interarrival"`, the classic behaviour) or drives a non-homogeneous Poisson process from an arrival `Schedule` by thinning (`arrival_mode = "Schedule"`). Every model needs at least one CREATE block.
 
         e_type='DEFAULT': Entity type assigned to every entity this block creates.
-        arrival_mode='Interarrival': "Interarrival": sample the gap from `distribution`. "Schedule": a non-homogeneous Poisson process driven by `schedule_name`. "Orders": release the model's declared orders, each at its own release time with its due date, quantity and routing. "Lanes": products across a FLOWBELT in lanes, each with its own intervals (`lanes`).
+        arrival_mode='Interarrival': "Interarrival": sample the gap from `distribution`. "Schedule": a non-homogeneous Poisson process driven by `schedule_name`. "Orders": release the model's declared orders, each at its own release time with its due date, quantity and routing. "Lanes": products across a FLOWBELT in lanes, each with its own intervals (`lanes`). "Release": the types of `release_plan` started by `release_rule`.
         schedule_name='': Name of an arrival Schedule to drive from, when arrival_mode is "Schedule".
         distribution='Constant': Name of a registered distribution (see the distribution reference).
         dist_params={'value': 1.0}: Parameters for `distribution`, by name (e.g. {"rate": 0.5} for Exponential).
@@ -416,6 +428,18 @@ class Level:
         sequence='': Name of a declared routing sequence: every entity created here starts it at step 0. Empty = no routing. It is a literal name, not an expression -- use an ASSIGN to entity.sequence when the routing depends on the entity.
         population='': Name of a declared population. When set, every entity created here also gets a new agent there (its statechart starts), and entity.agent points to it. Empty = off. A full population raises the same error a spawn action would.
         lanes=[]: Arrival mode "Lanes": products across a FLOWBELT, one row per lane: {"lateral": offset left of the belt's centre line, "intervals": [times between arrivals, used in turn and repeated], "start"?: first arrival after start_time, "end"?: none from start_time + end on, "missing"?: probability a product is missing, "yaw"?: degrees, "jitter"?: {"along", "lateral", "yaw"}: uniform half-widths, "types"?: entity types in turn, "score"?: {"mean", "sd"}: a normal score clamped to [0, 1], "reject_below"?: a score below it makes the product "reject_type" (default REJECT)}. Times in the model's time unit, lengths in its length unit. Each product carries lane, along, lateral, yaw and score.
+        release_rule='Levelled': Arrival mode "Release": "Levelled" (push: each working day a type's entitlement grows by its per_day, capped at its target; whole lots go in while the backlog covers one, the largest backlog first, never ahead of it) or "CONWIP" (a type goes in while its items in process are under its wip_cap; an item counts until it is disposed, rework loops included).
+        release_plan=[]: Arrival mode "Release": one row per entity type: {"e_type", "target": how many in all, "per_day" (Levelled), "lot"?: items per release (Levelled, default 1; the last may be short), "wip_cap" (CONWIP)}. Rows are tried in order on a tie.
+        release_day=1.0: Arrival mode "Release": the length of a day of the plan.
+        release_day_unit='days': Unit of `release_day`, days unless set; "base" also means days here: a missing or "base" unit takes this default.
+        workdays_per_week=7: Arrival mode "Release", Levelled: the first this many days of each week of 7 add to the entitlement.
+        release_check=0.0: Arrival mode "Release": also try a release this often; 0 (the default) = only at day starts and exits.
+        release_check_unit='base': Unit of `release_check`: "base" (the model's) or one of its quantity's units.
+        release_when='': Arrival mode "Release", Levelled: a lot goes in only while this condition is true (a pull, e.g. a first station idle), tried at the same moments. Empty = always.
+        release_on='': Arrival mode "Release", Levelled: a LOT_DISPATCH whose area (`release_on_area`) pulls the release, as a push on a free first-phase station. A lot goes in only while the items committed to the area (released and not yet in the dispatcher, or waiting in the area's buffer) are fewer than its free stations x its largest lot; a station seizing a lot is not free. A station that changes is read at once. A station counts as free whenever its own unit is, even off shift or with its equipment or operator busy: give it a capacity schedule, or add a `release_when`, to hold the release outside its hours. Empty = no pull.
+        release_on_area='': Arrival mode "Release": the area of `release_on` it watches.
+        stall_after=0.0: Arrival mode "Release", CONWIP: warn once of a type at its cap with no item in or out for this long; 0 (the default) = off.
+        stall_after_unit='base': Unit of `stall_after`: "base" (the model's) or one of its quantity's units.
         """
 
     def dispose(
@@ -525,6 +549,7 @@ class Level:
         priority: int | dict[str, Any] = 0,
         quantity: int | dict[str, Any] = 1,
         resource_name: str | dict[str, Any] = '',
+        with_resources: list[Any] | dict[str, Any] = ...,
         queue_capacity: int | dict[str, Any] = 0,
         hold_until_space: bool | dict[str, Any] = False,
         space_of: str | dict[str, Any] = '',
@@ -543,6 +568,7 @@ class Level:
         priority=0: Lower draws first when the resource's queue is contested. One number for the block (an entity attribute is not read): to rank entity types, route each to its own block on the shared resource.
         quantity=1: Number of resource units requested.
         resource_name='' (required): Name of the resource or resource set to seize.
+        with_resources=[]: Resources or resource sets seized together with resource_name, one unit of each: the seize takes them all in the same instant or waits holding none. A set gives one free member by its own rule. Releasing resource_name gives every unit of the group still held back; releasing a listed one alone frees only it. One unit each (quantity 1), no preemption.
         queue_capacity=0: Places in this block's own input queue. 0 (the default) is an unlimited queue; with a positive value a part takes a place on arrival and frees it when it seizes, so an upstream machine with nowhere to put its finished part stays blocked.
         hold_until_space=False: Blocking BEFORE service: after seizing, do not start the job until the downstream space has a free place, and reserve it for this part. The station waits idle (reported as Blocked %). Needs a downstream BUFFER with capacity > 0 or a SEIZE/PROCESS with queue_capacity > 0. Off (the default) is blocking AFTER service.
         space_of='': Which block's space `hold_until_space` reserves in; empty = the target of this block's first outgoing link. The part must reach that block.
@@ -866,6 +892,7 @@ class Level:
         priority: int | dict[str, Any] = 0,
         quantity: int | dict[str, Any] = 1,
         resource_name: str | dict[str, Any] = '',
+        with_resources: list[Any] | dict[str, Any] = ...,
         setup: float | str | dict[str, Any] = '',
         setup_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
         setup_key: str | dict[str, Any] = '',
@@ -896,7 +923,8 @@ class Level:
         priority=0: Lower draws first when the resource's queue is contested. One number for the block (an entity attribute is not read): to rank entity types, route each to its own block on the shared resource.
         quantity=1: Number of resource units requested/released.
         resource_name='': Name of the resource or resource set; required unless action is "Delay" or a worker_fleet does the work alone.
-        setup='': Sequence-dependent setup time: an expression charged after the seize when this block's resource changes over, e.g. TABLE("Setups", previous_key, key). `previous_key` and `key` are in scope here only. Empty = no setup.
+        with_resources=[]: Resources or resource sets seized together with resource_name, one unit of each: the seize takes them all in the same instant or waits holding none. A set gives one free member by its own rule. Releasing resource_name gives every unit of the group still held back; releasing a listed one alone frees only it. One unit each (quantity 1), no preemption.
+        setup='': Sequence-dependent setup time: an expression charged before the service (after the seize, if any) when the job's key differs from the previous job's at this block, e.g. TABLE("Setups", previous_key, key). `previous_key` and `key` are in scope here only. Empty = no setup.
         setup_unit='base': Unit of `setup`: "base" (the model's) or one of its quantity's units.
         setup_key='': Expression identifying what a job is set up for; empty uses the entity type. A setup is charged only when it differs from the previous job's key at this block.
         initial_key='': What the resource is already set up for at time 0; empty means the first job is charged no setup.
@@ -944,6 +972,7 @@ class Level:
         priority: int | dict[str, Any] = 0,
         quantity: int | dict[str, Any] = 1,
         resource_name: str | dict[str, Any] = '',
+        with_resources: list[Any] | dict[str, Any] = ...,
         setup: float | str | dict[str, Any] = '',
         setup_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
         setup_key: str | dict[str, Any] = '',
@@ -977,7 +1006,8 @@ class Level:
         priority=0: Lower draws first when the resource's queue is contested. One number for the block (an entity attribute is not read): to rank entity types, route each to its own block on the shared resource.
         quantity=1: Number of resource units requested/released.
         resource_name='': Name of the resource or resource set; required unless action is "Delay" or a worker_fleet does the work alone.
-        setup='': Sequence-dependent setup time: an expression charged after the seize when this block's resource changes over, e.g. TABLE("Setups", previous_key, key). `previous_key` and `key` are in scope here only. Empty = no setup.
+        with_resources=[]: Resources or resource sets seized together with resource_name, one unit of each: the seize takes them all in the same instant or waits holding none. A set gives one free member by its own rule. Releasing resource_name gives every unit of the group still held back; releasing a listed one alone frees only it. One unit each (quantity 1), no preemption.
+        setup='': Sequence-dependent setup time: an expression charged before the service (after the seize, if any) when the job's key differs from the previous job's at this block, e.g. TABLE("Setups", previous_key, key). `previous_key` and `key` are in scope here only. Empty = no setup.
         setup_unit='base': Unit of `setup`: "base" (the model's) or one of its quantity's units.
         setup_key='': Expression identifying what a job is set up for; empty uses the entity type. A setup is charged only when it differs from the previous job's key at this block.
         initial_key='': What the resource is already set up for at time 0; empty means the first job is charged no setup.
@@ -1536,6 +1566,70 @@ class Level:
         types={}: {"reject": the product type never picked (REJECT), "wildcard": the type that matches any other (ANY)}; names compare without case.
         """
 
+    def lot_dispatch(
+        self,
+        name: str | None = None,
+        *,
+        description: str | None = None,
+        position: list[Any] | None = None,
+        layout_position: list[Any] | None = None,
+        layout_rotation: float | None = None,
+        asset_3d: str | None = None,
+        label_offset: list[Any] | None = None,
+        counter_offsets: dict[str, Any] | None = None,
+        queue_row: dict[str, Any] | None = None,
+        layer: str | None = None,
+        fill: str | float | dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
+        phase_attribute: str | dict[str, Any] = 'phase',
+        phases: list[Any] | dict[str, Any] = ...,
+        areas: list[Any] | dict[str, Any] = ...,
+        variants: list[Any] | dict[str, Any] = ...,
+        operators: list[Any] | dict[str, Any] = ...,
+        wait_limit: float | dict[str, Any] = 0.0,
+        wait_limit_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
+        release_from: str | dict[str, Any] = '',
+        lot_entity_type: str | dict[str, Any] = 'LOT',
+        shift_schedule: str | dict[str, Any] = '',
+        pause_max: float | dict[str, Any] = 60.0,
+        pause_max_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'minutes',
+        pause_min: float | dict[str, Any] = 15.0,
+        pause_min_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'minutes',
+        fit_margin: float | dict[str, Any] = 0.0,
+        fit_margin_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
+        stay_under: float | dict[str, Any] = 0.0,
+        stay_under_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
+        plate_by: str | dict[str, Any] = '',
+        plate_time: float | dict[str, Any] = 0.0,
+        plate_time_unit: Literal['base', 'milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] | dict[str, Any] = 'base',
+        plate_limit: bool | dict[str, Any] = False,
+    ) -> Block:
+        """Add a LOT_DISPATCH block. Holds waiting parts in area buffers and starts single-type lots on test stations: picks the machine, the variant (station and test equipment) and the lot size, and seizes the station and its equipment together.
+
+        phase_attribute='phase': The entity attribute that names the phase an arriving item waits for (a sequence step's value, or an ASSIGN).
+        phases=[]: Phase names, first to last: within a type the most advanced phase is dispatched first.
+        areas=[]: One row per area: {"name", "stations": a resource set whose members are the area's machines, "plates"?: a resource, the area's plate pool}. A lot leaves by the outgoing link of its area's row, holding its machine under the set's name and its equipment, until a RELEASE of the set. In an area with plates an item is plated before it joins a lot and holds its plate until a RELEASE of the pool (unplate); an item that comes back holding one waits in its area again, not plated twice.
+        variants=[]: One row per way a phase runs: {"phase", "area", "stations"?: machines of the area (default all), "equipment"?: resources or sets, one unit of each seized with the machine, "lot_size": items per lot (default 1), "time": time per lot, for the load per item and the lot's `lot_time`; for the calendar fit (with shift_schedule): "kind"? "manual" (default) or "automated", "attended"? (default false), and times in the model's unit "setup", "per_item" (test time per item, added to time), "changeover" (when the machine switches type), "unload", "handling" (per item past the first), "walk"}. The fit only checks these times; the flow after the block spends its own.
+        operators=[]: Optional, one row per entity type: {"e_type", "pools": resources or sets}. A lot of that type starts only while some pool has an idle unit (checked, not seized).
+        wait_limit=0.0: A short lot may start once its oldest item has waited this long; 0 (the default) = never on time alone.
+        wait_limit_unit='base': Unit of `wait_limit`: "base" (the model's) or one of its quantity's units.
+        release_from='': A CREATE in arrival mode Release. With it, a short lot also starts when its type's target is fully released and no item of the type still in the plant could fill the lot.
+        lot_entity_type='LOT': Entity type of a lot. The items' own type is the lot's `lot_type`.
+        shift_schedule='': A capacity schedule, usually the operators' shifts. A lot starts only when its checked work (from the variant's kind, attended, setup, per_item, changeover, unload, handling and walk) fits before the next barrier: a gap (value 0) shorter than pause_min or longer than pause_max. A gap between the two is a pause, not counted as work. A lot that does not fit waits for the next shift start. Empty (the default) = no calendar check.
+        pause_max=60.0: The longest gap of shift_schedule that is a pause (a meal break); any longer gap is a barrier (a night, a weekend).
+        pause_max_unit='minutes': Unit of `pause_max`.
+        pause_min=15.0: The shortest gap of shift_schedule that is a pause; a shorter one (a 10 minute shift change) is a barrier, as the source model reads it.
+        pause_min_unit='minutes': Unit of `pause_min`.
+        fit_margin=0.0: Time added to a lot's checked work before the calendar fit.
+        fit_margin_unit='base': Unit of `fit_margin`: "base" (the model's) or one of its quantity's units.
+        stay_under=0.0: A manual test shorter than this keeps its operator to unload, as an attended one does, so the calendar fit checks the whole lot; 0 = only attended tests.
+        stay_under_unit='base': Unit of `stay_under`: "base" (the model's) or one of its quantity's units.
+        plate_by='': The resource or set whose unit plates an item, seized for plate_time once the item holds its plate; empty = no operator.
+        plate_time=0.0: Time to plate an item in an area with plates.
+        plate_time_unit='base': Unit of `plate_time`: "base" (the model's) or one of its quantity's units.
+        plate_limit=False: True: each area's plate pool holds as many plates as its capacity, and an item waits for a free one. False (the default): no limit, the capacity is not read; the peak in use is reported.
+        """
+
 
 class Model(Level):
     """A model written in Python; the file it produces is the model.
@@ -1620,7 +1714,7 @@ class Model(Level):
         time_limit: Run length in base time units; null/0 means "run until the model drains", which only works for a model that can drain.
         warmup: Statistics are reset at this time.
         replications: How many independent runs to make, each with its own seed.
-        deterministic: Deterministic run mode: every distribution samples its mean, DECIDE-by-chance uses largest-remainder allocation, a failure's TTF/TTR use their mean, and replications are forced to 1. A mean-value model, not a fluid limit; agent-based and system-dynamics parts are unaffected.
+        deterministic: Deterministic run mode: every distribution samples its mean, DECIDE-by-chance uses largest-remainder allocation and a failure's TTF/TTR use their mean. A storage rule picks its median slot and replications are forced to 1. A mean-value model, not a fluid limit; agent-based and system-dynamics parts are unaffected.
         time_unit: The model's BASE unit; every duration without its own unit is already in it.
         length_unit: The model's length unit: default unit of new length fields and of reported lengths.
         currency: Cost label only; never enters the arithmetic.
@@ -1731,7 +1825,7 @@ class Model(Level):
 
         name: The set's name; a block seizes the set by this name.
         members: The resources in the set, in the order the rule "PreferredOrder" tries them.
-        rule: How the set picks a member when a request arrives.
+        rule: How the set picks a member when a request arrives. LeastBusyTime: the free member with the least busy time per unit of capacity since the statistics reset (warm-up); a tie goes to member order.
         """
 
     def add_schedule(
@@ -1769,6 +1863,11 @@ class Model(Level):
         resources: list[Any] = ...,
         uptime: Distribution | dict[str, Any] = ...,
         downtime: Distribution | dict[str, Any] = ...,
+        accrue: str = ...,
+        interrupt: str = ...,
+        repair_by: str = ...,
+        repair_fixed: float = ...,
+        repair_priority: int = ...,
         meta: dict[str, Any] = ...,
     ) -> Any:
         """Add one entry to `failures` and return its name. Resource failures: uptime/downtime distribution pairs per named resource group.
@@ -1777,6 +1876,11 @@ class Model(Level):
         resources: The resources that fail; each one fails and recovers on its own, drawing its own times.
         uptime
         downtime
+        accrue: What the uptime counts: clock time, or only the time the unit is in service (capacity 1).
+        interrupt: none: a job in service finishes first (WAIT). leave: the job in a PROCESS service ends at once and moves on with `failed` = the failure's name. hold: it keeps its units, waits for the repair and runs its whole service again.
+        repair_by: A resource whose unit repairs: the one the job holds, else one seized at repair_priority.
+        repair_fixed: Added to each drawn downtime, in its unit.
+        repair_priority: Priority of the repair's seize; lower goes first.
         meta: Where the values come from: status (data, uncertain, assumed), source and note, extra text keys kept. The run ignores it.
         """
 
@@ -2039,6 +2143,8 @@ class Model(Level):
         speed_x: float = ...,
         speed_y: float = ...,
         hoist_time: float = ...,
+        accel_x: float = ...,
+        accel_y: float = ...,
         units: list[Any] = ...,
         loads: int = ...,
         arm: str = ...,
@@ -2070,10 +2176,12 @@ class Model(Level):
         description: What the fleet carries; the run does not read it.
         count: How many vehicles the fleet has.
         kind: "worker" lets a SEIZE/PROCESS summon a unit with `worker_fleet`; the pool is unchanged.
-        motion: "gantry" travels directly between two nodes' coordinates (`speed_x`/`speed_y`/`hoist_time`), ignoring the path network and segment capacity; cannot be kind "worker".
+        motion: "gantry" travels directly between two nodes' coordinates (`speed_x`/`speed_y`/`hoist_time`), ignoring the path network and segment capacity; cannot be kind "worker". "crane" is a stacker crane in the one storage aisle that names it: one unit and one load, travelling along the aisle (`speed_x`) and up the rack (`speed_y`) to a slot the aisle picks.
         speed_x: Gantry only: speed along x, distance per model time unit.
-        speed_y: Gantry only: speed along y, distance per model time unit.
+        speed_y: Gantry and crane: speed along y (up the rack), distance per model time unit. A crane without it moves along its aisle only: a shuttle on one level (D2118).
         hoist_time: Gantry only: fixed time added to every hop (raising and lowering the load), in `time_unit`.
+        accel_x: Crane only: acceleration along the aisle, m/s^2; omitted, the axis moves at its speed from the start.
+        accel_y: Crane only: acceleration up the rack, m/s^2; omitted, the axis moves at its speed from the start.
         units: Named units, replacing `count` when given.
         loads: Entities one vehicle may carry on a tour: up to loads - 1 waiting TRANSPORTs ride with the one granted the vehicle. 1 on a worker fleet.
         arm: Name of a `motion_profiles` record: the fleet is a mobile cobot, which loads and unloads a STATION that declares `tending` with its arm. Empty or absent: an ordinary fleet. Needs kind "vehicle", motion "network" and loads 1.
@@ -2244,6 +2352,42 @@ class Model(Level):
         swap_time: Swap only: expression, in `swap_time_unit`.
         swap_time_unit: Unit `swap_time` is in.
         spare_packs: Swap only: charged packs in stock at the start; a swap waits for one. Absent = unlimited.
+        """
+
+    def add_aisle(
+        self,
+        *,
+        name: str = ...,
+        description: str = ...,
+        fleet: str = ...,
+        io_node: str = ...,
+        node: str = ...,
+        bays: int = ...,
+        levels: int = ...,
+        slots_per_bay: int = ...,
+        slot_length_m: float = ...,
+        slot_height_m: float = ...,
+        rule: str = ...,
+        classes: str = ...,
+        class_attr: str = ...,
+        stock_level: str = ...,
+    ) -> Any:
+        """Add one entry to `storage` and return its name. Storage aisles: a rack of bays, levels and slots served by one crane fleet between an input/output node and the rack node, with the storage rule that picks a slot.
+
+        name: The aisle's name.
+        description: What the aisle stores; the run does not read it.
+        fleet: The fleet with motion "crane" that serves this aisle.
+        io_node: The input/output point's node, the aisle's end on the bottom level; the crane's home.
+        node: The rack's node: a TRANSPORT to it stores, one from it retrieves.
+        bays: Bays along the rack, an integer >= 1.
+        levels: Levels, an integer >= 1.
+        slots_per_bay: Slots in each bay on a level, an integer >= 1.
+        slot_length_m: Length of one slot along the aisle, metres.
+        slot_height_m: Height of one level, metres.
+        rule: random: any free slot; class: a band of the slots nearest in travel time, by the entity's class; turnover: the free slot nearest the entity's rank in travel time (0 = nearest).
+        classes: class rule: the bands' shares, fastest first, e.g. "0.2,0.3,0.5".
+        class_attr: class or turnover rule: the entity attribute holding its class (0, 1, ...) or rank (0 to 1).
+        stock_level: The level counting the aisle's full slots; its start value is the opening stock.
         """
 
     def add_auxiliary(

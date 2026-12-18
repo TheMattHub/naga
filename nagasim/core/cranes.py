@@ -30,6 +30,7 @@ import re
 from dataclasses import dataclass, replace
 
 from nagasim.core.problems import problem
+from nagasim.core.utils import is_number
 
 __all__ = ["PHASES", "GRAB", "LAND", "HOIST", "PARK_AFTER", "PARK_SPEED", "Lift", "validate_cranes",
            "crane_axis", "home_of", "park_options", "park_time", "lifts", "hook_at"]
@@ -51,10 +52,6 @@ PARK_SPEED = 30.0
 
 _FIELDS = {"name", "runway", "serves", "axis", "home", "colour", "trail", "park_after", "speed"}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
-
-
-def _num(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def validate_cranes(layout: dict, problems: list) -> None:
@@ -86,7 +83,7 @@ def validate_cranes(layout: dict, problems: list) -> None:
             bad(f"two cranes are named '{name}'", f"{path}/name")
         seen.add(name)
         runway = crane.get("runway")
-        if not (isinstance(runway, (list, tuple)) and len(runway) == 4 and all(map(_num, runway))
+        if not (isinstance(runway, (list, tuple)) and len(runway) == 4 and all(map(is_number, runway))
                 and runway[0] < runway[2] and runway[1] < runway[3]):
             bad("runway must be [x0, y0, x1, y1] in metres with x0 < x1 and y0 < y1",
                 f"{path}/runway")
@@ -98,14 +95,14 @@ def validate_cranes(layout: dict, problems: list) -> None:
             bad("axis must be \"x\" or \"y\"", f"{path}/axis")
         home = crane.get("home")
         if home is not None and not (isinstance(home, (list, tuple)) and len(home) == 2
-                                     and all(map(_num, home))):
+                                     and all(map(is_number, home))):
             bad("home must be [x, y] in metres", f"{path}/home")
         if "trail" in crane and not isinstance(crane["trail"], bool):
             bad("trail must be true or false", f"{path}/trail")
         park = crane.get("park_after")
-        if park is not None and park is not False and not (_num(park) and park >= 0):
+        if park is not None and park is not False and not (is_number(park) and park >= 0):
             bad("park_after must be minutes (0 or more) or false", f"{path}/park_after")
-        if "speed" in crane and not (_num(crane["speed"]) and crane["speed"] > 0):
+        if "speed" in crane and not (is_number(crane["speed"]) and crane["speed"] > 0):
             bad("speed must be plan metres a minute, above 0", f"{path}/speed")
         if "colour" in crane and not (isinstance(crane["colour"], str)
                                       and _HEX.match(crane["colour"])):
@@ -257,7 +254,7 @@ def _lerp(a, b, u):
     return a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u
 
 
-def hook_at(crane_lifts: list, t: float, home, place, park=(None, PARK_SPEED)):
+def hook_at(crane_lifts: list, t: float, home, place, park=(None, PARK_SPEED), starts=None):
     """Where a crane's hook is at *t*: `(x, y, height, carrying, lift, phase)`.
 
     `x, y` is the floor point the hook hangs over, in the caller's frame; `height` is the
@@ -266,12 +263,14 @@ def hook_at(crane_lifts: list, t: float, home, place, park=(None, PARK_SPEED)):
     last done (None before the first); `phase` its phase name, "idle" between lifts.
     *place(lift)* gives `(pick, drop)` floor points, *home* the point before the first lift.
     *park* is `(park_after, speed)` (`park_options`, speed in the caller's units a minute):
-    with park_after None the hook waits over its last drop, as before D1112.
+    with park_after None the hook waits over its last drop, as before D1112. *starts* is the
+    lifts' `s0` list when the caller keeps it between calls (a frame is then O(log lifts)).
     """
     import bisect
 
     after, speed = park
-    starts = [lf.s0 for lf in crane_lifts]
+    if starts is None:
+        starts = [lf.s0 for lf in crane_lifts]
     i = bisect.bisect_right(starts, t) - 1
     if i < 0:
         return home[0], home[1], HOIST, None, None, "idle"

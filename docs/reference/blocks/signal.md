@@ -76,4 +76,4 @@ Guides: [Resources, sets and queue disciplines](../../modelling-guide/resources-
 ## See also
 
 - [All blocks](index.md), [KPI reference](../kpis.md), [Model file keys](../schema.md), [Model file format](../../model-file-format.md)
-- Same family (control): [DECIDE](decide.md), [HOLD](hold.md), [LOGIC](logic.md), [ROUTE](route.md), [SEND](send.md)
+- Same family (control): [DECIDE](decide.md), [HOLD](hold.md), [LOGIC](logic.md), [LOT_DISPATCH](lot-dispatch.md), [ROUTE](route.md), [SEND](send.md)

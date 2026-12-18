@@ -51,6 +51,7 @@ m.add_resource(name="Server", capacity=2)     # returns 'Server'
 | `add_pallet_pattern` | `pallet_patterns` | `name` | Pallet patterns: the pallet, the item, layer layouts and how they stack, and the limits that close a pallet; named by a carrier BATCH's `pattern`. |
 | `add_zone` | `zones` | `name` | Safety zones: a network node and a radius that a MOTION block's or a tending group's `zone.name` binds to; a worker inside slows the robot to its collaborative speed. |
 | `add_charger` | `chargers` | `name` | Chargers and battery-swap stations at network nodes, used by fleets that declare a `battery`. |
+| `add_aisle` | `storage` | `name` | Storage aisles: a rack of bays, levels and slots served by one crane fleet between an input/output node and the rack node, with the storage rule that picks a slot. |
 | `add_auxiliary` | `auxiliaries` | `name` | Named expressions read by AUX("name"), evaluated on read. |
 | `add_delay` | `delays` | `name` | Delays read by DELAY("name"): input, delay time, kind and order. |
 | `add_subscript` | `subscripts` | `name` | Dimensions: a record with "dims" is flattened into one record per element. |

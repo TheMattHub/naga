@@ -35,6 +35,7 @@ An `initial_state` places entities in blocks, sets variables, levels and resourc
 | `blocks` | object |  |  |  | Per block, what it carries: a changeover's setup key its last job left; a BATCH's running maximum wait, the time it falls due; a CONVEYOR's next free entry slot and when the last part left each of its points and its end (occ: on a typed belt, the length each of those parts took); for a slot row that frees at move_end, when each load still moving out of it frees its slot. |
 | `variables` | object |  |  |  | Model variable values to start from. |
 | `fleets` | object |  |  |  | Where each vehicle of a fleet is: one record per unit, in unit order. Times are absolute. |
+| `storage` | object |  |  |  | Per storage aisle: the slots that are full, and those a store (incoming) or a retrieval (outgoing) has reserved; every other slot is free. |
 | `levels` | object |  |  |  | Level values to start from: the state of charge of a battery, the stock on hand in a warehouse. |
 | `used` | list of string |  |  |  | The resources, sets and stores something happened to before the clock: they keep their report row. |
 | `entities` | list of object |  |  |  | The entities already in the system at time 0, with the block each one starts in. |

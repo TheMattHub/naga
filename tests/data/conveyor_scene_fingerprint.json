@@ -11,7 +11,7 @@
  "bridge_line.json": {
   "boxes_h": "b214a3d423ea624b",
   "bufs_h": "09e0ba3b3e461d92",
-  "glb": "fe11ebb282a4656b",
+  "glb": "280333e54a72ab23",
   "meshes": 58,
   "rides_h": "8f18d886070933c6",
   "rows": 397,
@@ -20,7 +20,7 @@
  "bridge_line_wrap70.json": {
   "boxes_h": "b214a3d423ea624b",
   "bufs_h": "09e0ba3b3e461d92",
-  "glb": "fe11ebb282a4656b",
+  "glb": "280333e54a72ab23",
   "meshes": 58,
   "rides_h": "8f18d886070933c6",
   "rows": 397,
@@ -29,7 +29,7 @@
  "conveyor_line.json": {
   "boxes_h": "ad80296739aa76fe",
   "bufs_h": "766866db0b054488",
-  "glb": "88c6b6d2a5684eb3",
+  "glb": "753db395d19bf17c",
   "meshes": 85,
   "rides_h": "d849df456ab8a897",
   "rows": 754,
@@ -38,11 +38,20 @@
  "palletizing_line.json": {
   "boxes_h": "40a7e7030dd6a2c8",
   "bufs_h": "8a5d9bc5f93036ee",
-  "glb": "a1621d0a0eebe103",
+  "glb": "ae4cdceb6a88f5f1",
   "meshes": 56,
   "rides_h": "2f973d7350b362aa",
   "rows": 117,
   "rows_h": "467e945e9a13d884"
+ },
+ "test_line.json": {
+  "boxes_h": "ab789757fcf11e30",
+  "bufs_h": "fbdfb2cd4e103877",
+  "glb": "2891ac512f99a988",
+  "meshes": 22,
+  "rides_h": "f90867c2807e1cbc",
+  "rows": 1168,
+  "rows_h": "f2646c720056bf5f"
  },
  "warehouse_forklifts.json": {
   "boxes_h": "44136fa355b3678a",
@@ -56,7 +65,7 @@
  "warehouse_library.json": {
   "boxes_h": "8e4f720f4b4c34a5",
   "bufs_h": "eac3ddc384f15bee",
-  "glb": "4dca12dc7698ae03",
+  "glb": "33d61793a78d01c4",
   "meshes": 34,
   "rides_h": "21aad82f3eae7d26",
   "rows": 461,

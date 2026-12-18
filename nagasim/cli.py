@@ -46,7 +46,6 @@ COMMANDS = {
     "doe": ("optimize", "main", "design of experiments over model parameters"),
     "optimize": ("optimize", "main",
                 "search model parameters for the best KPI within a replication budget"),
-    "policy-eval": ("rl", "main", "evaluate a controller against a Policy-mode DECIDE"),
     "schema": ("modelschema", "main_schema", "JSON Schema of the model file format"),
     "validate": ("modelschema", "main_validate", "structured validation problems, exit 1 on errors"),
     "fmt": ("modelfmt", "main", "rewrite model files in their shortest canonical form"),
@@ -68,7 +67,7 @@ COMMANDS = {
     "state": ("state", "main",
               "take a model's state from a run, and check one before a start"),
     "plant": ("plant", "main",
-              "map what a plant sends into an observed timeline: check, replay a log, watch"),
+              "map what a plant sends into an observed timeline: check, replay a log; live: naga watch --map"),
     "twin": ("twin", "main",
              "an operational twin: monitor, forecast, compare, report"),
     "approve": ("plcwrite", "approve_main",
@@ -102,7 +101,7 @@ _INPUT_ERRORS = (FileNotFoundError, json.JSONDecodeError, ValueError, TypeError,
                  ModelRunError)   # a run the model itself cannot go on with (#1721)
 
 
-def _dispatch(entry, argv: list, prog: str, name: str) -> int:
+def dispatch(entry, argv: list, prog: str, name: str) -> int:
     """Runs one subcommand's entry point, turning `_INPUT_ERRORS` into
     `prog name: message` on stderr (exit 2) instead of a raw traceback.
     NAGASIM_CLI_DEBUG=1 keeps the traceback for debugging."""
@@ -189,19 +188,19 @@ def main(argv=None, prog: str = "naga") -> int:
 
     if name in ("doe", "optimize"):
         from nagasim.optimize import main as optimize_main
-        return _dispatch(lambda a: optimize_main(a, command=name), args[1:], prog, name)
+        return dispatch(lambda a: optimize_main(a, command=name), args[1:], prog, name)
 
     if name in ("check", "ci-template"):
         # Both subcommands share nagasim.modelcheck's own argparse subparsers,
         # which need the subcommand word kept, unlike every other command
         # here, which drops it (args[1:]).
         from nagasim.modelcheck import main as modelcheck_main
-        return _dispatch(modelcheck_main, args, prog, name)
+        return dispatch(modelcheck_main, args, prog, name)
 
     if name in COMMANDS:
         module, attr, _summary = COMMANDS[name]
         entry = getattr(importlib.import_module(f"nagasim.{module}"), attr)
-        return _dispatch(entry, args[1:], prog, name)
+        return dispatch(entry, args[1:], prog, name)
 
     if name in _PRODUCT_COMMAND_NAMES:
         sys.stderr.write(f"{prog}: '{name}' is part of Naga, a desktop editor "

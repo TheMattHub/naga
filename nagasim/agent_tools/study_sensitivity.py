@@ -6,10 +6,10 @@ import time
 from nagasim import studysensitivity
 from nagasim.studychecks import goal_kpi, kpi_entry
 
-from .core import _digest, _document_args, tool
+from .core import _digest, document_args, tool
 from .study import _ID, _linked, _log, _open, _save, _sid, _study_errors, _tails
 
-_document_args("study_sensitivity", study=_ID,
+document_args("study_sensitivity", study=_ID,
                version="Version id, e.g. v002; omit for the last.",
                factors="Paths to vary (as in an earlier answer); omit for the most relevant, at most 8.",
                delta="Relative change, 0.2 = +-20%; capacities change by +-1.")

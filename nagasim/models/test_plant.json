@@ -1,0 +1,1866 @@
+{
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
+  "schema_version": 34,
+  "blocks": [
+    {
+      "name": "Release",
+      "type": "CREATE",
+      "description": "Starts items by the release rule: push releases a lot of the type furthest behind its plan when an Assembly bench frees, CONWIP keeps each type's items in the plant under its cap",
+      "position": [105.0, 820.0],
+      "layout_position": [0.8, 0.5333333333333333],
+      "params": {
+        "e_type": "A",
+        "arrival_mode": "Release",
+        "release_plan": [
+          {"e_type": "A", "per_day": 12, "target": 360, "lot": 2, "wip_cap": 24},
+          {"e_type": "B", "per_day": 6, "target": 180, "lot": 2, "wip_cap": 12},
+          {"e_type": "C", "per_day": 4, "target": 120, "lot": 2, "wip_cap": 12}
+        ],
+        "release_day": 1,
+        "workdays_per_week": 5,
+        "release_check": 60,
+        "release_when": "MR('Group 1') > 0",
+        "release_on": "Buffers",
+        "release_on_area": "Assembly",
+        "stall_after": 5,
+        "stall_after_unit": "days"
+      }
+    },
+    {
+      "name": "New",
+      "type": "ASSIGN",
+      "description": "The item's route by its type, from the stores",
+      "position": [285.0, 820.0],
+      "layout_position": [3.7333333333333334, 0.5333333333333333],
+      "params": {
+        "assignments": [
+          {"target": "entity.sequence", "expr": "'Route ' + entity.e_type"},
+          {"target": "entity.step", "expr": "0"},
+          {"target": "entity.reworks", "expr": "0"},
+          {"target": "entity.from_area", "expr": "'Stores'"}
+        ]
+      }
+    },
+    {
+      "name": "Next",
+      "type": "ROUTE",
+      "description": "Sets the item's next phase from its route",
+      "position": [465.0, 820.0],
+      "layout_position": [71.46666666666667, 0.5333333333333333],
+      "params": {"dist_params": {"value": 0}}
+    },
+    {
+      "name": "To next area",
+      "type": "STATION",
+      "position": [2445.0, -220.0],
+      "layout_position": [0.8, 1.8666666666666667],
+      "params": {"station": "To next area"}
+    },
+    {
+      "name": "Shipped",
+      "type": "DISPOSE",
+      "description": "Items that passed their last phase",
+      "position": [105.0, 575.0],
+      "layout_position": [74.13333333333334, 0.5333333333333333],
+      "params": {"dist_params": {"value": 0}}
+    },
+    {
+      "name": "Carry",
+      "type": "ASSIGN",
+      "description": "An operator carries the item to its next area: a short walk within the area, longer to another area on the floor or the other floor",
+      "position": [2265.0, -220.0],
+      "layout_position": [3.7333333333333334, 1.8666666666666667],
+      "params": {
+        "assignments": [
+          {"target": "entity.crew", "expr": "entity.e_type"},
+          {"target": "entity.task", "expr": "TABLE('Walk', entity.from_area, entity.phase)"},
+          {"target": "entity.back", "expr": "'Buffers'"}
+        ]
+      }
+    },
+    {
+      "name": "Buffers",
+      "type": "LOT_DISPATCH",
+      "description": "Every area's buffer: forms single-type lots and starts each on a station with its test equipment, when an operator of the type is free and the lot fits the shift",
+      "position": [105.0, -220.0],
+      "layout_position": [33.333333333333336, 0.5333333333333333],
+      "params": {
+        "phases": [
+          "Assembly",
+          "Curing",
+          "Electrical",
+          "Vibration",
+          "Burn-in",
+          "Functional",
+          "Acceptance"
+        ],
+        "areas": [
+          {"name": "Assembly", "stations": "Assembly stations"},
+          {"name": "Ovens", "stations": "Ovens stations"},
+          {"name": "Electrical", "stations": "Electrical stations"},
+          {"name": "Vibration", "stations": "Vibration stations"},
+          {"name": "Final test", "stations": "Final test stations", "plates": "Plates"}
+        ],
+        "variants": [
+          {
+            "phase": "Assembly",
+            "area": "Assembly",
+            "equipment": [],
+            "lot_size": 2,
+            "time": 80,
+            "kind": "manual",
+            "attended": true,
+            "changeover": 0,
+            "setup": 10,
+            "unload": 5,
+            "handling": 6,
+            "walk": 3
+          },
+          {
+            "phase": "Assembly",
+            "area": "Assembly",
+            "equipment": [],
+            "lot_size": 1,
+            "time": 45,
+            "kind": "manual",
+            "attended": true,
+            "changeover": 0,
+            "setup": 10,
+            "unload": 5,
+            "handling": 6,
+            "walk": 3
+          },
+          {
+            "phase": "Curing",
+            "area": "Ovens",
+            "equipment": [],
+            "lot_size": 4,
+            "time": 240,
+            "kind": "automated",
+            "attended": false,
+            "changeover": 20
+          },
+          {
+            "phase": "Burn-in",
+            "area": "Ovens",
+            "equipment": ["Racks"],
+            "lot_size": 4,
+            "time": 600,
+            "kind": "automated",
+            "attended": false,
+            "changeover": 20
+          },
+          {
+            "phase": "Electrical",
+            "area": "Electrical",
+            "equipment": ["Analysers", "Power supplies"],
+            "lot_size": 2,
+            "time": 60,
+            "kind": "manual",
+            "attended": false,
+            "changeover": 20,
+            "setup": 10,
+            "unload": 5,
+            "handling": 6,
+            "walk": 3
+          },
+          {
+            "phase": "Electrical",
+            "area": "Electrical",
+            "equipment": ["Power supplies"],
+            "lot_size": 1,
+            "time": 40,
+            "kind": "manual",
+            "attended": false,
+            "changeover": 20,
+            "stations": ["Elec 3", "Elec 4"],
+            "setup": 10,
+            "unload": 5,
+            "handling": 6,
+            "walk": 3
+          },
+          {
+            "phase": "Vibration",
+            "area": "Vibration",
+            "equipment": ["Controllers"],
+            "lot_size": 2,
+            "time": 90,
+            "kind": "automated",
+            "attended": false,
+            "changeover": 20
+          },
+          {
+            "phase": "Functional",
+            "area": "Final test",
+            "equipment": ["Test sets"],
+            "lot_size": 2,
+            "time": 60,
+            "kind": "manual",
+            "attended": false,
+            "changeover": 20,
+            "setup": 10,
+            "unload": 5,
+            "handling": 6,
+            "walk": 3
+          },
+          {
+            "phase": "Functional",
+            "area": "Electrical",
+            "equipment": ["Analysers"],
+            "lot_size": 2,
+            "time": 80,
+            "kind": "manual",
+            "attended": false,
+            "changeover": 20,
+            "stations": ["Elec 1", "Elec 2"],
+            "setup": 10,
+            "unload": 5,
+            "handling": 6,
+            "walk": 3
+          },
+          {
+            "phase": "Acceptance",
+            "area": "Final test",
+            "equipment": ["Test sets"],
+            "lot_size": 1,
+            "time": 40,
+            "kind": "manual",
+            "attended": false,
+            "changeover": 20,
+            "setup": 10,
+            "unload": 5,
+            "handling": 6,
+            "walk": 3
+          }
+        ],
+        "operators": [
+          {"e_type": "A", "pools": ["Crew A"]},
+          {"e_type": "B", "pools": ["Crew B"]},
+          {"e_type": "C", "pools": ["Crew C"]}
+        ],
+        "wait_limit": 480,
+        "release_from": "Release",
+        "shift_schedule": "Shifts",
+        "plate_by": "Operators",
+        "plate_time": 5
+      }
+    },
+    {
+      "name": "Load A",
+      "type": "ASSIGN",
+      "description": "An operator assembles the lot at a bench, start to end",
+      "position": [105.0, 0.0],
+      "layout_position": [36.266666666666666, 0.5333333333333333],
+      "params": {
+        "assignments": [
+          {"target": "entity.crew", "expr": "entity.lot_type"},
+          {
+            "target": "entity.task",
+            "expr": "3 + 10 + entity.lot_time + 5 + 6 * (entity.lot_size - 1)"
+          },
+          {"target": "entity.back", "expr": "'Done A'"}
+        ]
+      }
+    },
+    {
+      "name": "Done A",
+      "type": "RELEASE",
+      "description": "Frees the bench",
+      "position": [105.0, 120.0],
+      "layout_position": [14.666666666666666, 0.5333333333333333],
+      "params": {"dist_params": {"value": 0}, "resource_name": "Assembly stations"}
+    },
+    {
+      "name": "Items A",
+      "type": "SEPARATE",
+      "description": "The lot's items",
+      "position": [105.0, 240.0],
+      "layout_position": [17.333333333333332, 0.5333333333333333]
+    },
+    {
+      "name": "Out A",
+      "type": "ASSIGN",
+      "position": [105.0, 360.0],
+      "layout_position": [20.0, 0.5333333333333333],
+      "params": {"assignments": [{"target": "entity.from_area", "expr": "'Assembly'"}]}
+    },
+    {
+      "name": "Load O",
+      "type": "PROCESS",
+      "description": "The area's mobile robot loads the lot",
+      "position": [390.0, 0.0],
+      "layout_position": [36.266666666666666, 1.8666666666666667],
+      "params": {
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "5 + 2 * entity.lot_size"},
+        "resource_name": "Robot ovens"
+      }
+    },
+    {
+      "name": "In? O",
+      "type": "DECIDE",
+      "description": "A failure during loading sends the lot back",
+      "position": [390.0, 120.0],
+      "layout_position": [38.93333333333333, 0.5333333333333333],
+      "params": {"mode": "Condition", "conditions": ["entity.failed != ''"]}
+    },
+    {
+      "name": "Stn O",
+      "type": "DECIDE",
+      "description": "To the station the lot holds",
+      "position": [390.0, 240.0],
+      "layout_position": [41.6, 0.5333333333333333],
+      "params": {
+        "mode": "Rule",
+        "rule": {
+          "kind": "attribute",
+          "attribute": "station",
+          "exits": ["Oven 1", "Oven 2", "Oven 3", "Oven 4"]
+        }
+      }
+    },
+    {
+      "name": "Prep O1",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Oven 1's last costs a changeover",
+      "position": [570.0, 120.0],
+      "layout_position": [44.266666666666666, 0.5333333333333333],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_oven_1 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_oven_1", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test O1",
+      "type": "PROCESS",
+      "description": "The test on Oven 1, after its changeover if any",
+      "position": [750.0, 120.0],
+      "layout_position": [46.93333333333333, 0.5333333333333333],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "Prep O2",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Oven 2's last costs a changeover",
+      "position": [570.0, 240.0],
+      "layout_position": [44.266666666666666, 1.8666666666666667],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_oven_2 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_oven_2", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test O2",
+      "type": "PROCESS",
+      "description": "The test on Oven 2, after its changeover if any",
+      "position": [750.0, 240.0],
+      "layout_position": [46.93333333333333, 1.8666666666666667],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "Prep O3",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Oven 3's last costs a changeover",
+      "position": [570.0, 360.0],
+      "layout_position": [44.266666666666666, 3.2],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_oven_3 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_oven_3", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test O3",
+      "type": "PROCESS",
+      "description": "The test on Oven 3, after its changeover if any",
+      "position": [750.0, 360.0],
+      "layout_position": [46.93333333333333, 3.2],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "Prep O4",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Oven 4's last costs a changeover",
+      "position": [570.0, 480.0],
+      "layout_position": [44.266666666666666, 4.533333333333333],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_oven_4 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_oven_4", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test O4",
+      "type": "PROCESS",
+      "description": "The test on Oven 4, after its changeover if any",
+      "position": [750.0, 480.0],
+      "layout_position": [46.93333333333333, 4.533333333333333],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "OK? O",
+      "type": "DECIDE",
+      "description": "A station or equipment failure that ends the test sends the lot back",
+      "position": [930.0, 240.0],
+      "layout_position": [49.6, 0.5333333333333333],
+      "params": {"mode": "Condition", "conditions": ["entity.failed != ''"]}
+    },
+    {
+      "name": "Unld O",
+      "type": "PROCESS",
+      "description": "The robot unloads the lot",
+      "position": [930.0, 360.0],
+      "layout_position": [52.266666666666666, 0.5333333333333333],
+      "params": {
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "5 + 2 * entity.lot_size"},
+        "resource_name": "Robot ovens"
+      }
+    },
+    {
+      "name": "Done O",
+      "type": "RELEASE",
+      "description": "Frees the station and its test equipment",
+      "position": [930.0, 480.0],
+      "layout_position": [54.93333333333333, 0.5333333333333333],
+      "params": {"dist_params": {"value": 0}, "resource_name": "Ovens stations"}
+    },
+    {
+      "name": "Redo O",
+      "type": "RELEASE",
+      "description": "A failure: frees the station and its equipment, the lot goes back",
+      "position": [750.0, 0.0],
+      "layout_position": [52.266666666666666, 1.8666666666666667],
+      "params": {"dist_params": {"value": 0}, "resource_name": "Ovens stations"}
+    },
+    {
+      "name": "Ret O",
+      "type": "SEPARATE",
+      "description": "The lot's items wait in the buffer again, still at this phase",
+      "position": [570.0, 0.0],
+      "layout_position": [54.93333333333333, 1.8666666666666667]
+    },
+    {
+      "name": "Items O",
+      "type": "SEPARATE",
+      "description": "The lot's items",
+      "position": [930.0, 600.0],
+      "layout_position": [57.6, 0.5333333333333333]
+    },
+    {
+      "name": "Out O",
+      "type": "ASSIGN",
+      "position": [750.0, 600.0],
+      "layout_position": [60.266666666666666, 0.5333333333333333],
+      "params": {"assignments": [{"target": "entity.from_area", "expr": "'Ovens'"}]}
+    },
+    {
+      "name": "Load E",
+      "type": "ASSIGN",
+      "description": "An operator walks over, sets up and loads the lot",
+      "position": [1215.0, 0.0],
+      "layout_position": [36.266666666666666, 4.533333333333333],
+      "params": {
+        "assignments": [
+          {"target": "entity.crew", "expr": "entity.lot_type"},
+          {"target": "entity.task", "expr": "3 + 10 + 6 * (entity.lot_size - 1) * 2 / 3"},
+          {"target": "entity.back", "expr": "'In? E'"}
+        ]
+      }
+    },
+    {
+      "name": "In? E",
+      "type": "DECIDE",
+      "description": "A failure during loading sends the lot back",
+      "position": [1215.0, 120.0],
+      "layout_position": [14.666666666666666, 4.533333333333333],
+      "params": {"mode": "Condition", "conditions": ["entity.failed != ''"]}
+    },
+    {
+      "name": "Stn E",
+      "type": "DECIDE",
+      "description": "To the station the lot holds",
+      "position": [1215.0, 240.0],
+      "layout_position": [17.333333333333332, 5.866666666666666],
+      "params": {
+        "mode": "Rule",
+        "rule": {
+          "kind": "attribute",
+          "attribute": "station",
+          "exits": ["Elec 1", "Elec 2", "Elec 3", "Elec 4"]
+        }
+      }
+    },
+    {
+      "name": "Prep E1",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Elec 1's last costs a changeover",
+      "position": [1395.0, 120.0],
+      "layout_position": [20.0, 4.533333333333333],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_elec_1 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_elec_1", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test E1",
+      "type": "PROCESS",
+      "description": "The test on Elec 1, after its changeover if any",
+      "position": [1575.0, 120.0],
+      "layout_position": [22.666666666666668, 0.5333333333333333],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "Prep E2",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Elec 2's last costs a changeover",
+      "position": [1395.0, 240.0],
+      "layout_position": [20.0, 7.2],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_elec_2 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_elec_2", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test E2",
+      "type": "PROCESS",
+      "description": "The test on Elec 2, after its changeover if any",
+      "position": [1575.0, 240.0],
+      "layout_position": [22.666666666666668, 1.8666666666666667],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "Prep E3",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Elec 3's last costs a changeover",
+      "position": [1395.0, 360.0],
+      "layout_position": [20.0, 8.533333333333333],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_elec_3 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_elec_3", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test E3",
+      "type": "PROCESS",
+      "description": "The test on Elec 3, after its changeover if any",
+      "position": [1575.0, 360.0],
+      "layout_position": [22.666666666666668, 3.2],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "Prep E4",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Elec 4's last costs a changeover",
+      "position": [1395.0, 480.0],
+      "layout_position": [20.0, 9.866666666666667],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_elec_4 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_elec_4", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test E4",
+      "type": "PROCESS",
+      "description": "The test on Elec 4, after its changeover if any",
+      "position": [1575.0, 480.0],
+      "layout_position": [22.666666666666668, 4.533333333333333],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "OK? E",
+      "type": "DECIDE",
+      "description": "A station or equipment failure that ends the test sends the lot back",
+      "position": [1755.0, 240.0],
+      "layout_position": [25.333333333333332, 0.5333333333333333],
+      "params": {"mode": "Condition", "conditions": ["entity.failed != ''"]}
+    },
+    {
+      "name": "Unld E",
+      "type": "ASSIGN",
+      "description": "An operator unloads the lot",
+      "position": [1755.0, 360.0],
+      "layout_position": [28.0, 0.5333333333333333],
+      "params": {
+        "assignments": [
+          {"target": "entity.crew", "expr": "entity.lot_type"},
+          {"target": "entity.task", "expr": "5 + 6 * (entity.lot_size - 1) / 3"},
+          {"target": "entity.back", "expr": "'Done E'"}
+        ]
+      }
+    },
+    {
+      "name": "Done E",
+      "type": "RELEASE",
+      "description": "Frees the station and its test equipment",
+      "position": [1755.0, 480.0],
+      "layout_position": [14.666666666666666, 1.8666666666666667],
+      "params": {"dist_params": {"value": 0}, "resource_name": "Electrical stations"}
+    },
+    {
+      "name": "Redo E",
+      "type": "RELEASE",
+      "description": "A failure: frees the station and its equipment, the lot goes back",
+      "position": [1575.0, 0.0],
+      "layout_position": [28.0, 1.8666666666666667],
+      "params": {"dist_params": {"value": 0}, "resource_name": "Electrical stations"}
+    },
+    {
+      "name": "Ret E",
+      "type": "SEPARATE",
+      "description": "The lot's items wait in the buffer again, still at this phase",
+      "position": [1395.0, 0.0],
+      "layout_position": [30.666666666666668, 0.5333333333333333]
+    },
+    {
+      "name": "Items E",
+      "type": "SEPARATE",
+      "description": "The lot's items",
+      "position": [1755.0, 600.0],
+      "layout_position": [17.333333333333332, 1.8666666666666667]
+    },
+    {
+      "name": "Out E",
+      "type": "ASSIGN",
+      "position": [1575.0, 600.0],
+      "layout_position": [20.0, 1.8666666666666667],
+      "params": {"assignments": [{"target": "entity.from_area", "expr": "'Electrical'"}]}
+    },
+    {
+      "name": "Load V",
+      "type": "PROCESS",
+      "description": "The area's mobile robot loads the lot",
+      "position": [2040.0, 0.0],
+      "layout_position": [36.266666666666666, 3.2],
+      "params": {
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "5 + 2 * entity.lot_size"},
+        "resource_name": "Robot shakers"
+      }
+    },
+    {
+      "name": "In? V",
+      "type": "DECIDE",
+      "description": "A failure during loading sends the lot back",
+      "position": [2040.0, 120.0],
+      "layout_position": [38.93333333333333, 1.8666666666666667],
+      "params": {"mode": "Condition", "conditions": ["entity.failed != ''"]}
+    },
+    {
+      "name": "Stn V",
+      "type": "DECIDE",
+      "description": "To the station the lot holds",
+      "position": [2040.0, 240.0],
+      "layout_position": [41.6, 1.8666666666666667],
+      "params": {
+        "mode": "Rule",
+        "rule": {
+          "kind": "attribute",
+          "attribute": "station",
+          "exits": ["Shaker 1", "Shaker 2", "Shaker 3"]
+        }
+      }
+    },
+    {
+      "name": "Prep V1",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Shaker 1's last costs a changeover",
+      "position": [2220.0, 120.0],
+      "layout_position": [44.266666666666666, 5.866666666666666],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_shaker_1 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_shaker_1", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test V1",
+      "type": "PROCESS",
+      "description": "The test on Shaker 1, after its changeover if any",
+      "position": [2400.0, 120.0],
+      "layout_position": [46.93333333333333, 5.866666666666666],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "Prep V2",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Shaker 2's last costs a changeover",
+      "position": [2220.0, 240.0],
+      "layout_position": [44.266666666666666, 7.2],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_shaker_2 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_shaker_2", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test V2",
+      "type": "PROCESS",
+      "description": "The test on Shaker 2, after its changeover if any",
+      "position": [2400.0, 240.0],
+      "layout_position": [46.93333333333333, 7.2],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "Prep V3",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Shaker 3's last costs a changeover",
+      "position": [2220.0, 360.0],
+      "layout_position": [44.266666666666666, 8.533333333333333],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_shaker_3 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_shaker_3", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test V3",
+      "type": "PROCESS",
+      "description": "The test on Shaker 3, after its changeover if any",
+      "position": [2400.0, 360.0],
+      "layout_position": [46.93333333333333, 8.533333333333333],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "OK? V",
+      "type": "DECIDE",
+      "description": "A station or equipment failure that ends the test sends the lot back",
+      "position": [2580.0, 240.0],
+      "layout_position": [49.6, 1.8666666666666667],
+      "params": {"mode": "Condition", "conditions": ["entity.failed != ''"]}
+    },
+    {
+      "name": "Unld V",
+      "type": "PROCESS",
+      "description": "The robot unloads the lot",
+      "position": [2580.0, 360.0],
+      "layout_position": [52.266666666666666, 3.2],
+      "params": {
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "5 + 2 * entity.lot_size"},
+        "resource_name": "Robot shakers"
+      }
+    },
+    {
+      "name": "Done V",
+      "type": "RELEASE",
+      "description": "Frees the station and its test equipment",
+      "position": [2580.0, 480.0],
+      "layout_position": [54.93333333333333, 3.2],
+      "params": {"dist_params": {"value": 0}, "resource_name": "Vibration stations"}
+    },
+    {
+      "name": "Redo V",
+      "type": "RELEASE",
+      "description": "A failure: frees the station and its equipment, the lot goes back",
+      "position": [2400.0, 0.0],
+      "layout_position": [52.266666666666666, 4.533333333333333],
+      "params": {"dist_params": {"value": 0}, "resource_name": "Vibration stations"}
+    },
+    {
+      "name": "Ret V",
+      "type": "SEPARATE",
+      "description": "The lot's items wait in the buffer again, still at this phase",
+      "position": [2220.0, 0.0],
+      "layout_position": [54.93333333333333, 4.533333333333333]
+    },
+    {
+      "name": "Items V",
+      "type": "SEPARATE",
+      "description": "The lot's items",
+      "position": [2580.0, 600.0],
+      "layout_position": [57.6, 1.8666666666666667]
+    },
+    {
+      "name": "Out V",
+      "type": "ASSIGN",
+      "position": [2400.0, 600.0],
+      "layout_position": [60.266666666666666, 1.8666666666666667],
+      "params": {"assignments": [{"target": "entity.from_area", "expr": "'Vibration'"}]}
+    },
+    {
+      "name": "Load F",
+      "type": "ASSIGN",
+      "description": "An operator walks over, sets up and loads the lot",
+      "position": [2865.0, 0.0],
+      "layout_position": [36.266666666666666, 5.866666666666666],
+      "params": {
+        "assignments": [
+          {"target": "entity.crew", "expr": "entity.lot_type"},
+          {"target": "entity.task", "expr": "3 + 10 + 6 * (entity.lot_size - 1) * 2 / 3"},
+          {"target": "entity.back", "expr": "'In? F'"}
+        ]
+      }
+    },
+    {
+      "name": "In? F",
+      "type": "DECIDE",
+      "description": "A failure during loading sends the lot back",
+      "position": [2865.0, 120.0],
+      "layout_position": [14.666666666666666, 7.2],
+      "params": {"mode": "Condition", "conditions": ["entity.failed != ''"]}
+    },
+    {
+      "name": "Stn F",
+      "type": "DECIDE",
+      "description": "To the station the lot holds",
+      "position": [2865.0, 240.0],
+      "layout_position": [17.333333333333332, 7.2],
+      "params": {
+        "mode": "Rule",
+        "rule": {
+          "kind": "attribute",
+          "attribute": "station",
+          "exits": ["Final 1", "Final 2", "Final 3", "Final 4"]
+        }
+      }
+    },
+    {
+      "name": "Prep F1",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Final 1's last costs a changeover",
+      "position": [3045.0, 120.0],
+      "layout_position": [20.0, 11.2],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_final_1 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_final_1", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test F1",
+      "type": "PROCESS",
+      "description": "The test on Final 1, after its changeover if any",
+      "position": [3225.0, 120.0],
+      "layout_position": [22.666666666666668, 5.866666666666666],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "Prep F2",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Final 2's last costs a changeover",
+      "position": [3045.0, 240.0],
+      "layout_position": [20.0, 12.533333333333333],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_final_2 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_final_2", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test F2",
+      "type": "PROCESS",
+      "description": "The test on Final 2, after its changeover if any",
+      "position": [3225.0, 240.0],
+      "layout_position": [22.666666666666668, 7.2],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "Prep F3",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Final 3's last costs a changeover",
+      "position": [3045.0, 360.0],
+      "layout_position": [20.0, 13.866666666666667],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_final_3 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_final_3", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test F3",
+      "type": "PROCESS",
+      "description": "The test on Final 3, after its changeover if any",
+      "position": [3225.0, 360.0],
+      "layout_position": [22.666666666666668, 8.533333333333333],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "Prep F4",
+      "type": "ASSIGN",
+      "description": "A lot of another type than Final 4's last costs a changeover",
+      "position": [3045.0, 480.0],
+      "layout_position": [20.0, 15.2],
+      "params": {
+        "assignments": [
+          {
+            "target": "entity.changeover",
+            "expr": "20 if last_final_4 not in ('', entity.lot_type) else 0"
+          },
+          {"target": "last_final_4", "expr": "entity.lot_type"}
+        ]
+      }
+    },
+    {
+      "name": "Test F4",
+      "type": "PROCESS",
+      "description": "The test on Final 4, after its changeover if any",
+      "position": [3225.0, 480.0],
+      "layout_position": [22.666666666666668, 9.866666666666667],
+      "params": {
+        "action": "Delay",
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.changeover + entity.lot_time"}
+      }
+    },
+    {
+      "name": "OK? F",
+      "type": "DECIDE",
+      "description": "A station or equipment failure that ends the test sends the lot back",
+      "position": [3405.0, 240.0],
+      "layout_position": [25.333333333333332, 1.8666666666666667],
+      "params": {"mode": "Condition", "conditions": ["entity.failed != ''"]}
+    },
+    {
+      "name": "Unld F",
+      "type": "ASSIGN",
+      "description": "An operator unloads the lot",
+      "position": [3405.0, 360.0],
+      "layout_position": [28.0, 3.2],
+      "params": {
+        "assignments": [
+          {"target": "entity.crew", "expr": "entity.lot_type"},
+          {"target": "entity.task", "expr": "5 + 6 * (entity.lot_size - 1) / 3"},
+          {"target": "entity.back", "expr": "'Done F'"}
+        ]
+      }
+    },
+    {
+      "name": "Done F",
+      "type": "RELEASE",
+      "description": "Frees the station and its test equipment",
+      "position": [3405.0, 480.0],
+      "layout_position": [14.666666666666666, 3.2],
+      "params": {"dist_params": {"value": 0}, "resource_name": "Final test stations"}
+    },
+    {
+      "name": "Redo F",
+      "type": "RELEASE",
+      "description": "A failure: frees the station and its equipment, the lot goes back",
+      "position": [3225.0, 0.0],
+      "layout_position": [28.0, 4.533333333333333],
+      "params": {"dist_params": {"value": 0}, "resource_name": "Final test stations"}
+    },
+    {
+      "name": "Ret F",
+      "type": "SEPARATE",
+      "description": "The lot's items wait in the buffer again, still at this phase",
+      "position": [3045.0, 0.0],
+      "layout_position": [30.666666666666668, 1.8666666666666667]
+    },
+    {
+      "name": "Items F",
+      "type": "SEPARATE",
+      "description": "The lot's items",
+      "position": [3405.0, 600.0],
+      "layout_position": [17.333333333333332, 3.2]
+    },
+    {
+      "name": "Out F",
+      "type": "ASSIGN",
+      "position": [3225.0, 600.0],
+      "layout_position": [20.0, 3.2],
+      "params": {"assignments": [{"target": "entity.from_area", "expr": "'Final test'"}]}
+    },
+    {
+      "name": "Outcome",
+      "type": "DECIDE",
+      "description": "Fail, with a chance that halves on each rework, or pass",
+      "position": [1545.0, 820.0],
+      "layout_position": [62.93333333333333, 0.5333333333333333],
+      "params": {
+        "mode": "Condition",
+        "conditions": ["RAND() < TABLE('Fail', entity.phase) / 2 ** entity.reworks"]
+      }
+    },
+    {
+      "name": "Trouble",
+      "type": "ASSIGN",
+      "description": "An operator finds the fault",
+      "position": [1905.0, 820.0],
+      "layout_position": [65.6, 0.5333333333333333],
+      "params": {
+        "assignments": [
+          {"target": "entity.crew", "expr": "entity.e_type"},
+          {"target": "entity.task", "expr": "30"},
+          {"target": "entity.back", "expr": "'Plated?'"}
+        ]
+      }
+    },
+    {
+      "name": "Plated?",
+      "type": "DECIDE",
+      "description": "Items of the Final test area hold a plate",
+      "position": [2085.0, 820.0],
+      "layout_position": [14.666666666666666, 5.866666666666666],
+      "params": {"mode": "Condition", "conditions": ["entity.from_area == 'Final test'"]}
+    },
+    {
+      "name": "Unplate",
+      "type": "RELEASE",
+      "description": "The item gives its plate back",
+      "position": [2265.0, 820.0],
+      "layout_position": [17.333333333333332, 4.533333333333333],
+      "params": {"dist_params": {"value": 0}, "resource_name": "Plates"}
+    },
+    {
+      "name": "Plated? (pass)",
+      "type": "DECIDE",
+      "description": "Items of the Final test area hold a plate",
+      "position": [1185.0, 820.0],
+      "layout_position": [65.6, 1.8666666666666667],
+      "params": {"mode": "Condition", "conditions": ["entity.from_area == 'Final test'"]}
+    },
+    {
+      "name": "Unplate (pass)",
+      "type": "RELEASE",
+      "description": "The item gives its plate back",
+      "position": [825.0, 820.0],
+      "layout_position": [68.26666666666667, 0.5333333333333333],
+      "params": {"dist_params": {"value": 0}, "resource_name": "Plates"}
+    },
+    {
+      "name": "Rework",
+      "type": "ASSIGN",
+      "description": "Rework: the item restarts its route at the first phase",
+      "position": [2445.0, 820.0],
+      "layout_position": [20.0, 5.866666666666666],
+      "params": {
+        "assignments": [
+          {"target": "entity.reworks", "expr": "entity.reworks + 1"},
+          {"target": "entity.step", "expr": "0"}
+        ]
+      }
+    },
+    {
+      "name": "Crew?",
+      "type": "DECIDE",
+      "description": "The crew that serves the type",
+      "position": [2085.0, -220.0],
+      "layout_position": [6.4, 0.5333333333333333],
+      "params": {"mode": "Condition", "conditions": ["entity.crew == 'A'", "entity.crew == 'B'"]}
+    },
+    {
+      "name": "Crew A works",
+      "type": "PROCESS",
+      "description": "An operator of a group that serves type A",
+      "position": [1905.0, -220.0],
+      "layout_position": [9.066666666666666, 0.5333333333333333],
+      "params": {
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.task"},
+        "resource_name": "Crew A"
+      }
+    },
+    {
+      "name": "Crew B works",
+      "type": "PROCESS",
+      "description": "An operator of a group that serves type B",
+      "position": [1725.0, -220.0],
+      "layout_position": [9.066666666666666, 1.8666666666666667],
+      "params": {
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.task"},
+        "resource_name": "Crew B"
+      }
+    },
+    {
+      "name": "Crew C works",
+      "type": "PROCESS",
+      "description": "An operator of a group that serves type C",
+      "position": [1545.0, -220.0],
+      "layout_position": [9.066666666666666, 3.2],
+      "params": {
+        "distribution": "CustomExpression",
+        "dist_params": {"expression": "entity.task"},
+        "resource_name": "Crew C"
+      }
+    },
+    {
+      "name": "Back",
+      "type": "DECIDE",
+      "description": "Back to where the task came from",
+      "position": [1365.0, -220.0],
+      "layout_position": [12.0, 0.5333333333333333],
+      "params": {
+        "mode": "Rule",
+        "rule": {
+          "kind": "attribute",
+          "attribute": "back",
+          "exits": ["Buffers", "Done A", "In? E", "Done E", "In? F", "Done F", "Plated?"]
+        }
+      }
+    }
+  ],
+  "links": [
+    {"source": "Release", "target": "New"},
+    {"source": "New", "target": "Next"},
+    {"source": "Next", "target": "Shipped"},
+    {"source": "Carry", "target": "Crew?"},
+    {"source": "To next area", "target": "Carry"},
+    {"source": "Buffers", "target": "Load A"},
+    {"source": "Load A", "target": "Crew?"},
+    {"source": "Done A", "target": "Items A"},
+    {"source": "Items A", "target": "Out A"},
+    {"source": "Out A", "target": "Outcome"},
+    {"source": "Buffers", "target": "Load O"},
+    {"source": "Load O", "target": "In? O"},
+    {"source": "In? O", "target": "Redo O"},
+    {"source": "In? O", "target": "Stn O"},
+    {"source": "Stn O", "target": "Prep O1"},
+    {"source": "Prep O1", "target": "Test O1"},
+    {"source": "Test O1", "target": "OK? O"},
+    {"source": "Stn O", "target": "Prep O2"},
+    {"source": "Prep O2", "target": "Test O2"},
+    {"source": "Test O2", "target": "OK? O"},
+    {"source": "Stn O", "target": "Prep O3"},
+    {"source": "Prep O3", "target": "Test O3"},
+    {"source": "Test O3", "target": "OK? O"},
+    {"source": "Stn O", "target": "Prep O4"},
+    {"source": "Prep O4", "target": "Test O4"},
+    {"source": "Test O4", "target": "OK? O"},
+    {"source": "OK? O", "target": "Redo O"},
+    {"source": "OK? O", "target": "Unld O"},
+    {"source": "Unld O", "target": "Done O"},
+    {"source": "Redo O", "target": "Ret O"},
+    {"source": "Ret O", "target": "Buffers"},
+    {"source": "Done O", "target": "Items O"},
+    {"source": "Items O", "target": "Out O"},
+    {"source": "Out O", "target": "Outcome"},
+    {"source": "Buffers", "target": "Load E"},
+    {"source": "Load E", "target": "Crew?"},
+    {"source": "In? E", "target": "Redo E"},
+    {"source": "In? E", "target": "Stn E"},
+    {"source": "Stn E", "target": "Prep E1"},
+    {"source": "Prep E1", "target": "Test E1"},
+    {"source": "Test E1", "target": "OK? E"},
+    {"source": "Stn E", "target": "Prep E2"},
+    {"source": "Prep E2", "target": "Test E2"},
+    {"source": "Test E2", "target": "OK? E"},
+    {"source": "Stn E", "target": "Prep E3"},
+    {"source": "Prep E3", "target": "Test E3"},
+    {"source": "Test E3", "target": "OK? E"},
+    {"source": "Stn E", "target": "Prep E4"},
+    {"source": "Prep E4", "target": "Test E4"},
+    {"source": "Test E4", "target": "OK? E"},
+    {"source": "OK? E", "target": "Redo E"},
+    {"source": "OK? E", "target": "Unld E"},
+    {"source": "Unld E", "target": "Crew?"},
+    {"source": "Redo E", "target": "Ret E"},
+    {"source": "Ret E", "target": "Buffers"},
+    {"source": "Done E", "target": "Items E"},
+    {"source": "Items E", "target": "Out E"},
+    {"source": "Out E", "target": "Outcome"},
+    {"source": "Buffers", "target": "Load V"},
+    {"source": "Load V", "target": "In? V"},
+    {"source": "In? V", "target": "Redo V"},
+    {"source": "In? V", "target": "Stn V"},
+    {"source": "Stn V", "target": "Prep V1"},
+    {"source": "Prep V1", "target": "Test V1"},
+    {"source": "Test V1", "target": "OK? V"},
+    {"source": "Stn V", "target": "Prep V2"},
+    {"source": "Prep V2", "target": "Test V2"},
+    {"source": "Test V2", "target": "OK? V"},
+    {"source": "Stn V", "target": "Prep V3"},
+    {"source": "Prep V3", "target": "Test V3"},
+    {"source": "Test V3", "target": "OK? V"},
+    {"source": "OK? V", "target": "Redo V"},
+    {"source": "OK? V", "target": "Unld V"},
+    {"source": "Unld V", "target": "Done V"},
+    {"source": "Redo V", "target": "Ret V"},
+    {"source": "Ret V", "target": "Buffers"},
+    {"source": "Done V", "target": "Items V"},
+    {"source": "Items V", "target": "Out V"},
+    {"source": "Out V", "target": "Outcome"},
+    {"source": "Buffers", "target": "Load F"},
+    {"source": "Load F", "target": "Crew?"},
+    {"source": "In? F", "target": "Redo F"},
+    {"source": "In? F", "target": "Stn F"},
+    {"source": "Stn F", "target": "Prep F1"},
+    {"source": "Prep F1", "target": "Test F1"},
+    {"source": "Test F1", "target": "OK? F"},
+    {"source": "Stn F", "target": "Prep F2"},
+    {"source": "Prep F2", "target": "Test F2"},
+    {"source": "Test F2", "target": "OK? F"},
+    {"source": "Stn F", "target": "Prep F3"},
+    {"source": "Prep F3", "target": "Test F3"},
+    {"source": "Test F3", "target": "OK? F"},
+    {"source": "Stn F", "target": "Prep F4"},
+    {"source": "Prep F4", "target": "Test F4"},
+    {"source": "Test F4", "target": "OK? F"},
+    {"source": "OK? F", "target": "Redo F"},
+    {"source": "OK? F", "target": "Unld F"},
+    {"source": "Unld F", "target": "Crew?"},
+    {"source": "Redo F", "target": "Ret F"},
+    {"source": "Ret F", "target": "Buffers"},
+    {"source": "Done F", "target": "Items F"},
+    {"source": "Items F", "target": "Out F"},
+    {"source": "Out F", "target": "Outcome"},
+    {"source": "Trouble", "target": "Crew?"},
+    {"source": "Outcome", "target": "Trouble"},
+    {"source": "Outcome", "target": "Plated? (pass)"},
+    {"source": "Plated?", "target": "Unplate"},
+    {"source": "Plated?", "target": "Rework"},
+    {"source": "Unplate", "target": "Rework"},
+    {"source": "Plated? (pass)", "target": "Unplate (pass)"},
+    {"source": "Plated? (pass)", "target": "Next"},
+    {"source": "Unplate (pass)", "target": "Next"},
+    {"source": "Rework", "target": "Next"},
+    {"source": "Crew?", "target": "Crew A works"},
+    {"source": "Crew A works", "target": "Back"},
+    {"source": "Crew?", "target": "Crew B works"},
+    {"source": "Crew B works", "target": "Back"},
+    {"source": "Crew?", "target": "Crew C works"},
+    {"source": "Crew C works", "target": "Back"},
+    {"source": "Back", "target": "Buffers"},
+    {"source": "Back", "target": "Done A"},
+    {"source": "Back", "target": "In? E"},
+    {"source": "Back", "target": "Done E"},
+    {"source": "Back", "target": "In? F"},
+    {"source": "Back", "target": "Done F"},
+    {"source": "Back", "target": "Plated?"}
+  ],
+  "scenarios": [
+    {
+      "name": "Push, over capacity",
+      "goal": "The plan of 22 a working day, above the plant's capacity; push: a lot of the type furthest behind its plan goes in when an Assembly bench frees, never ahead of the plan.",
+      "overrides": [{"path": "blocks.Release.params.release_rule", "value": "Levelled"}]
+    },
+    {
+      "name": "CONWIP, over capacity",
+      "goal": "The plan of 22 a working day, above the plant's capacity; CONWIP: an item goes in only while its type is under its cap.",
+      "overrides": [
+        {"path": "blocks.Release.params.release_rule", "value": "CONWIP"},
+        {"path": "blocks.Release.params.release_on", "value": ""},
+        {"path": "blocks.Release.params.release_on_area", "value": ""},
+        {"path": "blocks.Release.params.release_when", "value": ""}
+      ]
+    },
+    {
+      "name": "Push, within capacity",
+      "goal": "A plan of 16 a working day, within the plant's capacity; push: a lot of the type furthest behind its plan goes in when an Assembly bench frees, never ahead of the plan.",
+      "overrides": [
+        {"path": "blocks.Release.params.release_rule", "value": "Levelled"},
+        {
+          "path": "blocks.Release.params.release_plan",
+          "value": [
+            {"e_type": "A", "per_day": 10, "target": 300, "lot": 2, "wip_cap": 16},
+            {"e_type": "B", "per_day": 4, "target": 120, "lot": 2, "wip_cap": 8},
+            {"e_type": "C", "per_day": 2, "target": 60, "lot": 2, "wip_cap": 8}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "CONWIP, within capacity",
+      "goal": "A plan of 16 a working day, within the plant's capacity; CONWIP: an item goes in only while its type is under its cap.",
+      "overrides": [
+        {"path": "blocks.Release.params.release_rule", "value": "CONWIP"},
+        {"path": "blocks.Release.params.release_on", "value": ""},
+        {"path": "blocks.Release.params.release_on_area", "value": ""},
+        {"path": "blocks.Release.params.release_when", "value": ""},
+        {
+          "path": "blocks.Release.params.release_plan",
+          "value": [
+            {"e_type": "A", "per_day": 10, "target": 300, "lot": 2, "wip_cap": 16},
+            {"e_type": "B", "per_day": 4, "target": 120, "lot": 2, "wip_cap": 8},
+            {"e_type": "C", "per_day": 2, "target": 60, "lot": 2, "wip_cap": 8}
+          ]
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {"name": "Bench 1", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Bench 2", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Bench 3", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Bench 4", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Oven 1", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Oven 2", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Oven 3", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Oven 4", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Elec 1", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Elec 2", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Elec 3", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Elec 4", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Shaker 1", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Shaker 2", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Shaker 3", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Final 1", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Final 2", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Final 3", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Final 4", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Analyser 1", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Analyser 2", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Power supply 1", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Power supply 2", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Power supply 3", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Controller 1", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Controller 2", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Rack 1", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Rack 2", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Test set 1", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Test set 2", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Test set 3", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Robot ovens", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Robot shakers", "capacity": 1, "discipline": "FIFO"},
+    {"name": "Group 1", "capacity": 2, "capacity_schedule": "Shifts", "discipline": "FIFO"},
+    {"name": "Group 2", "capacity": 2, "capacity_schedule": "Shifts", "discipline": "FIFO"},
+    {"name": "Group 3", "capacity": 2, "capacity_schedule": "Shifts", "discipline": "FIFO"},
+    {"name": "Plates", "capacity": 16, "discipline": "FIFO"}
+  ],
+  "resource_sets": [
+    {
+      "name": "Assembly stations",
+      "members": ["Bench 1", "Bench 2", "Bench 3", "Bench 4"],
+      "rule": "PreferredOrder"
+    },
+    {
+      "name": "Ovens stations",
+      "members": ["Oven 1", "Oven 2", "Oven 3", "Oven 4"],
+      "rule": "PreferredOrder"
+    },
+    {
+      "name": "Electrical stations",
+      "members": ["Elec 1", "Elec 2", "Elec 3", "Elec 4"],
+      "rule": "PreferredOrder"
+    },
+    {
+      "name": "Vibration stations",
+      "members": ["Shaker 1", "Shaker 2", "Shaker 3"],
+      "rule": "PreferredOrder"
+    },
+    {
+      "name": "Final test stations",
+      "members": ["Final 1", "Final 2", "Final 3", "Final 4"],
+      "rule": "PreferredOrder"
+    },
+    {"name": "Analysers", "members": ["Analyser 1", "Analyser 2"], "rule": "LeastBusyTime"},
+    {
+      "name": "Power supplies",
+      "members": ["Power supply 1", "Power supply 2", "Power supply 3"],
+      "rule": "LeastBusyTime"
+    },
+    {"name": "Controllers", "members": ["Controller 1", "Controller 2"], "rule": "LeastBusyTime"},
+    {"name": "Racks", "members": ["Rack 1", "Rack 2"], "rule": "LeastBusyTime"},
+    {
+      "name": "Test sets",
+      "members": ["Test set 1", "Test set 2", "Test set 3"],
+      "rule": "LeastBusyTime"
+    },
+    {"name": "Crew A", "members": ["Group 1", "Group 3"], "rule": "LeastBusyTime"},
+    {"name": "Crew B", "members": ["Group 1", "Group 2"], "rule": "LeastBusyTime"},
+    {"name": "Crew C", "members": ["Group 2", "Group 3"], "rule": "LeastBusyTime"},
+    {"name": "Operators", "members": ["Group 1", "Group 2", "Group 3"], "rule": "PreferredOrder"}
+  ],
+  "schedules": [
+    {
+      "name": "Shifts",
+      "kind": "capacity",
+      "repeat": true,
+      "points": [
+        [360, 0],
+        [180, 2],
+        [15, 0],
+        [135, 2],
+        [30, 0],
+        [115, 2],
+        [10, 0],
+        [175, 2],
+        [15, 0],
+        [135, 2],
+        [30, 0],
+        [120, 2],
+        [120, 0],
+        [360, 0],
+        [180, 2],
+        [15, 0],
+        [135, 2],
+        [30, 0],
+        [115, 2],
+        [10, 0],
+        [175, 2],
+        [15, 0],
+        [135, 2],
+        [30, 0],
+        [120, 2],
+        [120, 0],
+        [360, 0],
+        [180, 2],
+        [15, 0],
+        [135, 2],
+        [30, 0],
+        [115, 2],
+        [10, 0],
+        [175, 2],
+        [15, 0],
+        [135, 2],
+        [30, 0],
+        [120, 2],
+        [120, 0],
+        [360, 0],
+        [180, 2],
+        [15, 0],
+        [135, 2],
+        [30, 0],
+        [115, 2],
+        [10, 0],
+        [175, 2],
+        [15, 0],
+        [135, 2],
+        [30, 0],
+        [120, 2],
+        [120, 0],
+        [360, 0],
+        [180, 2],
+        [15, 0],
+        [135, 2],
+        [30, 0],
+        [115, 2],
+        [10, 0],
+        [175, 2],
+        [15, 0],
+        [135, 2],
+        [30, 0],
+        [120, 2],
+        [120, 0],
+        [2880, 0]
+      ]
+    }
+  ],
+  "failures": [
+    {
+      "name": "Ovens stations fail",
+      "resources": ["Oven 1", "Oven 2", "Oven 3", "Oven 4"],
+      "uptime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.0003333333333333333},
+        "time_unit": "minutes"
+      },
+      "downtime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.016666666666666666},
+        "time_unit": "minutes"
+      },
+      "accrue": "busy",
+      "interrupt": "leave",
+      "repair_by": "Group 1",
+      "repair_fixed": 30
+    },
+    {
+      "name": "Electrical stations fail",
+      "resources": ["Elec 1", "Elec 2", "Elec 3", "Elec 4"],
+      "uptime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.0003333333333333333},
+        "time_unit": "minutes"
+      },
+      "downtime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.016666666666666666},
+        "time_unit": "minutes"
+      },
+      "accrue": "busy",
+      "interrupt": "leave",
+      "repair_by": "Group 1",
+      "repair_fixed": 30
+    },
+    {
+      "name": "Vibration stations fail",
+      "resources": ["Shaker 1", "Shaker 2", "Shaker 3"],
+      "uptime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.0003333333333333333},
+        "time_unit": "minutes"
+      },
+      "downtime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.016666666666666666},
+        "time_unit": "minutes"
+      },
+      "accrue": "busy",
+      "interrupt": "leave",
+      "repair_by": "Group 2",
+      "repair_fixed": 30
+    },
+    {
+      "name": "Final test stations fail",
+      "resources": ["Final 1", "Final 2", "Final 3", "Final 4"],
+      "uptime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.0003333333333333333},
+        "time_unit": "minutes"
+      },
+      "downtime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.016666666666666666},
+        "time_unit": "minutes"
+      },
+      "accrue": "busy",
+      "interrupt": "leave",
+      "repair_by": "Group 2",
+      "repair_fixed": 30
+    },
+    {
+      "name": "Racks fail",
+      "resources": ["Rack 1", "Rack 2"],
+      "uptime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.0005},
+        "time_unit": "minutes"
+      },
+      "downtime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.03333333333333333},
+        "time_unit": "minutes"
+      },
+      "accrue": "busy",
+      "interrupt": "leave",
+      "repair_by": "Group 1",
+      "repair_fixed": 15
+    },
+    {
+      "name": "Analysers fail",
+      "resources": ["Analyser 1", "Analyser 2"],
+      "uptime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.0005},
+        "time_unit": "minutes"
+      },
+      "downtime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.03333333333333333},
+        "time_unit": "minutes"
+      },
+      "accrue": "busy",
+      "interrupt": "hold",
+      "repair_by": "Group 1",
+      "repair_fixed": 15
+    },
+    {
+      "name": "Power supplies fail",
+      "resources": ["Power supply 1", "Power supply 2", "Power supply 3"],
+      "uptime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.0005},
+        "time_unit": "minutes"
+      },
+      "downtime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.03333333333333333},
+        "time_unit": "minutes"
+      },
+      "accrue": "busy",
+      "interrupt": "hold",
+      "repair_by": "Group 1",
+      "repair_fixed": 15
+    },
+    {
+      "name": "Controllers fail",
+      "resources": ["Controller 1", "Controller 2"],
+      "uptime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.0005},
+        "time_unit": "minutes"
+      },
+      "downtime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.03333333333333333},
+        "time_unit": "minutes"
+      },
+      "accrue": "busy",
+      "interrupt": "leave",
+      "repair_by": "Group 2",
+      "repair_fixed": 15
+    },
+    {
+      "name": "Test sets fail",
+      "resources": ["Test set 1", "Test set 2", "Test set 3"],
+      "uptime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.0005},
+        "time_unit": "minutes"
+      },
+      "downtime": {
+        "distribution": "Exponential",
+        "dist_params": {"rate": 0.03333333333333333},
+        "time_unit": "minutes"
+      },
+      "accrue": "busy",
+      "interrupt": "hold",
+      "repair_by": "Group 2",
+      "repair_fixed": 15
+    }
+  ],
+  "tables": [
+    {
+      "name": "Walk",
+      "keys": ["Assembly", "Ovens", "Electrical", "Vibration", "Final test", "Stores"],
+      "columns": [
+        "Assembly",
+        "Curing",
+        "Electrical",
+        "Vibration",
+        "Burn-in",
+        "Functional",
+        "Acceptance"
+      ],
+      "values": [
+        [2, 4, 4, 8, 4, 4, 8],
+        [4, 2, 4, 8, 2, 4, 8],
+        [4, 4, 2, 8, 4, 2, 8],
+        [8, 8, 8, 2, 8, 4, 4],
+        [8, 8, 8, 4, 8, 2, 2],
+        [4, 4, 4, 8, 4, 4, 8]
+      ],
+      "key_mode": "exact",
+      "column_mode": "exact"
+    },
+    {
+      "name": "Fail",
+      "keys": [
+        "Assembly",
+        "Curing",
+        "Electrical",
+        "Vibration",
+        "Burn-in",
+        "Functional",
+        "Acceptance"
+      ],
+      "values": [0.0, 0.0, 0.1, 0.05, 0.05, 0.1, 0.05],
+      "key_mode": "exact"
+    }
+  ],
+  "sequences": [
+    {
+      "name": "Route A",
+      "steps": [
+        {"station": "To next area", "values": {"phase": "Assembly"}},
+        {"station": "To next area", "values": {"phase": "Curing"}},
+        {"station": "To next area", "values": {"phase": "Electrical"}},
+        {"station": "To next area", "values": {"phase": "Vibration"}},
+        {"station": "To next area", "values": {"phase": "Functional"}},
+        {"station": "To next area", "values": {"phase": "Acceptance"}}
+      ]
+    },
+    {
+      "name": "Route B",
+      "steps": [
+        {"station": "To next area", "values": {"phase": "Assembly"}},
+        {"station": "To next area", "values": {"phase": "Electrical"}},
+        {"station": "To next area", "values": {"phase": "Burn-in"}},
+        {"station": "To next area", "values": {"phase": "Functional"}},
+        {"station": "To next area", "values": {"phase": "Acceptance"}}
+      ]
+    },
+    {
+      "name": "Route C",
+      "steps": [
+        {"station": "To next area", "values": {"phase": "Assembly"}},
+        {"station": "To next area", "values": {"phase": "Curing"}},
+        {"station": "To next area", "values": {"phase": "Electrical"}},
+        {"station": "To next area", "values": {"phase": "Vibration"}},
+        {"station": "To next area", "values": {"phase": "Burn-in"}},
+        {"station": "To next area", "values": {"phase": "Functional"}},
+        {"station": "To next area", "values": {"phase": "Acceptance"}}
+      ]
+    }
+  ],
+  "variables": [
+    {"name": "last_oven_1", "initial": ""},
+    {"name": "last_oven_2", "initial": ""},
+    {"name": "last_oven_3", "initial": ""},
+    {"name": "last_oven_4", "initial": ""},
+    {"name": "last_elec_1", "initial": ""},
+    {"name": "last_elec_2", "initial": ""},
+    {"name": "last_elec_3", "initial": ""},
+    {"name": "last_elec_4", "initial": ""},
+    {"name": "last_shaker_1", "initial": ""},
+    {"name": "last_shaker_2", "initial": ""},
+    {"name": "last_shaker_3", "initial": ""},
+    {"name": "last_final_1", "initial": ""},
+    {"name": "last_final_2", "initial": ""},
+    {"name": "last_final_3", "initial": ""},
+    {"name": "last_final_4", "initial": ""}
+  ],
+  "entities": [
+    {"name": "A", "shape": "circle", "color": "#3B7DD8"},
+    {"name": "B", "shape": "circle", "color": "#E08A2E"},
+    {"name": "C", "shape": "circle", "color": "#3FA34D"},
+    {"name": "LOT", "shape": "box", "color": "#8A8F98"}
+  ],
+  "annotations": [
+    {"id": "frame_1", "kind": "frame", "title": "Assembly", "rect": [0.0, -115.0, 210.0, 560.0]},
+    {"id": "frame_2", "kind": "frame", "title": "Ovens", "rect": [285.0, -115.0, 750.0, 800.0]},
+    {
+      "id": "frame_3",
+      "kind": "frame",
+      "title": "Electrical",
+      "rect": [1110.0, -115.0, 750.0, 800.0]
+    },
+    {"id": "frame_4", "kind": "frame", "title": "Vibration", "rect": [1935.0, -115.0, 750.0, 800.0]},
+    {
+      "id": "frame_5",
+      "kind": "frame",
+      "title": "Final test",
+      "rect": [2760.0, -115.0, 750.0, 800.0]
+    },
+    {
+      "id": "frame_6",
+      "kind": "frame",
+      "title": "Carry and operators",
+      "rect": [1080.0, -335.0, 1470.0, 170.0],
+      "color": "#8A939E",
+      "opacity": 0.15
+    },
+    {
+      "id": "frame_7",
+      "kind": "frame",
+      "title": "Release",
+      "rect": [0.0, 705.0, 570.0, 170.0],
+      "color": "#8A939E",
+      "opacity": 0.15
+    },
+    {
+      "id": "frame_8",
+      "kind": "frame",
+      "title": "Test outcome",
+      "rect": [720.0, 705.0, 930.0, 170.0],
+      "color": "#8A939E",
+      "opacity": 0.15
+    },
+    {
+      "id": "frame_9",
+      "kind": "frame",
+      "title": "Fail: troubleshoot, rework",
+      "rect": [1800.0, 705.0, 750.0, 170.0],
+      "color": "#8A939E",
+      "opacity": 0.05
+    }
+  ],
+  "info": {
+    "title": "Test plant (push against CONWIP release)",
+    "category": "Manufacturing",
+    "description": "Three product types go through five areas of shared test stations in lots of one, two or four. Each lot starts on a station together with its test equipment; robots load the automated areas and operators the manual ones, on two shifts a weekday with breaks. A failed item is troubleshot and reworked from its first phase; a station or equipment failure sends its lot back to the buffer. The scenarios compare push (a lot released when an Assembly bench frees, never ahead of the daily plan) with a cap on each type's work in process (CONWIP), at a plan above the plant's capacity and at one within it. Generic, round numbers."
+  },
+  "simulation": {"time_limit": 80640, "warmup": 10440, "replications": 5},
+  "outputs": {"wip_by_type": true}
+}

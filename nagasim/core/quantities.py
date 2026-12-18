@@ -54,7 +54,10 @@ SECTION_FIELDS: dict[str, tuple[ParamSpec, ...]] = {
     "failures": (_p("uptime", dict, None, "time", kinds=("distribution",),
                     unit_key="uptime.time_unit"),
                  _p("downtime", dict, None, "time", kinds=("distribution",),
-                    unit_key="downtime.time_unit")),
+                    unit_key="downtime.time_unit"),
+                 # D1980: added to each drawn downtime, so it reads the downtime's unit
+                 _p("repair_fixed", float, 0.0, "time", min=0, unit_key="downtime.time_unit"),
+                 _p("repair_priority", int, -1, "none")),
     "tables": (_p("default", float, None, "none"),),
     "variables": (_p("initial", object, 0, "none", kinds=("number", "text", "bool")),),
     "entities": (_p("holding_cost", float, 0.0, "rate", min=0,
@@ -125,6 +128,9 @@ SECTION_FIELDS: dict[str, tuple[ParamSpec, ...]] = {
                *(_p(n, float, None, "speed", min=0, min_exclusive=True, unit_key="speed_unit")
                  for n in ("speed", "speed_empty", "speed_x", "speed_y")), _unit("speed_unit"),
                _p("hoist_time", float, 0.0, "time", min=0, unit_key="time_unit"),
+               # A crane's axis accelerations, m/s^2 fixed as a motion profile's (D2117).
+               *(_p(n, float, None, "none", min=0, min_exclusive=True)
+                 for n in ("accel_x", "accel_y")),
                _p("load_time", str, "0", "time", kinds=_NUMEXPR, unit_key="time_unit"),
                _p("unload_time", str, "0", "time", kinds=_NUMEXPR, unit_key="time_unit"),
                _unit("time_unit"), _p("loads", int, 1, "count", min=1),
@@ -162,6 +168,10 @@ SECTION_FIELDS: dict[str, tuple[ParamSpec, ...]] = {
     "pallet_patterns.limits": (_p("layers", int, None, "count"), _p("items", int, None, "count"),
                                _p("weight_kg", float, None, "mass", unit_key=""),
                                _p("height", float, None, "length", unit_key="")),
+    # D2116: an aisle's slot sizes are metres by name (unit_key ""), as a zone's radius_m.
+    "storage": (*(_p(n, int, None, "count", min=1) for n in ("bays", "levels", "slots_per_bay")),
+                *(_p(n, float, None, "length", min=0, min_exclusive=True, unit_key="")
+                  for n in ("slot_length_m", "slot_height_m"))),
     # radius_m is metres by name (unit_key ""), as a fleet's length_m (D830).
     "zones": (_p("radius_m", float, None, "length", min=0, min_exclusive=True, unit_key=""),),
     # power_kw is kW by name (unit_key ""); swap_time is in swap_time_unit.

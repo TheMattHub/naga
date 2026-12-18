@@ -50,7 +50,9 @@ class Release(BaseProcess):
         if self.ctx.debug:
             log.debug("Entity %s arrived at release '%s' at time %s.", entity.id, name, self.env.now)
 
-        self.active_entity = entity
+        # Not counted against the resource's capacity (the setter's guard): each entity here
+        # holds what it releases, and a plate with no limit holds no unit of its pool (D1986).
+        self._active_entity.append(entity)
         yield self.env.timeout(self.sample_duration(self.delay, entity))
 
         self.remove_active_entity(entity)

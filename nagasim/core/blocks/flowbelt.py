@@ -24,6 +24,7 @@ from nagasim.core.network import normalise_rotation
 from nagasim.core.quantities import field_factor, param, to_base
 from nagasim.core.sim_classes import spawn_entity
 from nagasim.core.timeunits import conversion_factor
+from nagasim.core.utils import is_number
 
 log = logging.getLogger(__name__)
 
@@ -188,7 +189,7 @@ def read_zones(spec) -> tuple[float, int]:
     if not isinstance(spec, dict) or set(spec) != {"width", "count"}:
         raise ValueError("zones must be {width, count}")
     width, count = spec["width"], spec["count"]
-    if not _number(width) or not width > 0:
+    if not is_number(width) or not width > 0:
         raise ValueError("zones width must be above 0")
     if isinstance(count, bool) or not isinstance(count, int) or count < 1:
         raise ValueError("zones count must be a whole number of 1 or more")
@@ -214,16 +215,12 @@ def _scaled_piece(piece, k):
     """A path piece from the belt's unit to the model's (parse_path checks it after)."""
     if not isinstance(piece, dict) or len(piece) != 1:
         return piece
-    if "straight" in piece and _number(piece["straight"]):
+    if "straight" in piece and is_number(piece["straight"]):
         return {"straight": piece["straight"] * k}
     arc = piece.get("arc")
-    if isinstance(arc, dict) and _number(arc.get("radius")):
+    if isinstance(arc, dict) and is_number(arc.get("radius")):
         return {"arc": {**arc, "radius": arc["radius"] * k}}
     return piece
-
-
-def _number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _start(position, rotation):
@@ -239,7 +236,6 @@ def check_params(problems: list, name: str, params: dict, at: str, layout: dict)
     (D1790): what the run refuses when it is built."""
     from nagasim.core.conveyor_path import parse_path
     from nagasim.core.problems import problem
-    from nagasim.core.utils import is_number
 
     def fault(case, text, where):
         problems.append(problem("E_FLOWBELT", f"{name}: {text}", f"{at}/{where}", block=name,
@@ -310,6 +306,17 @@ def rename_refs(params: dict, names: dict, keep=None) -> dict:
     return params if out == control else {**params, "control": out}
 
 
+# A flow belt's lanes across, not a conveyor's zones along (D1765): both keys or none.
+ZONES_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "width": {"type": "number", "exclusiveMinimum": 0,
+                  "description": "The belt's width, in the unit of `length`."},
+        "count": {"type": "integer", "minimum": 1,
+                  "description": "Lanes across, lane 1 on the right looking downstream."}},
+    "dependentRequired": {"width": ["count"], "count": ["width"]},
+    "additionalProperties": False}
+
 SPEC = BlockSpec(
     type_name="FLOWBELT", cls=FlowBelt,
     params=(
@@ -353,7 +360,7 @@ SPEC = BlockSpec(
                   description="{\"width\", \"count\"}: the belt's width (unit of `length`) "
                               "cut into lanes across, for missed products by zone, zone 1 on "
                               "the right looking downstream. Empty: no zone table.",
-                  quantity="none"),
+                  quantity="none", schema=ZONES_SCHEMA),
     ),
     factory=lambda env, block: FlowBelt(env, block),
     family="move",

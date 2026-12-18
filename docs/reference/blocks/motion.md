@@ -43,7 +43,8 @@ The `motion_summary` frame breaks the cycle time down by segment kind and report
 | `priority` | int | `0` |  |  |  | Lower draws first when the resource's queue is contested. One number for the block (an entity attribute is not read): to rank entity types, route each to its own block on the shared resource. |
 | `quantity` | int | `1` |  | count |  | Number of resource units requested/released. |
 | `resource_name` | str | `''` |  |  |  | Name of the resource or resource set; required unless action is "Delay" or a worker_fleet does the work alone. |
-| `setup` | str | `''` |  | time | `setup_unit` | Sequence-dependent setup time: an expression charged after the seize when this block's resource changes over, e.g. TABLE("Setups", previous_key, key). `previous_key` and `key` are in scope here only. Empty = no setup. |
+| `with_resources` | list | `[]` |  |  |  | Resources or resource sets seized together with resource_name, one unit of each: the seize takes them all in the same instant or waits holding none. A set gives one free member by its own rule. Releasing resource_name gives every unit of the group still held back; releasing a listed one alone frees only it. One unit each (quantity 1), no preemption. |
+| `setup` | str | `''` |  | time | `setup_unit` | Sequence-dependent setup time: an expression charged before the service (after the seize, if any) when the job's key differs from the previous job's at this block, e.g. TABLE("Setups", previous_key, key). `previous_key` and `key` are in scope here only. Empty = no setup. |
 | `setup_unit` | str | `'base'` |  |  |  | Unit of `setup`: "base" (the model's) or one of its quantity's units. |
 | `setup_key` | str | `''` |  |  |  | Expression identifying what a job is set up for; empty uses the entity type. A setup is charged only when it differs from the previous job's key at this block. |
 | `initial_key` | str | `''` |  |  |  | What the resource is already set up for at time 0; empty means the first job is charged no setup. |
@@ -119,9 +120,9 @@ print(results["motion_summary"].round(2).to_string(index=False))
 
 ## Used in
 
-Bundled models: [Robot cell against manual assembly](../../gallery/manufacturing.md), [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md), [Palletizing line](../../gallery/manufacturing.md).
+Bundled models: [Robot cell against manual assembly](../../gallery/manufacturing.md), [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md), [Palletizing line](../../gallery/manufacturing.md), [Robot test line (test rooms, temperature machines, mobile cobots)](../../gallery/manufacturing.md).
 
-Guides: [Motion cycles](../../modelling-guide/motion.md), [Mobile cobots: machine tending](../../modelling-guide/tending.md), [Digital twin](../../digital-twin.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md).
+Guides: [Motion cycles](../../modelling-guide/motion.md), [Mobile cobots: machine tending](../../modelling-guide/tending.md), [Digital twin](../../digital-twin.md), [How do I build a manual task time from its elements?](../../how-to/recipes/labour-elements.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md).
 
 ## See also
 

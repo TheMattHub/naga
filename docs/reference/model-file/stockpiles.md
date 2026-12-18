@@ -45,7 +45,7 @@ m = nb.Model(stockpiles={'source': 'create_1', 'keys': ['long', 'short', 'long']
 
 ## Used in
 
-No bundled model or guide uses it yet.
+Bundled models: [Coil yard with a gantry crane](../../gallery/logistics.md).
 
 ## See also
 

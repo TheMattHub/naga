@@ -257,7 +257,7 @@ def test_agent_tools_set_sd_settings_min_null_and_biflow(tmp_path):
     assert "error" not in result, result
     result = T.call("set_sd_settings", model="m", dt=0.1, method="rk4")
     assert result["sd"] == {"dt": 0.1, "method": "rk4"}
-    listed = T.call("list_continuous", model="m")
+    listed = T.call("list_records", model="m", section="continuous")
     assert listed["sd"] == {"dt": 0.1, "method": "rk4"}
     assert listed["levels"][0]["min"] is None and listed["flows"][0]["biflow"] is True
     assert T.call("set_sd_settings", model="m", dt=None)["sd"] is None
@@ -468,7 +468,7 @@ def test_agent_tools_edit_auxiliaries_and_delays(tmp_path):
     result = T.call("upsert_record", model="m", section="delays", record={
         "name": "lag", "input": 'AUX("g")', "delay_time": 2, "kind": "pipeline"})
     assert result["record"] == "lag" and "error" not in result, result
-    listed = T.call("list_continuous", model="m")
+    listed = T.call("list_records", model="m", section="continuous")
     assert listed["auxiliaries"] == [{"name": "g", "expr": '0.1 * LEVEL("A")'}]
     assert listed["delays"] == [{"name": "lag", "input": 'AUX("g")', "delay_time": 2,
                                  "kind": "pipeline"}]
@@ -478,4 +478,4 @@ def test_agent_tools_edit_auxiliaries_and_delays(tmp_path):
     T.call("remove_record", model="m", section="auxiliaries", key="g")
     assert "E_AUX_UNKNOWN" in {p["code"] for p in T.call("validate_model", model="m")["problems"]}
     T.call("remove_record", model="m", section="delays", key="lag")
-    assert T.call("list_continuous", model="m")["delays"] == []
+    assert T.call("list_records", model="m", section="continuous")["delays"] == []

@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 
 from nagasim.core.problems import problem
+from nagasim.core.utils import is_number
 
 __all__ = ["MAX_LAYERS", "validate_stockpiles", "pile_keys", "landings", "stays", "pile_of"]
 
@@ -33,10 +34,6 @@ _FIELDS = {"source", "keys", "max_layers", "areas"}
 _AREA_FIELDS = {"block", "label", "label_at", "colour", "piles", "keys", "source"}
 _PILE_FIELDS = {"key", "rect", "label"}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
-
-
-def _num(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def validate_stockpiles(layout: dict, problems: list) -> None:
@@ -96,7 +93,7 @@ def validate_stockpiles(layout: dict, problems: list) -> None:
         if "label" in area and not isinstance(area["label"], str):
             bad("label must be a string", f"{path}/label")
         at = area.get("label_at")
-        if at is not None and not (isinstance(at, list) and len(at) == 2 and all(map(_num, at))):
+        if at is not None and not (isinstance(at, list) and len(at) == 2 and all(map(is_number, at))):
             bad("label_at must be [x, y] in metres", f"{path}/label_at")
         if "colour" in area and not (isinstance(area["colour"], str) and _HEX.match(area["colour"])):
             bad("colour must be a \"#RRGGBB\" colour", f"{path}/colour")
@@ -112,7 +109,7 @@ def validate_stockpiles(layout: dict, problems: list) -> None:
             for field in sorted(set(pile) - _PILE_FIELDS):
                 bad(f"unknown pile field '{field}'", f"{where}/{field}")
             rect = pile.get("rect")
-            if not (isinstance(rect, list) and len(rect) == 4 and all(map(_num, rect))
+            if not (isinstance(rect, list) and len(rect) == 4 and all(map(is_number, rect))
                     and rect[0] < rect[2] and rect[1] < rect[3]):
                 bad("a pile's rect must be [x0, y0, x1, y1] with x0 < x1 and y0 < y1",
                     f"{where}/rect")

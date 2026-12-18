@@ -40,6 +40,7 @@ A finite `queue_capacity` limits the places in the block's own queue. The `resou
 | `priority` | int | `0` |  |  |  | Lower draws first when the resource's queue is contested. One number for the block (an entity attribute is not read): to rank entity types, route each to its own block on the shared resource. |
 | `quantity` | int | `1` |  | count |  | Number of resource units requested. |
 | `resource_name` | str | `''` | yes |  |  | Name of the resource or resource set to seize. |
+| `with_resources` | list | `[]` |  |  |  | Resources or resource sets seized together with resource_name, one unit of each: the seize takes them all in the same instant or waits holding none. A set gives one free member by its own rule. Releasing resource_name gives every unit of the group still held back; releasing a listed one alone frees only it. One unit each (quantity 1), no preemption. |
 | `queue_capacity` | int | `0` |  | count |  | Places in this block's own input queue. 0 (the default) is an unlimited queue; with a positive value a part takes a place on arrival and frees it when it seizes, so an upstream machine with nowhere to put its finished part stays blocked. |
 | `hold_until_space` | bool | `False` |  |  |  | Blocking BEFORE service: after seizing, do not start the job until the downstream space has a free place, and reserve it for this part. The station waits idle (reported as Blocked %). Needs a downstream BUFFER with capacity > 0 or a SEIZE/PROCESS with queue_capacity > 0. Off (the default) is blocking AFTER service. |
 | `space_of` | str | `''` |  |  |  | Which block's space `hold_until_space` reserves in; empty = the target of this block's first outgoing link. The part must reach that block. |
@@ -68,8 +69,10 @@ A check of the model reports these about this block:
 | `E_BUFFER_CAPACITY` | A BUFFER's capacity, or a SEIZE/PROCESS queue_capacity, is negative. |
 | `E_HOLD_SPACE_TARGET` | hold_until_space is set but the block it reserves in (space_of, or the first link's target) is not a BUFFER with capacity > 0 or a SEIZE/PROCESS with queue_capacity > 0. |
 | `E_RESOURCE_UNKNOWN` | A SEIZE/PROCESS/RELEASE block's resource_name names no declared resource or resource set. |
+| `E_SEIZE_TOGETHER` | A seize together (SEIZE/PROCESS with_resources) the engine cannot serve: two names that can give the same unit, a fleet or a non-FIFO unit, quantity above 1, preemption, a PROCESS action that seizes nothing; or, elsewhere in the model, a block that preempts a grouped unit or initial_state entities. |
 | `E_WORKER_FLEET` | A SEIZE/PROCESS worker_fleet names no fleet of kind "worker". |
 | `E_WORKER_NO_NODE` | A SEIZE/PROCESS with worker_fleet sits on no network node. |
+| `W_FAILURE_INTERRUPT` | A failure with interrupt leave or hold on a resource a SEIZE block takes: a job holding it outside a PROCESS service is not interrupted. |
 | `W_QUEUE_LEAVE_LINK_UNUSED` | A SEIZE/PROCESS has a second outgoing link but neither balk_if nor renege_after, so nothing ever takes it. |
 
 ## Example
@@ -98,7 +101,7 @@ print(round(results.kpi("resource/Operator/Time in Queue Avg"), 2), "time units 
 
 ## Used in
 
-Bundled models: [Berth: shore power](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Make-to-order line (library assets)](../../gallery/manufacturing.md) and 7 more.
+Bundled models: [Berth: shore power](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Hub day: turnaround workload (crews, ground equipment, on-time departures)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Make-to-order line (library assets)](../../gallery/manufacturing.md) and 8 more.
 
 Guides: [Resources, sets and queue disciplines](../../modelling-guide/resources-queues.md), [Digital twin](../../digital-twin.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Mobile cobots: machine tending](../../modelling-guide/tending.md), [Coming from AnyLogic](../../coming-from/anylogic.md) and 8 more.
 

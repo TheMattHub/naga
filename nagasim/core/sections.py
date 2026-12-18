@@ -166,6 +166,12 @@ SECTIONS: tuple[Section, ...] = (
     _record("chargers", "charger", "Chargers and battery-swap stations at network nodes, used "
             "by fleets that declare a `battery`.", overridable=True, tab="Chargers",
             validate="nagasim.core.chargers:validate_chargers", **_CONT),
+    # D2116: continuous like chargers -- an asset's aisle clones under `scoped.storage`, its
+    # `$` crane, nodes and stock level per instance, and the template leaves the layout.
+    _record("storage", "aisle", "Storage aisles: a rack of bays, levels and slots served by one "
+            "crane fleet between an input/output node and the rack node, with the storage rule "
+            "that picks a slot.", overridable=True, tab="Storage",
+            validate="nagasim.core.storagemap:validate_storage", **_CONT),
     # auxiliaries/delays overridable: a DOE factor on an SD model has no block,
     # "auxiliaries.k.expr" IS the parameter (a number there stringifies fine).
     _record("auxiliaries", "auxiliary", 'Named expressions read by AUX("name"), evaluated on '
@@ -276,6 +282,7 @@ _FAMILY_OF_TAB = {
     "Data sources": "Data", "Bindings": "Data", "Initial state": "Data", "Dashboard": "Data",
     "Fleets": "Logistics", "Chargers": "Logistics", "Motion profiles": "Logistics",
     "Robots": "Logistics", "Pallet patterns": "Logistics", "Safety zones": "Logistics",
+    "Storage": "Logistics",
     "Stocks": "Dynamics", "Conversions": "Dynamics", "Agents": "Dynamics",
     "Costs": "Money", "Investment": "Money",
 }

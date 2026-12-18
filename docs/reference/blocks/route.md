@@ -91,11 +91,11 @@ print(round(results.kpi("system/Avg Throughput Time"), 2), "time units from star
 
 ## Used in
 
-Bundled models: [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Job shop (routed, per-product sequences)](../../gallery/manufacturing.md), [Job shop with MES digital twin](../../gallery/manufacturing.md), [Orders, due dates and tardiness](../../gallery/manufacturing.md), [Order shop ranked by priority](../../gallery/manufacturing.md), [Emergency department: bedside scan (film template)](../../gallery/services.md) and 1 more.
+Bundled models: [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Job shop (routed, per-product sequences)](../../gallery/manufacturing.md), [Job shop with MES digital twin](../../gallery/manufacturing.md), [Orders, due dates and tardiness](../../gallery/manufacturing.md), [Order shop ranked by priority](../../gallery/manufacturing.md), [Test plant (push against CONWIP release)](../../gallery/manufacturing.md) and 2 more.
 
 Guides: [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Model file format](../../model-file-format.md), [Coming from Arena](../../coming-from/arena.md), [Event log to model](../../event-log-to-model.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md), [Planning and scheduling](../../modelling-guide/planning.md) and 1 more.
 
 ## See also
 
 - [All blocks](index.md), [KPI reference](../kpis.md), [Model file keys](../schema.md), [Model file format](../../model-file-format.md)
-- Same family (control): [DECIDE](decide.md), [HOLD](hold.md), [LOGIC](logic.md), [SEND](send.md), [SIGNAL](signal.md)
+- Same family (control): [DECIDE](decide.md), [HOLD](hold.md), [LOGIC](logic.md), [LOT_DISPATCH](lot-dispatch.md), [SEND](send.md), [SIGNAL](signal.md)

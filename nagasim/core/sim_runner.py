@@ -120,6 +120,13 @@ def reset_statistics(env, t: float) -> None:
     from creation_time / deletion_time.
     """
     env.ctx.live_entities.wip.reset(t)              # Avg WIP (D683)
+    for level in (env.ctx.live_entities.by_type or {}).values():    # WIP per type (D1982)
+        level.reset(t)
+    for station in (env.ctx.station_kpis or {}).values():           # D1983, D1984
+        station.reset(t)
+    for dispatcher in env.ctx.plate_dispatchers:                    # plates in use (D1988)
+        for level in dispatcher.plates_in_use.values():
+            level.reset(t)
     for res in env.ctx.resource_manager.all().values():
         res.reset_stats(t)
     for store in env.ctx.store_manager.all():

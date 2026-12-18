@@ -1,7 +1,7 @@
 """`apply_edits`: many model edits in one call, one undo entry and one validation (D1451).
 
 Each edit of the batch runs through `core.call` exactly as a single call would, with the
-whole-model validation of `_open`/`_edit_result` deferred (`core._DEFERRED`); the batch checks
+whole-model validation of `open_document`/`edit_result` deferred (`core._DEFERRED`); the batch checks
 the model once before and once after. That is what keeps a build of thousands of pieces linear
 instead of quadratic.
 """
@@ -11,7 +11,7 @@ import json
 from itertools import islice
 
 from . import core
-from .core import EDIT, ToolError, _document_args, _edit_result, _open, tool
+from .core import EDIT, ToolError, document_args, edit_result, open_document, tool
 
 __all__ = ["BATCHABLE", "MAX_EDITS", "apply_edits"]
 
@@ -23,8 +23,7 @@ BATCHABLE = frozenset({
     "add_block", "update_block", "remove_blocks", "connect", "disconnect", "reorder_branches",
     "set_resources", "set_calendar", "set_entity_types", "set_simulation_settings",
     "set_sd_settings", "set_model_info", "auto_layout", "place_piece", "place_feeder",
-    "place_transfer", "upsert_record", "remove_record", "upsert_node", "remove_node",
-    "upsert_segment", "remove_segment", "upsert_scenario"})
+    "place_transfer", "upsert_record", "remove_record", "upsert_scenario"})
 
 # Bounds one answer and one rollback snapshot; a generator sends larger builds in chunks.
 MAX_EDITS = 1000
@@ -87,7 +86,7 @@ def _checked(model: str, edits: list) -> list[tuple[str, str, dict]]:
     return out
 
 
-_document_args("apply_edits",
+document_args("apply_edits",
                model="Workspace model name.",
                edits='The edits in order, each {"tool": "<tool name>", "args": {...}} as that tool '
                      f'takes them; at most {MAX_EDITS:,}.')
@@ -114,11 +113,11 @@ def apply_edits(model: str, edits: list[dict]) -> dict:
     Batchable: add_block, update_block, remove_blocks, connect, disconnect, reorder_branches,
     set_resources, set_calendar, set_entity_types, set_simulation_settings, set_sd_settings,
     set_model_info, auto_layout, place_piece, place_feeder, place_transfer, upsert_record,
-    remove_record. Also the path network and scenarios: upsert_node, remove_node,
-    upsert_segment, remove_segment, upsert_scenario. At most {max} edits per call.
+    remove_record (the path network too: sections network.nodes, network.segments). Also
+    upsert_scenario. At most {max} edits per call.
     """
     steps = _checked(model, edits)
-    doc, before = _open(model)
+    doc, before = open_document(model)
     added: list[str] = []
     looks: dict[str, dict] = {}
     token = core._DEFERRED.set(True)
@@ -142,5 +141,5 @@ def apply_edits(model: str, edits: list[dict]) -> dict:
         return _refusal(failed.index, failed.name, failed.error)
     finally:
         core._DEFERRED.reset(token)
-    return _edit_result(doc, before, {"applied": len(steps), "added": added,
+    return edit_result(doc, before, {"applied": len(steps), "added": added,
                                       **({"looks": looks} if looks else {})})

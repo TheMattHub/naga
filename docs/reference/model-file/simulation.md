@@ -28,7 +28,7 @@ A scenario is a list of overrides applied in order to the base model. An overrid
 | `time_limit` | number or null |  |  | time (`time_unit`) | Run length in base time units; null/0 means "run until the model drains", which only works for a model that can drain. |
 | `warmup` | number |  | `0.0` | time (`time_unit`) | Statistics are reset at this time. |
 | `replications` | integer |  | `1` | count | How many independent runs to make, each with its own seed. |
-| `deterministic` | boolean |  | `false` |  | Deterministic run mode: every distribution samples its mean, DECIDE-by-chance uses largest-remainder allocation, a failure's TTF/TTR use their mean, and replications are forced to 1. A mean-value model, not a fluid limit; agent-based and system-dynamics parts are unaffected. |
+| `deterministic` | boolean |  | `false` |  | Deterministic run mode: every distribution samples its mean, DECIDE-by-chance uses largest-remainder allocation and a failure's TTF/TTR use their mean. A storage rule picks its median slot and replications are forced to 1. A mean-value model, not a fluid limit; agent-based and system-dynamics parts are unaffected. |
 | `time_unit` | choice |  | `"minutes"` |  | The model's BASE unit; every duration without its own unit is already in it. One of `milliseconds`, `seconds`, `minutes`, `hours`, `days`, `weeks`, `months`, `years`. |
 | `length_unit` | choice |  | `"meters"` |  | The model's length unit: default unit of new length fields and of reported lengths. One of `millimeters`, `centimeters`, `meters`, `kilometers`. |
 | `currency` | string |  | `"EUR"` |  | Cost label only; never enters the arithmetic. |
@@ -64,7 +64,7 @@ m = nb.Model(simulation={'time_limit': 480, 'warmup': 60, 'replications': 10, 't
 
 ## Used in
 
-Bundled models: [Boids flock (continuous, heading)](../../gallery/agent-based.md), [Nagel-Schreckenberg traffic (ring)](../../gallery/agent-based.md), [Schelling segregation (grid)](../../gallery/agent-based.md), [SIR on a small-world network](../../gallery/agent-based.md), [Sugarscape with regrowth (grid, patches)](../../gallery/agent-based.md), [Wolf-Sheep predation with grass (grid)](../../gallery/agent-based.md) and 61 more.
+Bundled models: [Boids flock (continuous, heading)](../../gallery/agent-based.md), [Nagel-Schreckenberg traffic (ring)](../../gallery/agent-based.md), [Schelling segregation (grid)](../../gallery/agent-based.md), [SIR on a small-world network](../../gallery/agent-based.md), [Sugarscape with regrowth (grid, patches)](../../gallery/agent-based.md), [Wolf-Sheep predation with grass (grid)](../../gallery/agent-based.md) and 63 more.
 
 Guides: [Agent-based modelling](../../agent-based-modelling.md), [Coming from SimPy](../../coming-from/simpy.md), [Python API](../../python-api.md), [Model file format](../../model-file-format.md), [Dates and calendars](../../modelling-guide/dates-and-calendars.md), [Quick start](../../quickstart.md) and 1 more.
 

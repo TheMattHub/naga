@@ -185,9 +185,19 @@ def _checklist_options(study: dict, folder: Path, facts: dict, step_cost: str) -
             out.append(option(kind, c["title"], why + " Put the alternatives in the model as scenarios.",
                               "study_step", {}, step_cost, needs=["layout", "note"], gap=gap))
         elif item == "validation" and facts["layout"] and _queue(facts["layout"]):
-            out.append(option(kind, "Check the model against the queue formula", why, "study_validate",
-                              {"kind": "queue_formula"}, "10 replications at 100 times the run length",
-                              gap=gap))
+            factor = study_mod.run_longer(study, facts["layout"])
+            if factor and factor > study_mod.VALIDATE_FACTOR_CAP:     # #2341: the tool's cap is reached
+                out.append(option(kind, "Lengthen the model's run, then validate again", why + (
+                    f" The interval needs about {factor:g} times the run length; study_validate runs "
+                    f"at most {study_mod.VALIDATE_FACTOR_CAP}, so raise simulation.time_limit about "
+                    f"{_g(factor / study_mod.VALIDATE_FACTOR_CAP)} times, but only in a steady-state study, "
+                    "where the question does not fix the run length; otherwise ask the person."),
+                    "study_step", {}, step_cost, needs=["layout", "note"], gap=gap))
+                continue
+            args = {"kind": "queue_formula", **({"length_factor": factor} if factor else {})}
+            out.append(option(kind, "Check the model against the queue formula", why, "study_validate", args,
+                              f"10 replications at {factor or study_mod.VALIDATE_FACTOR:g} times the run "
+                              "length", gap=gap))
         elif item == "validation":      # D1234: an assistant's record does not pass it (#1805)
             out.append(option(kind, c["title"], why + " The assistant's own record reads \"reported, not "
                               "checked\"; the person must confirm it.", "study_update", {},

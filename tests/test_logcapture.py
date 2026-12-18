@@ -317,7 +317,7 @@ def unchecked(monkeypatch):
     """As tests/test_run_problems.py: what the validator refuses is let through."""
     from nagasim.core import graph_model
     monkeypatch.setattr(graph_model, "fatal_problems", lambda structured: [])
-    monkeypatch.setattr(runs, "_runnable_layout", lambda doc, model, then="": doc.to_layout())
+    monkeypatch.setattr(runs, "runnable_layout", lambda doc, model, then="": doc.to_layout())
 
 
 def _with_scenario(doc):

@@ -727,13 +727,28 @@ class ModelDocument:
         probs = schema.validate_model_structured(self.to_layout())
         # #1751: what load moved off the layout (D1193) is still warned about.
         probs += _top_level_problems({**self.kept, "info": {"written_by": self.written_by}})
-        if self.background:
+        if self.background and self.background.get("path"):
             path = self.background_abs_path()
-            if path is not None and not path.exists():
+            # #2365, #2369: stat-ing a UNC path opens an SMB connection (#268); one on another
+            # share than the model's is reported and never checked.
+            if path is None:
+                probs.append(schema.problem(
+                    "W_BACKGROUND_MISSING",
+                    f"background image is on a network share outside the model's folder: "
+                    f"{self.background.get('path')}",
+                    fields={"case": "network", "path": self.background.get("path")}))
+            elif not path.exists():
                 probs.append(schema.problem(
                     "W_BACKGROUND_MISSING",
                     f"background image not found: {self.background.get('path')}",
                     fields={"case": "missing", "path": self.background.get("path")}))
+            elif str(path).replace("/", "\\").startswith("\\\\"):
+                # D2133: the editor draws it, but a page or export reads local files only (#2098).
+                probs.append(schema.problem(
+                    "W_BACKGROUND_MISSING",
+                    f"background image is on a network share; pages and exports leave it out: "
+                    f"{self.background.get('path')}",
+                    fields={"case": "share", "path": self.background.get("path")}))
         return probs
 
     # -- grouped undo -------------------------------------------------------
@@ -2252,13 +2267,30 @@ class ModelDocument:
                 return rel.replace(os.sep, "/")
         return str(p)
 
+    def model_file_path(self, path) -> Path | None:
+        """A file the model names (its floor plan, an entity's icon) as
+        `resolve_relative_path` gives it, or None when it is on a network
+        share outside the model's own folder (`netguard.network_path_outside`,
+        #2369): every read of such a file goes through here, so none touches
+        that share. The stored text and the joined path are both checked, as
+        Windows reads more spellings as UNC than pathlib does (#2365)."""
+        # Lazy: a locked presenter start must not import the network guard.
+        from nagasim import netguard
+
+        resolved = self.resolve_relative_path(path)
+        folder = self.path.parent if self.path is not None else None
+        if any(netguard.network_path_outside(p, folder) for p in (str(path), str(resolved))):
+            return None
+        return resolved
+
     def background_abs_path(self) -> Path | None:
         """The background image's path resolved to an absolute filesystem
         path (it may be stored relative to the model file); None when there
-        is no background or no path in it."""
+        is no background or no path in it, or the file is on another
+        network share (`model_file_path`)."""
         if not self.background or not self.background.get("path"):
             return None
-        return self.resolve_relative_path(self.background["path"])
+        return self.model_file_path(self.background["path"])
 
     def _normalize_background_path(self, path) -> str:
         return self.normalize_relative_path(path)

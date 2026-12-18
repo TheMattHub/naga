@@ -58,7 +58,7 @@ m = nb.Model(annotations=[{'id': 'note_1', 'kind': 'text', 'position': [0, 100],
 
 ## Used in
 
-Bundled models: [Wolf-Sheep predation with grass (grid)](../../gallery/agent-based.md), [SIR epidemic (agents)](../../gallery/agent-based.md), [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Lost-sales inventory with a replenishment policy](../../gallery/supply-chain.md), [Bass diffusion](../../gallery/system-dynamics.md) and 1 more.
+Bundled models: [Wolf-Sheep predation with grass (grid)](../../gallery/agent-based.md), [SIR epidemic (agents)](../../gallery/agent-based.md), [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Test plant (push against CONWIP release)](../../gallery/manufacturing.md), [Lost-sales inventory with a replenishment policy](../../gallery/supply-chain.md) and 2 more.
 
 Guides: [Model file format](../../model-file-format.md), [Submodels](../../modelling-guide/submodels.md), [Semantic diff](../../semantic-diff.md).
 

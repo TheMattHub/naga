@@ -447,3 +447,17 @@ def test_playback_draws_a_non_accumulating_stand_halted():
     stand, back = _belt_rows(doc, 8.0, 11.0)
     assert stand == [(pytest.approx(4.0), "handover"), (pytest.approx(3.0), "halted")]
     assert (pytest.approx(2.0), "ride") in back
+
+
+# -- #2334: a summary reads the belt at the window's end, not at the last event --------
+
+def test_a_reversible_belts_dieback_length_does_not_depend_on_the_log_level():
+    """The `_queue_line` belt's parts queue behind a blocked end, so they stand. A limit between
+    events leaves the clock at the last event at kpi level (no sampler event near the limit),
+    and the standing parts must still be counted up to the limit, as in a full run."""
+    model = _queue_line(True)
+    model["simulation"]["time_limit"] = 6.3
+    got = {level: api.run_model(copy.deepcopy(model), replications=1, keep_empty=True, **extra)
+           ["conveyor_flow"].set_index("Conveyor").loc["belt", "Dieback Length"]
+           for level, extra in (("full", {}), ("kpi", {"log_level": "kpi"}))}
+    assert got["full"] > 0 and got["kpi"] == pytest.approx(got["full"], abs=1e-12), got

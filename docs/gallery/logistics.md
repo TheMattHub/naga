@@ -3,7 +3,7 @@
 
 # Logistics
 
-8 of the bundled models. The numbers are from a run made when this page was generated: see [how](index.md#how-the-numbers-are-made).
+9 of the bundled models. The numbers are from a run made when this page was generated: see [how](index.md#how-the-numbers-are-made).
 
 ## Belt with stops, a divert and a merge
 
@@ -44,6 +44,40 @@ flowchart LR
 | `system/Avg Throughput Time` | 3.12 | 1.6 |
 | `system/Avg Queue Length` | 0.72 | 0.12 |
 | `system/Avg Resource Usage %` | 60.1 | 2 |
+
+## Coil yard with a gantry crane
+
+Coils from a rolling mill are lifted by one gantry crane into a hot or a cold store, where they wait, and two trucks then load them. The `cranes` section draws the crane's lifts and the `stockpiles` section stacks each store as two piles by coil width; both are layout only, so the run reads the lift times from the two links and nothing else. Real scale: a 44 m by 46 m yard.
+
+```console
+naga run coil_yard_cranes
+```
+
+```mermaid
+flowchart LR
+    b0["Mill (CREATE)"]
+    b1["Inbound bay (DECIDE)"]
+    b2["Hot coil store (DELAY)"]
+    b3["Cold coil store (DELAY)"]
+    b4["Dispatch (PROCESS)"]
+    b5["Shipped (DISPOSE)"]
+    b0 --> b1
+    b1 --> b2
+    b1 --> b3
+    b2 --> b4
+    b3 --> b4
+    b4 --> b5
+```
+
+3 replications, seed 0:
+
+| KPI | Mean | 95% half-width |
+|---|---|---|
+| `system/Total Entities Completed` | 252 | 10 |
+| `system/Avg Throughput Time` | 92.4 | 3.3 |
+| `system/Avg Queue Length` | 0.0812 | 0.037 |
+| `system/Avg Resource Usage %` | 45.8 | 1.2 |
+| `system/Total Cost` | 2,880 | 33 |
 
 ## Conveyor line with a sorter, a transfer and a two-way chain
 
@@ -328,7 +362,7 @@ flowchart LR
 
 ## Order-driven warehouse (library assets)
 
-An order-driven warehouse built from library assets: inbound trucks, a receiving dock, forklifts putting pallets away into two pallet-rack zones that HOLD them as stock, customer orders drawing that stock with backorders when it is short, order picking, belt conveyors on the floor that carry each picked order to the outbound dock, and that dock consolidating truck loads. Inbound and outbound are two entity streams that meet at each zone's level; each asset brought its own network node when it was placed, and the aisles and the conveyors are the only geometry drawn by hand.
+An order-driven warehouse built from library assets: inbound trucks, a receiving dock, forklifts putting pallets away into two pallet-rack zones that HOLD them as stock, customer orders drawing that stock with backorders when it is short, order picking, belt conveyors on the floor that carry each picked order to the outbound dock, and that dock consolidating truck loads. Inbound and outbound are two entity streams that meet at each zone's level; each asset brought its own network node when it was placed, and the aisles and the conveyors are the only geometry drawn by hand. It is the template to start a warehouse from: its inputs are marked as assumed with where each comes from, and a back aisle past the pick faces gives the forklifts a second way round.
 
 ```console
 naga run warehouse_library --replications 3
@@ -352,6 +386,11 @@ flowchart LR
     b13["outbound_belt (CONVEYOR)"]
     b14["rack_A (SUBMODEL)"]
     b15["rack_B (SUBMODEL)"]
+    b16["tote_aisle (SUBMODEL)"]
+    b17["to_gtp (SUBMODEL)"]
+    b18["gtp (SUBMODEL)"]
+    b19["back_to_aisle (SUBMODEL)"]
+    b20["orders_totes (SUBMODEL)"]
     b0 --> b2
     b1 --> b2
     b2 --> b10
@@ -365,19 +404,25 @@ flowchart LR
     b7 --> b12
     b8 --> b13
     b13 --> b9
+    b16 --> b17
+    b17 --> b18
+    b18 --> b19
+    b19 --> b16
+    b20 --> b16
 ```
 
 3 replications, seed 0:
 
 | KPI | Mean | 95% half-width |
 |---|---|---|
-| `system/Total Entities Completed` | 437 | 41 |
-| `system/Avg Throughput Time` | 44.2 | 23 |
-| `system/Avg Queue Length` | 6.04 | 1.3 |
-| `system/Avg Resource Usage %` | 45.8 | 2.2 |
+| `system/Total Entities Completed` | 739 | 65 |
+| `system/Avg Throughput Time` | 27.5 | 14 |
+| `system/Avg Queue Length` | 7.17 | 0.99 |
+| `system/Avg Resource Usage %` | 44.6 | 2.1 |
 | `user/pick_zone_A/Log fill rate` | 0.977 | 0.077 |
-| `user/pick_zone_A/Log backorder time` | 0.243 | 0.9 |
+| `user/pick_zone_A/Log backorder time` | 0.246 | 0.91 |
 | `user/pick_b/Log fill rate` | 0.807 | 0.83 |
-| `level/zone_a/Log Zone stock/Average` | 12.8 | 9.6 |
+| `level/zone_a/Log Zone stock/Average` | 12.8 | 9.7 |
 | `level/zone_b/Log Zone stock/Average` | 29.6 | 54 |
-| `system/Total Cost` | 1,060 | 13 |
+| `level/tote_aisle/Log Rack stock/Average` | 198 | 0.21 |
+| `system/Total Cost` | 1,370 | 13 |

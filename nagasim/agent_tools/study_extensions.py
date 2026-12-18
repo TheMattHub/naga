@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from nagasim import studyextensions as ext
 
-from .core import ToolError, _document_args, tool
+from .core import ToolError, document_args, tool
 from .study import _ID, _linked, _open, _read_layout, _sid, _study_errors
 
-_document_args("study_extensions", study=_ID,
+document_args("study_extensions", study=_ID,
                apply="Name of the module to add (shifts, failures, arrival_peak); omit to list the verified candidates.",
                params="Optional parameters of the module, e.g. {\"mtbf\": 200}.")
 

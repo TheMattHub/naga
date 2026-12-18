@@ -273,7 +273,7 @@ def test_tool_names_are_snake_case_verbs():
              "debug",           # debug_run, debug_inspect: the names the 7.5 spec uses
              "study",          # the study_* tools
              "find",            # find_tool
-             "robot",           # robot_spec_schema, robot_from_datasheet, robot_from_mesh: the names the robotics plan uses
+             "robot",           # robot_spec_schema, robot_from_datasheet: the names the robotics plan uses
              "what",            # what_if: the question the spec names
              "check",           # check_draft
              "generate",        # generate_pallet_layer: the name the palletizing plan uses
@@ -294,7 +294,7 @@ def test_unknown_tools_and_bad_arguments_answer_with_structured_errors(ws):
     assert T.call("no_such_tool")["error"]["code"] == "E_UNKNOWN_TOOL"
     missing = T.call("get_model_summary", model="nope")["error"]
     assert missing["code"] == "E_UNKNOWN_MODEL" and missing["hint"]
-    bad_type = T.call("describe_block_type", type_name="NOPE")["error"]
+    bad_type = T.call("get_model_format", blocks=["NOPE"])["error"]
     assert bad_type["code"] == "E_UNKNOWN_BLOCK_TYPE" and "CREATE" in bad_type["hint"]
 
 
@@ -369,7 +369,7 @@ def test_run_model_bind_data_uses_the_bound_series_profile_at_run_time(ws, tmp_p
                             "enabled": True}])
 
     unbound = ok(T.call("run_model", model=model, bind_data=False))
-    assert unbound["system"]["Avg Throughput Time"]["mean"] == pytest.approx(0.0)
+    assert "system/Avg Throughput Time" in unbound["zero"]     # D2000: a zero is named, not valued
     # The model file itself is untouched -- no bulk CSV rows were written into it.
     assert ws.models[model].timeseries_inputs[0]["values"] == [0.0, 0.0]
 
@@ -392,7 +392,7 @@ def test_run_model_bind_data_still_refuses_a_network_source(ws):
                             "enabled": True}])
 
     bound = ok(T.call("run_model", model=model, bind_data=True))
-    assert bound["system"]["Avg Throughput Time"]["mean"] == pytest.approx(0.0)
+    assert "system/Avg Throughput Time" in bound["zero"]
 
 
 def test_answers_stay_small_on_the_job_shop_model(ws):
@@ -405,7 +405,9 @@ def test_answers_stay_small_on_the_job_shop_model(ws):
         "summary": T.call("get_model_summary", model="shop"),
         "json": T.call("get_model_json", model="shop"),
         "validate": T.call("validate_model", model="shop"),
-        "blocks": T.call("list_block_types"),
+        # D1993 folded list_block_types into get_model_format, whose overview (read once before the first
+        # file, and growing with each block type) is over the cap; the per-block answer is called repeatedly.
+        "blocks": T.call("get_model_format", blocks=["PROCESS", "DECIDE"]),
         "distributions": T.call("list_distributions"),
         "expressions": T.call("get_expression_help"),
         "run": T.call("run_model", model="shop"),
@@ -419,23 +421,26 @@ def test_answers_stay_small_on_the_job_shop_model(ws):
 
 def test_listing_summaries_are_full_sentences():
     # An assistant picks a block or distribution from these one-liners alone.
-    for b in ok(T.call("list_block_types"))["block_types"]:
-        assert len(b["summary"]) >= 40 and b["summary"].endswith("."), b
+    from nagasim.agent_tools.core import _first_sentence
+    from nagasim.core.block_registry import BLOCK_REGISTRY
+    for type_name, spec in BLOCK_REGISTRY.items():    # the summary get_model_format shows (D1993)
+        summary = _first_sentence(spec.cls.__doc__, 160)
+        assert len(summary) >= 40 and summary.endswith("."), type_name
     for d in ok(T.call("list_distributions"))["distributions"]:
         assert d["summary"].strip(), d
 
 
 def test_reference_tools_describe_the_live_registries():
-    types = {b["type"] for b in ok(T.call("list_block_types"))["block_types"]}
-    assert {"CREATE", "PROCESS", "DISPOSE", "DECIDE"} <= types
-    decide = ok(T.call("describe_block_type", type_name="DECIDE"))
-    assert decide["multi_output"] is True
-    assert {p["name"] for p in decide["params"]} >= {"mode", "probs", "conditions"}
+    overview = ok(T.call("get_model_format"))["format"]
+    assert all(t in overview for t in ("CREATE", "PROCESS", "DISPOSE", "DECIDE"))
+    decide = ok(T.call("get_model_format", blocks=["DECIDE"]))["format"]
+    assert decide.startswith("DECIDE (branches)")
+    assert all(f"\n  {p}=" in decide for p in ("mode", "probs", "conditions"))
 
     arrival = {d["name"] for d in ok(T.call("list_distributions", block_type="CREATE"))
                ["distributions"]}
     assert "Exponential" in arrival
-    assert ok(T.call("describe_distribution", name="Exponential"))["params"][0]["name"] == "rate"
+    assert "\n  rate=" in ok(T.call("get_model_format", distributions=["Exponential"]))["format"]
     assert "NQ" in {f["name"] for f in ok(T.call("get_expression_help"))["functions"]}
 
 
@@ -573,7 +578,7 @@ def test_an_agent_releases_orders_and_imports_an_order_book_from_csv(ws, tmp_pat
 # T.call path an agent uses, checking the "ok" result and the document change
 # it made (either in the result itself or read back through the tool surface).
 
-def test_list_continuous_and_conversions_and_remove_each_record(ws):
+def test_continuous_listing_and_conversions_and_remove_each_record(ws):
     model = "m"
     ok(T.call("new_model", name=model))
     ok(upsert(model, "levels", name="Tank", capacity=100.0))
@@ -582,7 +587,7 @@ def test_list_continuous_and_conversions_and_remove_each_record(ws):
     ok(upsert(model, "conversions", name="Digest",
               substrates=[{"name": "feed", "feed": "1.0", "yield": 200.0, "half_life": 60}]))
 
-    continuous = ok(T.call("list_continuous", model=model))
+    continuous = ok(T.call("list_records", model=model, section="continuous"))
     assert {lvl["name"] for lvl in continuous["levels"]} == {"Tank"}
     assert {flow["name"] for flow in continuous["flows"]} == {"Fill"}
     assert {s["name"] for s in continuous["timeseries_inputs"]} == {"Load"}
@@ -593,7 +598,7 @@ def test_list_continuous_and_conversions_and_remove_each_record(ws):
     assert ok(remove(model, "timeseries_inputs", "Load"))["removed"] == "Load"
     assert ok(remove(model, "conversions", "Digest"))["removed"] == "Digest"
 
-    after = ok(T.call("list_continuous", model=model))
+    after = ok(T.call("list_records", model=model, section="continuous"))
     assert after["levels"] == after["flows"] == after["timeseries_inputs"] == []
     assert records(model, "conversions") == []
 
@@ -628,9 +633,9 @@ def test_upsert_resource_and_fleet_accept_power_and_go_through_model_validation(
     bad_power = upsert(model, "resources", name="Server", capacity=1, power={"nope": 1.0})
     assert ok(bad_power)["introduced"][0]
 
-    ok(T.call("upsert_node", model=model, name="dock", x=0.0, y=0.0))
-    ok(T.call("upsert_node", model=model, name="station", x=10.0, y=0.0))
-    ok(T.call("upsert_segment", model=model, source="dock", target="station"))
+    ok(upsert(model, "network.nodes", name="dock", x=0.0, y=0.0))
+    ok(upsert(model, "network.nodes", name="station", x=10.0, y=0.0))
+    ok(upsert(model, "network.segments", **{"from": "dock", "to": "station"}))
 
     ok(upsert(model, "fleets", name="Ann", count=1, speed=2.0, home="dock",
               kind="worker", units=[{"name": "Ann", "skills": ["weld"]}], loads=1))
@@ -701,7 +706,7 @@ def test_record_tools_cover_every_record_section_and_refuse_the_rest(ws):
     description = T.TOOLS["list_records"].description
     for section in T.RECORD_TOOL_SECTIONS:
         assert section in description, section
-        assert ok(T.call("get_record_schema", section=section))["schema"]["type"] == "object"
+        assert ok(T.call("get_model_format", sections=[section]))["format"].startswith(section)
         assert records("m", section) == []
 
     bad = T.call("list_records", model="m", section="blocks")["error"]
@@ -724,26 +729,6 @@ def test_set_entity_types_replaces_the_entity_table(ws):
     # REPLACE, not merge: a second call with a different list drops the first.
     ok(T.call("set_entity_types", model=model, entities=[{"name": "TOTE"}]))
     assert [e["name"] for e in ws.models[model].entities] == ["TOTE"]
-
-
-def test_evaluate_policy_runs_the_built_in_controllers(ws):
-    model = "m"
-    ok(T.call("new_model", name=model))
-    ok(T.call("add_block", model=model, type="CREATE", name="arrive",
-              params={"distribution": "Constant", "dist_params": {"value": 2.0},
-                      "max_arrivals": 3}))
-    ok(T.call("add_block", model=model, type="DECIDE", name="branch",
-              params={"mode": "Policy", "policy": "routing", "fallback": "first"}))
-    ok(T.call("add_block", model=model, type="DISPOSE", name="a"))
-    ok(T.call("add_block", model=model, type="DISPOSE", name="b"))
-    ok(T.call("connect", model=model, source="arrive", target="branch"))
-    ok(T.call("connect", model=model, source="branch", target="a"))
-    ok(T.call("connect", model=model, source="branch", target="b"))
-
-    result = ok(T.call("evaluate_policy", model=model, policy="routing", controller="random",
-                       episodes=2, horizon=20.0, seed=0))
-    assert result["episodes"] == 2
-    assert len(result["returns"]) == 2
 
 
 def test_set_resources_replaces_the_table_and_remove_blocks_drops_them(ws):
@@ -1385,11 +1370,11 @@ def test_a_bindings_value_is_bounded_in_a_tool_answer(ws, tmp_path):
 
 def test_upsert_scenario_stores_a_goal():
     """D577: the question a scenario answers rides along with its overrides."""
-    from nagasim.agent_tools.core import _open
+    from nagasim.agent_tools.core import open_document
     model = build_mm1("goal_mm1", capacity=1)
     ok(T.call("upsert_scenario", model=model, name="S", goal="Can two servers do it?",
               overrides=[{"path": "resources.Server.capacity", "value": 2}]))
-    assert _open(model)[0].scenarios[0]["goal"] == "Can two servers do it?"
+    assert open_document(model)[0].scenarios[0]["goal"] == "Can two servers do it?"
 
 
 def test_unknown_tool_suggests():
@@ -1655,3 +1640,140 @@ def test_run_scenarios_compares_policies_from_the_workspace(ws, tmp_path):
     stopped = ok(T.call("run_scenarios", model="ls", max_seconds=1e-9, baseline="p",
                         policies={"p": {"replenish": "shortest"}}))
     assert stopped["completed"] is False and stopped["comparison"] == []
+
+
+def test_folded_names_still_answer_through_their_new_tool(ws):
+    """D1993: an agent that still calls a folded tool gets the answer of the tool it became."""
+    ok(T.call("new_model", name="m"))
+    for name, x in (("dock", 0.0), ("store", 30.0)):
+        ok(T.call("upsert_node", model="m", name=name, x=x, y=0.0))
+    ok(T.call("upsert_segment", model="m", source="dock", target="store"))
+    assert records("m", "network.segments")[0]["from"] == "dock"
+    assert ok(T.call("get_distance", model="m", source="dock", target="store"))["distance"] == pytest.approx(30.0)
+    ok(T.call("remove_segment", model="m", source="dock", target="store"))
+    ok(T.call("remove_node", model="m", name="store"))
+    assert [n["name"] for n in records("m", "network.nodes")] == ["dock"]
+    assert ok(T.call("list_continuous", model="m"))["section"] == "continuous"
+    assert "DECIDE (branches)" in ok(T.call("describe_block_type", type_name="DECIDE"))["format"]
+    assert ok(T.call("describe_distribution", name="Exponential"))["format"].startswith("Exponential")
+    assert ok(T.call("get_record_schema", section="flows"))["format"].startswith("flows")
+    assert "DECIDE" in ok(T.call("list_block_types"))["format"]
+    ok(T.call("apply_edits", model="m", edits=[            # a batch resolves an old name too
+        {"tool": "upsert_node", "args": {"name": "yard", "x": 0.0, "y": 9.0}},
+        {"tool": "upsert_segment", "args": {"source": "dock", "target": "yard"}}]))
+    assert ok(T.call("get_network", model="m", source="dock", target="yard"))["distance"] == pytest.approx(9.0)
+
+
+def _agent_facing_strings(path, tools):
+    """The string constants of *path* an agent can read: everything but module docstrings, docstrings of
+    functions that are not in *tools*, and the keys of an ALIASES table (old name -> (new, args))."""
+    import ast
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    skip = set()
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and body and \
+                isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+            if isinstance(node, ast.Module) or node.name not in tools:
+                skip.add(id(body[0].value))
+        if isinstance(node, ast.Dict) and any(isinstance(v, ast.Tuple) for v in node.values):
+            skip.update(id(k) for k in node.keys)
+    return [n.value for n in ast.walk(tree)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip]
+
+
+def retired_names_in(files, tools, aliases):
+    """(file, name) for each folded or retired tool name the agent-facing text of *files* still teaches."""
+    pattern = re.compile(r"\b(" + "|".join(sorted({*aliases, "evaluate_policy"})) + r")\b")
+    return [(f.name, m.group(1)) for f in files for s in _agent_facing_strings(f, tools)
+            for m in pattern.finditer(s)]
+
+
+def test_no_agent_facing_text_names_a_folded_or_retired_tool():
+    """D1992/D1993: descriptions, hints, instructions and prompts name only live tools; an old name is an
+    alias for a caller that remembers it, never something the surface teaches. The product's half is in
+    test_mcp_server_product."""
+    files = [*sorted((ROOT / "nagasim" / "agent_tools").glob("*.py")),
+             *(ROOT / "nagasim" / p for p in ("mcp_server.py", "assistant.py", "study.py"))]
+    assert retired_names_in(files, T.TOOLS, T.core.ALIASES) == []
+
+
+def test_open_model_takes_a_bundled_name_and_copies_it_into_the_root(tmp_path):
+    """O7 (D1996): a bundled name is read from the package's own list; nothing else widens."""
+    T.use_workspace(T.Workspace(tmp_path))
+    opened = ok(T.call("open_model", path="single_server"))
+    assert opened["model"] == "single_server" and (tmp_path / "single_server.json").is_file()
+    (tmp_path / "single_server.json").write_text("{}", encoding="utf-8")   # the root's file wins
+    assert T.call("open_model", path="single_server.json", name="again")["error"]
+    for bad in ("../single_server", "no_such_bundled", "..", "single_server/../../x"):
+        assert T.call("open_model", path=bad)["error"]["code"] in (
+            "E_PATH_OUTSIDE_ROOT", "E_FILE_NOT_FOUND"), bad
+    assert not list(tmp_path.parent.glob("single_server*.json"))
+
+
+def test_the_digest_names_zero_kpis_once_and_gives_each_block_a_line(ws):
+    """O5 (D2000): no `{mean: 0, ci_half_width: 0}` rows; a belt, a pick cell and a conveyor each
+    get one line from their summary frames."""
+    ok(T.call("open_model", path="pick_and_place_line.json", name="pick"))
+    digest = ok(T.call("run_model", model="pick", replications=2, run_length=30))
+    assert "system/Total Cost" in digest["zero"] and "Total Cost" not in digest["system"]
+    assert all(entry["mean"] != 0 for entry in digest["system"].values())
+    lines = digest["blocks"]
+    assert any(line.startswith("belt ") and "missed/min" in line for line in lines)
+    assert any(line.startswith("pick cell ") and "picks" in line for line in lines)
+    ok(T.call("open_model", path="conveyor_line.json", name="belt"))
+    assert any(line.startswith("conveyor ") for line in ok(T.call("run_model", model="belt", replications=2))["blocks"])
+
+
+def test_run_scenarios_names_all_zero_kpis_and_drops_null_keys_at_one_replication(ws):
+    """O6 (D2000)."""
+    ok(T.call("open_model", path="pick_and_place_line.json", name="pick"))
+    one = ok(T.call("run_scenarios", model="pick", replications=1, run_length=30))
+    assert "system/Total Cost" in one["zero"]
+    assert {row["kpi"] for row in one["comparison"]}.isdisjoint(one["zero"])
+    assert all(value is not None for row in one["comparison"] for value in row.values())
+    assert not any("lb" in row for row in one["comparison"])
+    two = ok(T.call("run_scenarios", model="pick", replications=2, run_length=30))
+    assert all("lb" in row for row in two["comparison"])
+
+
+def test_block_lines_are_capped_worst_first_and_the_answer_documents_zero_and_blocks():
+    """D2000: a plant with many belts keeps the 10 worst and says how many more."""
+    import pandas as pd
+    from nagasim.agent_tools import runs
+
+    belts = pd.DataFrame({"Run": [0] * 14, "Belt": [f"b{i}" for i in range(14)], "Missed": range(14),
+                          "Rejected": 0, "Missed Per Min": [float(i) for i in range(14)]})
+    digest = {"system": {}, "user_stats": {}, "resources": {}}
+    runs._trim_digest(digest, {"flowbelt_summary": belts})
+    assert len(digest["blocks"]) == 10 and digest["blocks_more"] == 4
+    assert digest["blocks"][0].startswith("belt b13:") and "b3:" not in " ".join(digest["blocks"])
+    for tool, keys in (("run_model", ("zero", "blocks", "blocks_more")), ("run_scenarios", ("zero",))):
+        props = T.TOOLS[tool].output_schema["properties"]
+        assert all(props[k].get("description") for k in keys), tool
+
+
+def test_study_checks_read_a_zero_and_a_nonzero_entity_kpi_alike():
+    from nagasim import studychecks
+
+    entry = {"mean": 3.0, "ci_half_width": 0.1}
+    digest = {"entities": {"TRAY": {"Total Completed": entry}}, "levels": {"Tank": {"Final": entry}}}
+    assert studychecks.kpi_mean(digest, "TRAY/Total Completed") == 3.0
+    assert studychecks.kpi_mean(digest, "Tank/Final") == 3.0
+    zero = {"zero": ["entity/TRAY/Total Completed", "level/Tank/Final"]}
+    assert studychecks.kpi_mean(zero, "TRAY/Total Completed") == 0.0
+    assert studychecks.kpi_mean(zero, "Tank/Final") == 0.0
+    assert studychecks.kpi_mean({}, "TRAY/Total Completed") is None
+
+
+def test_the_product_seam_names_are_public_and_callable():
+    """The tool helpers product's and the plugin's agent tools build on (M3 D5): public names, no
+    underscore alias, and the CLI's `dispatch` the product's entry points run through."""
+    from nagasim import cli
+    from nagasim.agent_tools import core
+
+    names = ("document_args", "open_document", "edit_result", "runnable_layout", "close_matches", "finite")
+    assert all(callable(getattr(core, name)) for name in names)
+    assert not [old for old in ("_document_args", "_open", "_edit_result", "_runnable_layout", "_close", "_finite")
+                if hasattr(core, old)]
+    assert callable(cli.dispatch) and not hasattr(cli, "_dispatch")

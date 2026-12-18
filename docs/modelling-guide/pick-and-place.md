@@ -5,19 +5,16 @@ the move, and carriers (trays, totes, crates) riding a second belt to be filled.
 it to answer "how many products does the line miss", "how full do the carriers
 leave" and "what does one more cup on the tool, or one more robot, buy".
 
-The bundled model `flow_pick_line.json` is a complete line built the way this page
-describes: products in three lanes, two delta cells with two-cup tools, trays of
-2 x 3 pockets at chain pitch, a fill rule and missed products by zone, with the
-variants "Three-cup tools" and "Plan first". Run it and its variants and compare
-the missed products and the full trays.
-
-The bundled model `pick_and_place_line.json` is a larger line of the same kind: four
-deltas in two pairs over products arriving in rows of three. Each delta picks a whole
-row in one move (`pick_mode` `concurrent`, the tool turned across the belt) and places
-it in one row of a tray (the tool turned along the tray belt), tracking the belt at
-both. The first pair only uses trays holding at most two products, so it lays each
-tray's first row and the second pair completes it. Its variants are "Single-cup tools"
-and "Sequential picks".
+The bundled model `pick_and_place_line.json` is a complete line built the way this page
+describes: products in rows of three on a flow belt, four deltas in two pairs with
+three-cup tools, trays of 2 x 3 pockets at chain pitch on a second belt, a fill rule and
+missed products counted. Each delta picks products as they pass (tracking the belt) and
+places a whole row in one move into one tray row (the tool turned along the tray belt). The
+first pair only uses trays holding at most two products, so it lays each tray's first row
+and the second pair completes it. Its variants are "Single-cup tools", "Concurrent picks"
+(the products arrive in whole rows and each delta picks a row in one move, `pick_mode`
+`concurrent`) and "Plan first" (each delta waits for a free pocket before it picks). Run it
+and its variants and compare the missed products and the full trays.
 
 ## The pieces
 

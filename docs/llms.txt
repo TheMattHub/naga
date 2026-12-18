@@ -77,6 +77,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 - [How do I keep a skewed time between a minimum and a maximum?](https://thematthub.github.io/naga/how-to/recipes/bounded-yield.html): A filling step can take at most 10 minutes and never less than 2, and it is usually closer to the top.
 - [How do I use a histogram from a time study as a service time?](https://thematthub.github.io/naga/how-to/recipes/histogram-times.html): A time study gives bins and the share of jobs in each, not a formula.
 - [How do I model a time that is a fixed part plus a random part?](https://thematthub.github.io/naga/how-to/recipes/formula-time.html): A repair is a fixed diagnosis followed by a random fix, and no single distribution says that.
+- [How do I build a manual task time from its elements?](https://thematthub.github.io/naga/how-to/recipes/labour-elements.html): A manual task is a sum of short elements: scan an order, pick an item, place it, label the box.
 - [How do I stop a cycle time from going negative?](https://thematthub.github.io/naga/how-to/recipes/bounded-cycle.html): A normal cycle time has no floor, so a draw can fall below zero when the spread is large.
 - [How do I model a correction time that grows with a positioning error?](https://thematthub.github.io/naga/how-to/recipes/positioning-error.html): A robot that misses its target by some distance spends time putting it right.
 - [What happens to a queue when service times have wild outliers?](https://thematthub.github.io/naga/how-to/recipes/wild-outliers.html): Some data have extreme values on both sides, and the Cauchy distribution is the standard model of that.
@@ -171,6 +172,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 - [FLOWBELT](https://thematthub.github.io/naga/reference/blocks/flowbelt.html): Wide belt where products keep their place: each part rides at its own lateral offset and angle, parts never queue, and a part nobody takes falls off the end.
 - [HOLD](https://thematthub.github.io/naga/reference/blocks/hold.html): Holds entities waiting in a queue until a named signal fires, a condition becomes true (a buffer has room, a machine is idle), or for good.
 - [LOGIC](https://thematthub.github.io/naga/reference/blocks/logic.html): Custom routing written in Python: sends each entity to one of several outgoing links by your own rule when chance or a condition is not enough.
+- [LOT_DISPATCH](https://thematthub.github.io/naga/reference/blocks/lot-dispatch.html): Holds waiting parts in area buffers and starts single-type lots on test stations: picks the machine, the variant (station and test equipment) and the lot size, and seizes the station and its equipment together.
 - [MATCH](https://thematthub.github.io/naga/reference/blocks/match.html): Waits until one entity of each of several kinds is present (a part and its kit, an order and its customer), then releases them together.
 - [MOTION](https://thematthub.github.io/naga/reference/blocks/motion.html): Robot or cobot station whose service is a cycle of timed moves, picks, places and tool changes, so cycle time comes from motion data, not a distribution.
 - [PICKCELL](https://thematthub.github.io/naga/reference/blocks/pickcell.html): Robot that picks products off flow belts into carriers.
@@ -240,7 +242,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 ## Reference
 
 - [KPIs](https://thematthub.github.io/naga/reference/kpis.html): Every result frame nagasim.api.run_model / nagasim.experiments.run_scenarios return, and every column each one carries -- probed against nagasim/models/job_shop_jackson.json so a new KPI column fails this generation until it has a definition here.
-- [Model file keys](https://thematthub.github.io/naga/reference/schema.html): Current schema version: 33 (nagasim/core/schema/migrate.py).
+- [Model file keys](https://thematthub.github.io/naga/reference/schema.html): Current schema version: 34 (nagasim/core/schema/migrate.py).
 
 ## Model file sections
 
@@ -268,6 +270,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 - [pallet_patterns](https://thematthub.github.io/naga/reference/model-file/pallet_patterns.html): Pallet patterns: the pallet, the item, layer layouts and how they stack, and the limits that close a pallet; named by a carrier BATCH's pattern.
 - [zones](https://thematthub.github.io/naga/reference/model-file/zones.html): Safety zones: a network node and a radius that a MOTION block's or a tending group's zone.name binds to; a worker inside slows the robot to its collaborative speed.
 - [chargers](https://thematthub.github.io/naga/reference/model-file/chargers.html): Chargers and battery-swap stations at network nodes, used by fleets that declare a battery.
+- [storage](https://thematthub.github.io/naga/reference/model-file/storage.html): Storage aisles: a rack of bays, levels and slots served by one crane fleet between an input/output node and the rack node, with the storage rule that picks a slot.
 - [auxiliaries](https://thematthub.github.io/naga/reference/model-file/auxiliaries.html): Named expressions read by AUX("name"), evaluated on read.
 - [delays](https://thematthub.github.io/naga/reference/model-file/delays.html): Delays read by DELAY("name"): input, delay time, kind and order.
 - [subscripts](https://thematthub.github.io/naga/reference/model-file/subscripts.html): Dimensions: a record with "dims" is flattened into one record per element.
@@ -296,7 +299,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 
 ## Problem codes
 
-- [Problem codes](https://thematthub.github.io/naga/reference/problems/index.html): The 538 codes that a check of a model can report, from nagasim/core/problems.py.
+- [Problem codes](https://thematthub.github.io/naga/reference/problems/index.html): The 551 codes that a check of a model can report, from nagasim/core/problems.py.
 - [Agents](https://thematthub.github.io/naga/reference/problems/agents.html): Agent types, populations and their messages.
 - [Submodels and libraries](https://thematthub.github.io/naga/reference/problems/submodels-and-libraries.html): Submodel definitions and instances, asset libraries and catalogues.
 - [Data, live feeds and the twin](https://thematthub.github.io/naga/reference/problems/data-and-twin.html): Data sources and bindings, network access limits, live feeds, warm starts, saved states, plant mappings, the twin cycle and the MES.
@@ -310,7 +313,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 
 - [Model file format](https://thematthub.github.io/naga/model-file-format.html): A model is one JSON file with a schema_version.
 - [Appearance](https://thematthub.github.io/naga/appearance.html): This page is for a developer who wants to draw a Naga model in another tool, such as a game engine, a CAD viewer or a web renderer.
-- [Agent tools](https://thematthub.github.io/naga/reference/tools.html): The 108 tools of nagasim.agent_tools.TOOLS, which naga mcp publishes under the same names.
+- [Agent tools](https://thematthub.github.io/naga/reference/tools.html): The 97 tools of nagasim.agent_tools.TOOLS, which naga mcp publishes under the same names.
 
 ## Python API
 
@@ -363,10 +366,10 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 
 ## Gallery
 
-- [Gallery](https://thematthub.github.io/naga/gallery/index.html): The 68 models that ship in the package, by kind.
+- [Gallery](https://thematthub.github.io/naga/gallery/index.html): The 70 models that ship in the package, by kind.
 - [Teaching](https://thematthub.github.io/naga/gallery/teaching.html): 9 of the bundled models.
-- [Manufacturing](https://thematthub.github.io/naga/gallery/manufacturing.html): 15 of the bundled models.
-- [Logistics](https://thematthub.github.io/naga/gallery/logistics.html): 8 of the bundled models.
+- [Manufacturing](https://thematthub.github.io/naga/gallery/manufacturing.html): 16 of the bundled models.
+- [Logistics](https://thematthub.github.io/naga/gallery/logistics.html): 9 of the bundled models.
 - [Services](https://thematthub.github.io/naga/gallery/services.html): 7 of the bundled models.
 - [Supply chain](https://thematthub.github.io/naga/gallery/supply-chain.html): 3 of the bundled models.
 - [Energy](https://thematthub.github.io/naga/gallery/energy.html): 6 of the bundled models.
@@ -402,6 +405,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 
 - [System dynamics](https://thematthub.github.io/naga/system-dynamics.html): Stocks and flows with feedback, alongside the ordinary block flow chart -- the same model file, the same run_model.
 - [Agent-based modelling](https://thematthub.github.io/naga/agent-based-modelling.html): Populations of agents, each running its own small statechart, alongside the ordinary block flow chart and system dynamics -- the same model file, the same run_model.
+- [The animated 3D file](https://thematthub.github.io/naga/3d-export.html): A run can be written as one .glb file: the model's scene, the items and vehicles that moved through it, and the run's clock, KPIs and block states, all in the one file.
 - [Security](https://thematthub.github.io/naga/security.html): A model file (.json) is untrusted data, exactly like a document someone emailed you.
 - [Tools or code, an LLM case study](https://thematthub.github.io/naga/llm-study.html): The agent tools rest on a claim: a language model that builds a simulation through them gets a model that is valid, runs and gives the right answer more often than the same model writing SimPy code for the same request.
 - [Stability and deprecation](https://thematthub.github.io/naga/stability.html): Before version 1.0 the Python API may change between minor versions, and every such change has a line in the release notes.

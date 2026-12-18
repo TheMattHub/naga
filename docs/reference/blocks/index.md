@@ -21,6 +21,7 @@ One page per block type, from `nagasim/core/block_registry.py`: what it does, it
 | [FLOWBELT](flowbelt.md) | move | Wide belt where products keep their place: each part rides at its own lateral offset and angle, parts never queue, and a part nobody takes falls off the end. |
 | [HOLD](hold.md) | control | Holds entities waiting in a queue until a named signal fires, a condition becomes true (a buffer has room, a machine is idle), or for good. |
 | [LOGIC](logic.md) | control | Custom routing written in Python: sends each entity to one of several outgoing links by your own rule when chance or a condition is not enough. |
+| [LOT_DISPATCH](lot-dispatch.md) | control | Holds waiting parts in area buffers and starts single-type lots on test stations: picks the machine, the variant (station and test equipment) and the lot size, and seizes the station and its equipment together. |
 | [MATCH](match.md) | group | Waits until one entity of each of several kinds is present (a part and its kit, an order and its customer), then releases them together. |
 | [MOTION](motion.md) | work | Robot or cobot station whose service is a cycle of timed moves, picks, places and tool changes, so cycle time comes from motion data, not a distribution. |
 | [PICKCELL](pickcell.md) | move | Robot that picks products off flow belts into carriers. |

@@ -9,11 +9,9 @@ import functools
 import logging
 import json
 import math
-import os
 import re
 import shutil
 import statistics
-import uuid
 import time
 from typing import Literal
 from contextlib import contextmanager
@@ -23,13 +21,13 @@ from pathlib import Path
 from nagasim import api, experiments, flowchart, laws, studyinput, studypackage, studypage, studyroom
 from nagasim.core.stats import ci95, paired_diff_ci, pitman_morgan
 from nagasim import study as study_mod
-from nagasim.studychecks import goal_kpi, kpi_entry, kpi_mean, scenario_checks, step_checks
+from nagasim.studychecks import goal_kpi, kpi_entry, scenario_checks, step_checks
 from nagasim.studyformulas import TOTAL_WAIT, queue_formula, total_wait_shares, wait_shares, why_not
 from nagasim.study import CHECKLIST, FIRST_PASS, LEVELS, MODES, PRECISION, SIZES, StudyError
 from nagasim.core.schema import ModelValidationError
-from nagasim.twin import write_json, write_text
+from nagasim.fileio import staged, write_json, write_text
 
-from .core import (KEY_PARAMS, SLOTS, ToolError, _PROGRESS, _digest, _document_args, call, override_hint,
+from .core import (KEY_PARAMS, SLOTS, ToolError, _PROGRESS, _digest, document_args, call, override_hint,
                    report, reporting, run_failed, tool, workspace)
 
 # The study's closed sets as enums in the schema (D1219), from the constants the study checks.
@@ -39,14 +37,15 @@ from .runs import _run_laws
 
 _ID = "Study id from study_start (a folder in the workspace)."
 _CH = "Keys to record in the same call, with the shapes of study_update's changes."
-_document_args("study_start", question="The decision or question the study answers, in the person's words.",
+document_args("study_start", question="The decision or question the study answers, in the person's words.",
                study="Folder for the study; omit to use naga-studies/<short name of the question>.",
                mode="one_go (plan approved first, then built) or incremental (built step by step).",
                size="quick, standard or deep: caps on replications, steps and scenarios.", changes=_CH)
-_document_args("study_status", study=_ID)
-_document_args("study_validate", study=_ID,
-               kind="The known answer to check against; only queue_formula (M/M/c or M/G/1) exists.")
-_document_args("study_update", study=_ID,
+document_args("study_status", study=_ID)
+document_args("study_validate", study=_ID,
+               kind="The known answer to check against; only queue_formula exists.",
+               length_factor="Multiple of the model's time_limit, 1-1000.")
+document_args("study_update", study=_ID,
                changes="Optional if the keys are sent as parameters. Keys to set: question, decision, mode, size, plan_approved, goals, target, "
                        "assumptions, sources, validation, experiments, skipped. A list key is "
                        "replaced whole. goals and assumptions entries need a string id; a goal is "
@@ -56,27 +55,27 @@ _document_args("study_update", study=_ID,
                        "blocks.<name>.params.distribution); a validation entry is {level: data|known_answer|expert, "
                        "passed: true|false, text}, and yours reads \"reported, not checked\" (only "
                        "study_validate or the person makes it pass); an experiment is {id, text, result}.")
-_document_args("study_update", **{k: f"Same as the \"{k}\" key of changes." for k in (
+document_args("study_update", **{k: f"Same as the \"{k}\" key of changes." for k in (
     "question", "mode", "size", "plan_approved", "precision", "goals", "target", "assumptions",
     "sources", "validation", "experiments", "skipped")})
-_document_args("study_add_input", study=_ID, name="File name to store under inputs/ (no folders).",
+document_args("study_add_input", study=_ID, name="File name to store under inputs/ (no folders).",
                path="Workspace file to copy in; give this or text.",
                text="Text to store (a transcript, notes); give this or path.")
-_document_args("study_step", study=_ID, layout="The complete model file as one JSON object (get_model_format shows its shape).",
+document_args("study_step", study=_ID, layout="The complete model file as one JSON object (get_model_format shows its shape).",
                model="Instead of layout: the name of a model open in the workspace, stepped as it is.",
                patch="Instead of layout: [{\"path\", \"value\"}] changes to the last version, in the "
                      "scenario override form, e.g. [{\"path\": \"resources.Server.capacity\", \"value\": 2}].",
                note="One line: what changed in this step and why.",
                request_id="Any unique string; a retried call with the same one is not recorded twice.",
                seed="First replication's seed.", changes=_CH + " Recorded before the step.")
-_document_args("study_view", study=_ID, version="Version id, e.g. v002; omit for the last.",
+document_args("study_view", study=_ID, version="Version id, e.g. v002; omit for the last.",
                format="png (image), svg or text.")
-_document_args("study_report", study=_ID, version="Version id, e.g. v002; omit for the last.")
-_document_args("study_package", study=_ID)
-_document_args("study_show", study=_ID)
-_document_args("study_page_html", study=_ID)
-_document_args("study_accept", study=_ID, reason="The person's own words accepting the study.")
-_document_args("study_revert", study=_ID, version="Id of an earlier version, e.g. v002.",
+document_args("study_report", study=_ID, version="Version id, e.g. v002; omit for the last.")
+document_args("study_package", study=_ID)
+document_args("study_show", study=_ID)
+document_args("study_page_html", study=_ID)
+document_args("study_accept", study=_ID, reason="The person's own words accepting the study.")
+document_args("study_revert", study=_ID, version="Id of an earlier version, e.g. v002.",
                note="Why the study goes back to it.", request_id="Any unique string, as for study_step.")
 
 
@@ -466,7 +465,12 @@ def _validate_call(folder: Path, s: dict) -> str | None:
     if not s["versions"] or any(study_mod.checked(v) for v in s["validation"]):
         return None
     layout = _read_layout(folder, s["versions"][-1]["id"])
-    return f'study_validate(study="{_sid(folder)}")' if queue_formula(layout) else None
+    if not queue_formula(layout):
+        return None
+    factor = study_mod.run_longer(s, layout)        # #2341: the length the failed check asked for
+    if factor and factor > study_mod.VALIDATE_FACTOR_CAP:
+        return None     # the options name the study_step that lengthens the model's run
+    return f'study_validate(study="{_sid(folder)}"' + (f", length_factor={factor:g})" if factor else ")")
 
 
 def _read_layout(folder: Path, version: str) -> dict:
@@ -863,12 +867,8 @@ def study_add_input(study: str, name: str, path: str | None = None, text: str | 
         source = workspace().resolve(path, must_exist=True)
         if not source.is_file():
             raise _bad("path", "must be a file")
-        tmp = target.with_name(f"{name}.{uuid.uuid4().hex[:8]}.tmp")
-        try:
+        with staged(target) as tmp:
             shutil.copyfile(source, tmp)
-            os.replace(tmp, target)
-        finally:
-            tmp.unlink(missing_ok=True)
     else:
         write_text(target, text)
     _log(s, "study_add_input", started)
@@ -1003,24 +1003,30 @@ def study_step(study: str, layout: dict | None = None, note: str | None = None, 
 
 
 @tool(returns={
-    "kind": str, "model": float, "formula": float, "rel_error": float, "passed": bool,
-    "next_step": str, "options": list, "page_url": str, "room_url": str})
+    "kind": str, "model": float, "formula": float, "rel_error": float, "half_width": float, "passed": bool,
+    "metrics": list, "next_step": str, "options": list, "page_url": str, "room_url": str})
 @_linked
-def study_validate(study: str, kind: Literal["queue_formula"] = "queue_formula") -> dict:
+def study_validate(study: str, kind: Literal["queue_formula"] = "queue_formula",
+                   length_factor: float = study_mod.VALIDATE_FACTOR) -> dict:
     """Check the last model version against a textbook answer and record the validation.
 
-    kind="queue_formula" applies when the model is one arrival stream (exponential interarrival
-    times) feeding one FIFO resource: the engine runs the model 100 times longer than its own
-    run length (warm-up 10% of that, 10 replications, seed 0), compares the mean wait in queue
-    with M/M/c (Erlang C) or M/G/1 (Pollaczek-Khinchine) and records a known_answer validation
-    that passes within 5% relative error. Any other model answers E_STUDY_NOT_APPLICABLE with the
-    reason, so the person is asked for another validation.
-    Example: study_validate(study="naga-studies/cranes").
+    kind="queue_formula" applies to one Poisson arrival stream feeding one FIFO resource (M/M/c,
+    M/G/1), or a Jackson network (CREATEs with Poisson arrivals, PROCESSes each on its own FIFO
+    resource with exponential service, Chance DECIDEs, DISPOSE). The engine runs the model
+    length_factor times its run length (warm-up 10%, 10 replications) and compares each mean wait
+    in queue, and a network's time in system, with the formula: a pass needs each in its joint 95%
+    interval widened by 5%, the main one's half-width under 5%. Others answer
+    E_STUDY_NOT_APPLICABLE with the reason. Example: study_validate(study="naga-studies/cranes").
 
-    "model" and "formula" are the simulated and the formula's mean wait, "rel_error" their
-    relative difference and "passed" whether it is within 5%.
+    "model", "formula", "rel_error", "half_width": the main one; "metrics": each and whether
+    it agrees.
     """
     started = time.monotonic()
+    cap = study_mod.VALIDATE_FACTOR_CAP
+    if isinstance(length_factor, bool) or not isinstance(length_factor, (int, float)) or not (
+            1 <= length_factor <= cap):
+        raise _bad("length_factor", f"must be a number from 1 to {cap} (default {study_mod.VALIDATE_FACTOR}); "
+                                    "for a longer run raise the model's simulation.time_limit with study_step")
     folder, s = _open(study, write=True)
     if not s["versions"]:
         raise ToolError("E_STUDY_NO_VERSION", "the study has no model version to validate",
@@ -1032,8 +1038,8 @@ def study_validate(study: str, kind: Literal["queue_formula"] = "queue_formula")
                         "compare with data or an expert; the person must confirm it (the assistant's "
                         "own record reads \"reported, not checked\")")
     # ponytail: no time_limit in the model falls back to 1000; run through api (no logs) because the
-    # 100x run would only fill the resource log.
-    length = 100 * float((layout.get("simulation") or {}).get("time_limit") or 1000)
+    # long run would only fill the resource log.
+    length = length_factor * study_mod.time_limit(layout)
     ws = workspace()
     try:
         results = api.run_model(layout, replications=10, seed=0, run_length=length, warmup=0.1 * length,
@@ -1041,21 +1047,68 @@ def study_validate(study: str, kind: Literal["queue_formula"] = "queue_formula")
                                 on_progress=report)     # D1262: the dock's Stop lands at a progress point
     except RuntimeError as exc:
         raise run_failed(exc, "fix the model with study_step") from exc
-    res = layout["resources"][0]["name"]
-    wait = kpi_mean(_digest(results), f"{res}/Time in Queue Avg") if results is not None else None
-    if wait is None:
+    stations = f["stations"] if f["kind"] == "Jackson" else [f]
+    expected = {f"{st['resource']}/Time in Queue Avg": st["wq"] for st in stations}
+    # The 5% is of the wait; a wait under 5% of the mean service time is negligible and is judged on
+    # that floor instead (an over-staffed station's formula wait is near 0 and its run never queues,
+    # which no relative rule can pass). A floor at the whole service time would let a real queue
+    # (M/M/2 at rho 0.5: Wq a third of it) pass 15% off.
+    scale = {f"{st['resource']}/Time in Queue Avg": max(st["wq"], 0.05 / st["mu"]) for st in stations}
+    if f["kind"] == "Jackson":
+        expected["Avg Throughput Time"] = scale["Avg Throughput Time"] = f["w"]
+    runs = {k: _per_run(results, k) for k in expected}
+    if any(v is None for v in runs.values()):
         raise ToolError("E_NO_RESULTS", "the long run gave no mean wait", "check the model with study_step")
-    rel = (wait - f["wq"]) / f["wq"]
-    passed = abs(rel) <= 0.05
-    entry = {"level": "known_answer", "passed": passed,
-             "text": f"{kind}: model {wait:.4g} vs formula {f['wq']:.4g} ({100 * rel:+.1f}%)"}
+    from analytic_models.check import compare      # late: scipy.stats
+    # D2002: one joint 95% interval over the k metrics (Bonferroni), each widened by 5% of its scale,
+    # and the main metric's half-width within 5% of its scale (a run too short judges nothing).
+    level = 1 - 0.05 / len(expected)
+    verdicts = [compare(k, expected[k], runs[k], level=level) for k in expected]
+    agree = [abs(v.mean - v.expected) <= v.half_width + 0.05 * scale[v.metric] for v in verdicts]
+    main = verdicts[-1]
+    rel = (main.mean - main.expected) / (main.expected or scale[main.metric])
+    precise = main.half_width <= 0.05 * scale[main.metric]
+    passed = precise and all(agree)
+    text = (f"{kind} ({f['kind']}): model {main.mean:.4g} vs formula {main.expected:.4g} ({100 * rel:+.1f}%, "
+            f"+/-{main.half_width:.2g}); {sum(agree)} of {len(verdicts)} inside")
+    entry = {"level": "known_answer", "passed": passed, "text": text}
+    if not precise:
+        # #2341: the half-width shrinks about as 1/sqrt(length); 1.5x margin because 10 replications
+        # estimate it roughly. Two significant digits, clamped to the cap unless the run was already there.
+        # The time_limit is kept so a later version's options rescale the factor (study_mod.run_longer).
+        need = study_mod.round_up(length_factor * (main.half_width / (0.05 * scale[main.metric])) ** 2 * 1.5)
+        entry["run_longer"] = need if length_factor >= cap else min(need, cap)
+        entry["time_limit"] = study_mod.time_limit(layout)
+        entry["text"] += (f"; the interval is wider than 5%: run longer ({entry['run_longer']:g} times the "
+                          "run length)")
     # The engine's own write (D1234): not through _set, which marks what it writes as the assistant's.
     s["validation"] = s["validation"] + [{**entry, "source": "engine"}]
     _log(s, "study_validate", started)
     _save(folder, s)
     _page(folder, s)
-    return {"kind": kind, "model": round(wait, 6), "formula": round(f["wq"], 6), "rel_error": round(rel, 6),
-            "passed": passed, "next_step": _next(folder, s), "options": _options(folder, s)}
+    return {"kind": kind, "model": round(main.mean, 6), "formula": round(main.expected, 6),
+            "rel_error": round(rel, 6), "half_width": round(main.half_width, 6), "passed": passed,
+            "metrics": [{"metric": v.metric, "formula": round(v.expected, 6), "model": round(v.mean, 6),
+                         "half_width": round(v.half_width, 6), "agrees": ok} for v, ok in zip(verdicts, agree)],
+            "next_step": _next(folder, s), "options": _options(folder, s)}
+
+
+def _per_run(results, metric: str) -> list[float] | None:
+    """One value per replication: "Avg Throughput Time" from the system frame, "<resource>/<column>"
+    from the resource summary; None when a replication lacks it."""
+    if results is None:
+        return None
+    if "/" in metric:
+        resource, column = metric.split("/", 1)
+        frame = results["resource_summary"]
+        rows = frame[frame["Resource"] == resource]
+    else:
+        frame, column = results["system"], "Value"
+        rows = frame[frame["Metric"] == metric]
+    if column not in rows or len(rows) < 2:
+        return None
+    values = rows.sort_values("Run")[column].astype(float).tolist()
+    return values if all(math.isfinite(v) for v in values) else None
 
 
 @tool(returns={"sufficiency": str, "page_url": str, "room_url": str})

@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
-  "schema_version": 33,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
+  "schema_version": 34,
   "blocks": [
     {
       "name": "pushback",
@@ -86,7 +86,7 @@
       "name": "catering",
       "type": "SUBMODEL",
       "description": "GSE fleet",
-      "position": [800.0, 900.0],
+      "position": [600.0, 1160.0],
       "layout_position": [-150.0, 40.0],
       "params": {
         "definition": "GSE fleet",
@@ -106,7 +106,7 @@
       "name": "gpu",
       "type": "SUBMODEL",
       "description": "GSE fleet",
-      "position": [1000.0, 900.0],
+      "position": [600.0, 1420.0],
       "layout_position": [-150.0, 40.0],
       "params": {
         "definition": "GSE fleet",
@@ -146,6 +146,7 @@
       "type": "DECIDE",
       "description": "Each flight goes to the stand its schedule row names",
       "position": [400.0, 300.0],
+      "layout_position": [-0.8144748856, -127.635617818],
       "params": {
         "mode": "Condition",
         "conditions": [
@@ -165,6 +166,7 @@
       "name": "on time",
       "type": "RECORD",
       "position": [1100.0, 400.0],
+      "layout_position": [324.309077391, -81.1893960642],
       "params": {
         "stat_name": "on_time_departure",
         "kind": "tally",
@@ -175,6 +177,7 @@
       "name": "By class",
       "type": "DECIDE",
       "position": [1300.0, 400.0],
+      "layout_position": [417.2015208986, -81.1893960642],
       "params": {
         "mode": "Condition",
         "conditions": [
@@ -186,6 +189,7 @@
       "name": "wide turn",
       "type": "RECORD",
       "position": [1500.0, 500.0],
+      "layout_position": [510.0939644062, -34.7431743104],
       "params": {
         "stat_name": "turnaround_wide_min",
         "kind": "tally",
@@ -196,13 +200,19 @@
       "name": "narrow turn",
       "type": "RECORD",
       "position": [1500.0, 300.0],
+      "layout_position": [510.0939644062, -127.635617818],
       "params": {
         "stat_name": "turnaround_narrow_min",
         "kind": "tally",
         "expr": "now - entity.creation_time"
       }
     },
-    {"name": "Departed", "type": "DISPOSE", "position": [1700.0, 400.0]},
+    {
+      "name": "Departed",
+      "type": "DISPOSE",
+      "position": [1700.0, 400.0],
+      "layout_position": [602.9864079139, -81.1893960642]
+    },
     {
       "name": "stand_1",
       "type": "SUBMODEL",
@@ -468,7 +478,7 @@
       "name": "stand_10",
       "type": "SUBMODEL",
       "description": "Stand",
-      "position": [700.0, 900.0],
+      "position": [600.0, 1680.0],
       "layout_position": [450.0, 0.0],
       "layout_rotation": 90.0,
       "params": {"definition": "Stand", "arguments": {"station_name": "S10"}}
@@ -477,7 +487,7 @@
       "name": "turn_S10",
       "type": "SUBMODEL",
       "description": "Ground handling at S10",
-      "position": [900.0, 900.0],
+      "position": [800.0, 1680.0],
       "layout_position": [450.0, -40.0],
       "params": {
         "definition": "Turnaround",
@@ -2576,13 +2586,13 @@
         {"source": "gpu", "target": "join"},
         {"source": "join", "target": "flight"},
         {"source": "flight", "target": "pushback"},
+        {"source": "flight", "target": "pushback_ready"},
         {"source": "flight", "target": "done"},
         {"source": "pushback", "target": "out"},
         {"source": "get_stairs", "target": "deboard"},
         {"source": "free_stairs", "target": "join"},
         {"source": "no_stairs", "target": "deboard"},
         {"source": "no_stairs_off", "target": "join"},
-        {"source": "flight", "target": "pushback_ready"},
         {"source": "pushback_ready", "target": "out"}
       ],
       "annotations": []

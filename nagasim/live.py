@@ -484,9 +484,22 @@ class Feed:
 
 
 # ---------------------------------------------------------------- CLI
+def watch_specs(layout: dict, connections: dict, only) -> list[dict]:
+    """The live sources `naga watch` opens (those *only* names, else every one), each
+    connection they use described on the way; empty, with a line said, when there is none."""
+    specs = [s for s in layout.get("data_sources", []) if s.get("kind") in readers.KINDS
+             and (not only or s.get("name") in only)]
+    if not specs:
+        print("no live data source to watch")
+    for name in sorted({s.get("connection") for s in specs} & set(connections)):
+        print(netguard.describe_connection(connections[name]))
+    return specs
+
+
 def main(argv=None) -> int:
     """`naga watch MODEL --connections FILE [--source NAME] [--for SECONDS] [--record FILE]
-    [--check]`: print what a model's live sources send, as it arrives."""
+    [--check] [--map FILE [--state FILE]]`: print what a model's live sources send, as it
+    arrives, or with a plant mapping the plant as an observed timeline."""
     import argparse
     import json
     from pathlib import Path
@@ -512,17 +525,26 @@ def main(argv=None) -> int:
                              "{\"lost\": n} or {\"gap\": true} line where the log has a hole")
     parser.add_argument("--check", action="store_true",
                         help="print each connection the model uses, connect once and stop")
+    parser.add_argument("--map", default=None, metavar="FILE",
+                        help="a plant mapping (*.plantmap.json): show the sources as an observed "
+                             "timeline of the model, one picture per change, not as raw events")
+    parser.add_argument("--state", default=None, metavar="FILE",
+                        help="with --map: write the state of the plant at the last instant, for "
+                             "naga run MODEL --state FILE")
     args = parser.parse_args(argv)
 
-    connections = netguard.load_connections(args.connections)
+    if args.state and not args.map:
+        parser.error("--state writes the plant's state from a mapping: pass --map FILE too")
+    if args.map and (args.record or args.check):
+        parser.error("--map shows the plant as a timeline: --record and --check go without it")
     layout = api.load_layout(Path(args.model))
-    specs = [s for s in layout.get("data_sources", []) if s.get("kind") in readers.KINDS
-             and (not args.source or s.get("name") in args.source)]
+    if args.map:        # the observed timeline (nagasim/plant.py); it imports this module
+        from nagasim import plant
+        return plant.watch(layout, args)
+    connections = netguard.load_connections(args.connections)
+    specs = watch_specs(layout, connections, args.source)
     if not specs:
-        print("no live data source to watch")
         return 1
-    for name in sorted({s.get("connection") for s in specs} & set(connections)):
-        print(netguard.describe_connection(connections[name]))
 
     record = open(args.record, "w", encoding="utf-8") if args.record else None
     cursors: dict[str, str | None] = {s["name"]: None for s in specs}

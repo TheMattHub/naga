@@ -40,7 +40,9 @@ nb.CustomExpression(expression='UNIF(2, 4) + EXPO(1)')
 
 ## Used in
 
-Guides: [How do I model a time that is a fixed part plus a random part?](../../how-to/recipes/formula-time.md), [How do I combine event flow, system dynamics and agents?](../../goals/hybrid-model.md), [Expressions and variables](../../modelling-guide/expressions-variables.md).
+Bundled models: [Test plant (push against CONWIP release)](../../gallery/manufacturing.md).
+
+Guides: [How do I model a time that is a fixed part plus a random part?](../../how-to/recipes/formula-time.md), [How do I combine event flow, system dynamics and agents?](../../goals/hybrid-model.md), [How do I build a manual task time from its elements?](../../how-to/recipes/labour-elements.md), [Expressions and variables](../../modelling-guide/expressions-variables.md).
 
 ## See also
 

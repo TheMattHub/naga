@@ -8,64 +8,11 @@ from nagasim.core.block_registry import BLOCK_REGISTRY
 from nagasim.core.distributions import DISTRIBUTION_REGISTRY, get_available_distributions
 from nagasim.core.expressions import FUNCTION_NOTES, FUNCTIONS, RESERVED_NAMES
 
-from .core import (MAX_PROBLEMS, ToolError, _document_args, _first_sentence, _problem_dicts,
+from .core import (MAX_PROBLEMS, ToolError, document_args, _first_sentence, _problem_dicts,
                    _tell, logic_problems, tool, workspace)
 
 # ============================================================ reference tools
-@tool(read_only=True, returns={"block_types": list})
-def list_block_types() -> dict:
-    """List every block type this build can place in a model, with a one-line
-    summary and its required parameters.
-
-    Use this FIRST when you are about to build a model and do not yet know the
-    vocabulary. The `type` strings it returns are exactly what `add_block`
-    expects. Plugin block types appear here automatically.
-
-    `multi_output` marks the only types allowed more than one outgoing link (DECIDE, LOGIC):
-    every other block may have at most one.
-    """
-    out = []
-    for name in sorted(BLOCK_REGISTRY):
-        spec = BLOCK_REGISTRY[name]
-        doc = " ".join((spec.cls.__doc__ or "").split())
-        out.append({"type": name, "summary": _first_sentence(doc, 160),
-                    "required": [p.name for p in spec.params if p.required],
-                    "multi_output": spec.multi_output})
-    return {"block_types": out}
-
-
-_document_args("describe_block_type",
-               type_name="Block type, e.g. \"PROCESS\".",
-               detail="Every description in full; by default each is its first sentence.")
-
-
-@tool(read_only=True, returns={
-    "type": str, "description": str, "multi_output": bool, "params": list})
-def describe_block_type(type_name: str, detail: bool = False) -> dict:
-    """Describe one block type: what it does and every parameter with its type,
-    default and meaning.
-
-    Use this before `add_block`/`update_block` whenever you are unsure which
-    params a type takes -- passing an unknown key is an error, and the defaults
-    tell you what you may safely leave out. Each description is its first
-    sentence unless `detail` is true.
-    """
-    spec = BLOCK_REGISTRY.get(str(type_name).upper())
-    if spec is None:
-        raise ToolError("E_UNKNOWN_BLOCK_TYPE", f"unknown block type: {type_name}",
-                        f"use one of: {', '.join(sorted(BLOCK_REGISTRY))}")
-    said = (lambda text: " ".join(str(text or "").split())) if detail else _first_sentence
-    return {
-        "type": spec.type_name,
-        "description": said(spec.cls.__doc__),
-        "multi_output": spec.multi_output,
-        "params": [{"name": p.name, "type": p.type.__name__, "default": p.default,
-                    "required": p.required, "description": said(p.description)}
-                   for p in spec.params],
-    }
-
-
-_document_args("list_distributions",
+document_args("list_distributions",
                block_type="Optional block type (e.g. \"CREATE\", \"DELAY\") to list only the "
                           "distributions offered for it; omit for the whole catalogue.")
 
@@ -79,8 +26,8 @@ def list_distributions(block_type: str | None = None) -> dict:
     The names are what goes in a block's `distribution` param, a link delay, or
     a failure's uptime/downtime.
 
-    `summary` is one plain sentence on when to use it. Call describe_distribution for parameter
-    meanings.
+    `summary` is one plain sentence on when to use it. get_model_format(distributions=[...]) gives
+    each parameter's meaning.
     """
     names = get_available_distributions(block_type) if block_type else sorted(DISTRIBUTION_REGISTRY)
     out = []
@@ -92,30 +39,6 @@ def list_distributions(block_type: str | None = None) -> dict:
                     "category": spec.category, "arrival": spec.arrival,
                     "delay": spec.delay, "params": [p.name for p in spec.params]})
     return {"distributions": out}
-
-
-@tool(read_only=True, returns={
-    "name": str, "category": str, "use_case": str, "support_lower": float, "params": list,
-    "arrival": bool, "delay": bool})
-def describe_distribution(name: str) -> dict:
-    """Describe one distribution: when to use it and what each parameter means.
-
-    Use it when choosing between, say, Exponential and Lognormal for a service
-    time, or when you need the exact parameter names for `dist_params`. Every
-    numeric parameter also accepts an expression string, so a rate may depend
-    on an entity attribute.
-    """
-    spec = DISTRIBUTION_REGISTRY.get(name)
-    if spec is None:
-        raise ToolError("E_UNKNOWN_DISTRIBUTION", f"unknown distribution: {name}",
-                        f"use one of: {', '.join(sorted(DISTRIBUTION_REGISTRY))}")
-    return {
-        "name": spec.name, "category": spec.category,
-        "use_case": " ".join(spec.use_case.split()),
-        "arrival": spec.arrival, "delay": spec.delay, "support_lower": spec.support_lower,
-        "params": [{"name": p.name, "default": p.default, "hint": p.hint, "kind": p.kind}
-                   for p in spec.params],
-    }
 
 
 @tool(read_only=True, returns={

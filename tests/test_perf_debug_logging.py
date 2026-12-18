@@ -19,8 +19,9 @@ MODELS = Path(nagasim.__file__).resolve().parent / "models"
 # MATCH's.
 EXPECTED = {
     # Re-pinned for the refresh (D1633-D1635): floor conveyors for the belt block, shipping_dock;
-    # again when its forklifts kept room (D1745): the same 472 records, some at other instants.
-    "warehouse_library": (60, 472, "88e557513da54301"),
+    # again when its forklifts kept room (D1745): the same 472 records, some at other instants;
+    # 1087 with the tote flow (item F slice 5): the aisle, the belts and the station log too.
+    "warehouse_library": (60, 1087, "448a5af8b48ab949"),
     "hold_signal_flow": (200, 228, "f78ed4d3b11cbb5c"),
     "biogas_plant_library": (400, 1431, "f6dcaada3408fdd2"),
     "mes_twin_shop": (300, 78, "c8725c488d833801"),

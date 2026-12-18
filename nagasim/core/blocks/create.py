@@ -6,18 +6,20 @@ from bisect import bisect_right
 
 from nagasim.core.agents import AgentRef
 from nagasim.core.base_process import BaseProcess
-from nagasim.core.block_spec import BlockSpec, DIST_PARAMS, ParamSpec
+from nagasim.core.block_spec import BlockSpec, DIST_PARAMS, ParamSpec, renamed
 from nagasim.core.distributions import StochasticDistribution
 from nagasim.core.flowbelt import check_lanes, lane_draw, lane_times
 from nagasim.core.orders import ORDERS_MODE
 from nagasim.core.quantities import param, to_base
+from nagasim.core.release import Ledger, RELEASE_RULES
 from nagasim.core.schedules import Schedule
 from nagasim.core.sim_classes import spawn_entity
+from nagasim.core.timeunits import base_factor
 from nagasim.core.utils import timeout_at
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Create", "SPEC", "ARRIVAL_MODES", "LANES_MODE"]
+__all__ = ["Create", "SPEC", "ARRIVAL_MODES", "LANES_MODE", "RELEASE_MODE", "release_exit", "arrived_at"]
 
 # "Interarrival": sample the gap from `distribution` (the classic behaviour).
 # "Schedule": a non-homogeneous Poisson process driven by an arrival schedule
@@ -27,7 +29,10 @@ __all__ = ["Create", "SPEC", "ARRIVAL_MODES", "LANES_MODE"]
 # "Lanes": products across a flow belt, one cyclic list of intervals per lane, with jitter,
 # missing products and a score (D1770).
 LANES_MODE = "Lanes"
-ARRIVAL_MODES = ("Interarrival", "Schedule", ORDERS_MODE, LANES_MODE)
+# "Release": the types of a plan, started by a release rule with the material always on hand
+# (core/release.py): levelled against a daily plan, or CONWIP under a cap per type.
+RELEASE_MODE = "Release"
+ARRIVAL_MODES = ("Interarrival", "Schedule", ORDERS_MODE, LANES_MODE, RELEASE_MODE)
 
 # Rejected thinning candidates between two hand-backs to the event loop: large
 # enough that the extra events do not matter, small enough that a closed
@@ -76,6 +81,10 @@ class Create(BaseProcess):
         self.pending, self.rank = None, None
         self._walk = None       # D455: deterministic thinning's place on the schedule
         self.lanes = []         # arrival_mode "Lanes" (D1770)
+        self.release_ledger = None      # arrival_mode "Release": the rule's counts
+        self._release_wake = None
+        self._pull = None       # release_on (D2015): (the LOT_DISPATCH, its area's index)
+        self._on_way = 0        # items it released not yet arrived in that dispatcher
 
     def self_process(self):
         if self.arrival_mode == ORDERS_MODE:
@@ -83,6 +92,9 @@ class Create(BaseProcess):
             return
         if self.arrival_mode == LANES_MODE:
             yield from self._lane_arrivals()
+            return
+        if self.arrival_mode == RELEASE_MODE:
+            yield from self._release_by_rule()
             return
 
                 # wait until first creation time
@@ -278,8 +290,105 @@ class Create(BaseProcess):
             if following is not None:
                 heapq.heappush(heap, (following, index, times))
 
+    def _release_by_rule(self):
+        """Arrival mode "Release": start the plan's items as its rule allows, at `start_time`,
+        at each day's start (Levelled), at each exit of an item it started, and every
+        `release_check` if set; until every target is started."""
+        ledger = self.release_ledger
+        if self.env.now < self.start_time:
+            yield timeout_at(self.env, self.start_time)
+        while True:
+            if self._release_now(ledger):
+                # A pull is read again once the lot has moved on in this instant (second
+                # review finding 4): one lot per reading of `release_when`.
+                yield self.env.timeout(0)
+                continue
+            if ledger.done():
+                return
+            self._release_wake = self.env.event()
+            events = [self._release_wake]
+            if ledger.rule == "Levelled":
+                events.append(timeout_at(self.env, ledger.next_day(self.env.now)))
+            if self.release_check > 0:
+                events.append(self.env.timeout(self.release_check))
+            if self._pull is not None:
+                # A station that frees (or is seized, fails, is repaired) is read at once.
+                watched = self.ctx.watched
+                for name in self._pull[0].pull_stations(self._pull[1]):
+                    key = ("res", name)
+                    if key not in watched:
+                        watched[key] = self.env.event()
+                    events.append(watched[key])
+            yield self.env.any_of(events)
+
+    def _release_now(self, ledger) -> bool:
+        """Release what the rule allows now; True when a lot went in under `release_when`,
+        which is then read again before the next."""
+        now = self.env.now
+        if ledger.rule == "CONWIP":
+            while (i := ledger.next_admission()) is not None:
+                self._release_items(ledger, i, 1)
+            if self.stall_after > 0:
+                for e_type in ledger.stalled(now, self.stall_after):
+                    # Only a warning: a stall at a low cap is the correct reading of that cap.
+                    log.warning("CREATE '%s': type '%s' has stalled at its WIP cap: no item "
+                                "admitted or left for %s.", self.name, e_type, self.stall_after)
+            return False
+        if self.release_when or self._pull is not None:
+            due = ledger.next_lot(now) if self._release_allowed() else None
+            if due is not None:
+                self._release_items(ledger, *due)
+            return due is not None
+        while (due := ledger.next_lot(now)) is not None:
+            self._release_items(ledger, *due)
+        return False
+
+    def _release_allowed(self) -> bool:
+        if self._pull is not None and self._pull[0].pull_room(self._pull[1]) <= self._on_way:
+            return False
+        if not self.release_when:
+            return True
+        from nagasim.core.blocks._common import evaluate_expression
+        return bool(evaluate_expression(self, self.release_when, None))
+
+    def _release_items(self, ledger, i, n) -> None:
+        ledger.started(i, n, self.env.now)
+        extra = {"e_type": ledger.rows[i]["e_type"], "_released": (self.name, i)}
+        if self._pull is not None:
+            extra["_on_way"] = self.name
+            self._on_way += n
+        for _ in range(n):
+            self._spawn_batch(extra=extra)
+        self.counter_arrivals += 1
+
+    def wire(self, blocks: dict, layout: dict) -> None:
+        """`release_on`: the LOT_DISPATCH and area whose free stations pull the release."""
+        if not self.release_on or self.release_ledger is None:
+            return
+        lots = blocks.get(self.release_on)
+        area = lots.area_index(self.release_on_area) if hasattr(lots, "area_index") else None
+        if area is None:
+            raise ValueError(f"CREATE '{self.name}': release_on '{self.release_on}' area "
+                             f"'{self.release_on_area}' is no area of a LOT_DISPATCH")
+        self._pull = (lots, area)
+
+    def arrived(self) -> None:
+        """An item it released reached the `release_on` dispatcher, or left before it did."""
+        self._on_way -= 1
+
+    def released_exit(self, i) -> None:
+        """An item this block started left the plant (`release_exit`)."""
+        self.release_ledger.exited(i, self.env.now)
+        if self._release_wake is not None and not self._release_wake.triggered:
+            self._release_wake.succeed()
+        for listener in self.release_ledger.listeners:
+            listener()
+
     def _spawn_batch(self, order=None, extra=None):
         attrs = self.attributes if extra is None else {**self.attributes, **extra}
+        if order is not None and order.entity_type:
+            # typed before it enters, so a count per type (D1982) files it under its own
+            attrs = {**attrs, "e_type": order.entity_type}
         for _ in range(1 if order is not None or extra is not None else self.entities_per_arrival):
             entity = spawn_entity(self.ctx, attrs=attrs)
             sequence = self.sequence
@@ -337,6 +446,19 @@ class Create(BaseProcess):
             "sequence": self.sequence,
             "population": self.population,
             "lanes": self.lanes,
+            "release_rule": self.release_rule,
+            "release_plan": self.release_plan,
+            # In days, its unit's default: a left-out day is then its published 1 (#496)
+            "release_day": self.release_day / base_factor("time", "days", self.ctx.units),
+            "release_day_unit": "days",
+            "workdays_per_week": self.workdays_per_week,
+            "release_check": self.release_check,
+            "release_check_unit": self.ctx.units.time,
+            "release_when": self.release_when,
+            "release_on": self.release_on,
+            "release_on_area": self.release_on_area,
+            "stall_after": self.stall_after,
+            "stall_after_unit": self.ctx.units.time,
         }
 
     def set_params_from_dict(self, param_dict): #Not really needed but ok
@@ -355,9 +477,65 @@ class Create(BaseProcess):
         self.sequence = param_dict.get("sequence", "")
         self.population = param_dict.get("population", "")
         self.lanes = list(param_dict.get("lanes") or [])
+        self.release_rule = param_dict.get("release_rule", RELEASE_RULES[0])
+        self.release_plan = [dict(r) for r in param_dict.get("release_plan") or []]
+        self.release_day = to_base(param(SPEC, "release_day"), param_dict, self.ctx.units,
+                                   SPEC.params)
+        self.workdays_per_week = int(param_dict.get("workdays_per_week", 7))
+        self.release_check = to_base(param(SPEC, "release_check"), param_dict, self.ctx.units,
+                                     SPEC.params)
+        self.release_when = str(param_dict.get("release_when") or "")
+        self.release_on = str(param_dict.get("release_on") or "").strip()
+        self.release_on_area = str(param_dict.get("release_on_area") or "").strip()
+        self.stall_after = to_base(param(SPEC, "stall_after"), param_dict, self.ctx.units,
+                                   SPEC.params)
+        if self.arrival_mode == RELEASE_MODE:
+            self.release_ledger = Ledger(self.release_rule, self.release_plan, self.release_day,
+                                         self.workdays_per_week, self.start_time)
+            self.ctx.release_sources[self.name] = self
 
         e_type = param_dict.get("e_type", "A")
         self.attributes = {"e_type": e_type}
+
+
+def check_release_on(problems: list, name: str, params: dict, at: str, layout: dict) -> None:
+    """`release_on` names a LOT_DISPATCH and `release_on_area` one of its areas, under a
+    Levelled release (D2015)."""
+    on = str(params.get("release_on") or "").strip()
+    area = str(params.get("release_on_area") or "").strip()
+    if not (on or area):
+        return
+    from nagasim.core.problems import problem
+
+    def fault(text, where):
+        problems.append(problem("E_RELEASE_ON", f"{name}: {text}", f"{at}/{where}", block=name,
+                                hint="Name a LOT_DISPATCH in release_on and one of its areas in "
+                                     "release_on_area, under arrival_mode Release and "
+                                     "release_rule Levelled.",
+                                fields={"case": "fault", "fault": text}))
+    if params.get("arrival_mode") != RELEASE_MODE:
+        fault("release_on needs arrival_mode Release", "release_on")
+        return
+    if params.get("release_rule", RELEASE_RULES[0]) != "Levelled":
+        fault("release_on needs release_rule Levelled", "release_on")
+    if not on:
+        fault("release_on_area needs release_on", "release_on")
+        return
+    blocks = {b.get("name"): b for b in layout.get("blocks") or []}
+    other = blocks.get(on) or {}
+    if str(other.get("type", "")).upper() != "LOT_DISPATCH":
+        fault(f"release_on '{on}' is not a LOT_DISPATCH", "release_on")
+        return
+    names = [a.get("name") for a in (other.get("params") or {}).get("areas") or []
+             if isinstance(a, dict)]
+    if area not in names:
+        fault(f"release_on_area '{area}' is not an area of '{on}'", "release_on_area")
+
+
+def rename_refs(params: dict, names: dict, keep=None, resources=None) -> dict:
+    """`release_on` follows a rename of its LOT_DISPATCH; the same dict when nothing changes."""
+    new = renamed(params.get("release_on"), names)
+    return {**params, "release_on": new} if new else params
 
 
 SPEC = BlockSpec(
@@ -372,7 +550,8 @@ SPEC = BlockSpec(
                               "\"Orders\": release the model's declared orders, each at its own "
                               "release time with its due date, quantity and routing. \"Lanes\": "
                               "products across a FLOWBELT in lanes, each with its own intervals "
-                              "(`lanes`).", quantity="none"),
+                              "(`lanes`). \"Release\": the types of `release_plan` started by "
+                              "`release_rule`.", quantity="none"),
         ParamSpec("schedule_name", str, "",
                   description="Name of an arrival Schedule to drive from, when arrival_mode is \"Schedule\".", quantity="none"),
         # Not the shared {"value": 0.0}: a zero gap with unlimited arrivals never
@@ -409,8 +588,96 @@ SPEC = BlockSpec(
                               "unit, lengths in its length unit. Each product carries lane, "
                               "along, lateral, yaw and score.",
                   quantity="none", kinds=("table",)),
+        ParamSpec("release_rule", str, RELEASE_RULES[0],
+                  description="Arrival mode \"Release\": \"Levelled\" (push: each working day "
+                              "a type's entitlement grows by its per_day, capped at its target; "
+                              "whole lots go in while the backlog covers one, the largest "
+                              "backlog first, never ahead of it) or \"CONWIP\" (a type goes in "
+                              "while its items in process are under its wip_cap; an item counts "
+                              "until it is disposed, rework loops included).", quantity="none"),
+        ParamSpec("release_plan", list, [],
+                  description="Arrival mode \"Release\": one row per entity type: {\"e_type\", "
+                              "\"target\": how many in all, \"per_day\" (Levelled), \"lot\"?: "
+                              "items per release (Levelled, default 1; the last may be short), "
+                              "\"wip_cap\" (CONWIP)}. Rows are tried in order on a tie.",
+                  quantity="none", kinds=("table",)),
+        ParamSpec("release_day", float, 1.0,
+                  description="Arrival mode \"Release\": the length of a day of the plan.",
+                  quantity="time", min=0, min_exclusive=True),
+        ParamSpec("release_day_unit", str, "days", quantity="none", kinds=("choice",),
+                  description="Unit of `release_day`, days unless set; \"base\" also means "
+                              "days here: a missing or \"base\" unit takes this default."),
+        ParamSpec("workdays_per_week", int, 7,
+                  description="Arrival mode \"Release\", Levelled: the first this many days of "
+                              "each week of 7 add to the entitlement.",
+                  quantity="count", min=1, max=7),
+        ParamSpec("release_check", float, 0.0,
+                  description="Arrival mode \"Release\": also try a release this often; 0 (the "
+                              "default) = only at day starts and exits.", quantity="time", min=0),
+        ParamSpec("release_check_unit", str, "base", quantity="none", kinds=("choice",),
+                  description="Unit of `release_check`: \"base\" (the model's) or one of its "
+                              "quantity's units."),
+        ParamSpec("release_when", str, "",
+                  description="Arrival mode \"Release\", Levelled: a lot goes in only while this "
+                              "condition is true (a pull, e.g. a first station idle), tried at "
+                              "the same moments. Empty = always.", quantity="none",
+                  kinds=("expression",)),
+        ParamSpec("release_on", str, "",
+                  description="Arrival mode \"Release\", Levelled: a LOT_DISPATCH whose area "
+                              "(`release_on_area`) pulls the release, as a push on a free "
+                              "first-phase station. A lot goes in only while the items "
+                              "committed to the area (released and not yet in the dispatcher, "
+                              "or waiting in the area's buffer) are fewer than its free stations "
+                              "x its largest lot; a station seizing a lot is not free. A station "
+                              "that changes is read at once. A station counts as free whenever "
+                              "its own unit is, even off shift or with its equipment or operator "
+                              "busy: give it a capacity schedule, or add a `release_when`, to "
+                              "hold the release outside its hours. Empty = no pull.",
+                  quantity="none"),
+        ParamSpec("release_on_area", str, "",
+                  description="Arrival mode \"Release\": the area of `release_on` it watches.",
+                  quantity="none"),
+        ParamSpec("stall_after", float, 0.0,
+                  description="Arrival mode \"Release\", CONWIP: warn once of a type at its cap "
+                              "with no item in or out for this long; 0 (the default) = off.",
+                  quantity="time", min=0),
+        ParamSpec("stall_after_unit", str, "base", quantity="none", kinds=("choice",),
+                  description="Unit of `stall_after`: \"base\" (the model's) or one of its "
+                              "quantity's units."),
     ),
     factory=lambda env, block: Create(env, block, time_between_arrivals=1, max_arrivals=0),
     family="source", shape="pill",
     duration=True,
+    check=check_release_on,
+    rename_refs=rename_refs,
+    wire_stage=2,           # after the LOT_DISPATCH blocks it may pull for (stage 1)
 )
+
+
+def arrived_at(ctx, entity, dispatcher: str) -> None:
+    """*entity* reached the LOT_DISPATCH *dispatcher*: it and anything inside it (a batch made
+    on the way, #2292) stop counting as on their way for a CREATE that pulls for it (D2015)."""
+    for item in getattr(entity, "batch_elems", None) or ():
+        arrived_at(ctx, item, dispatcher)
+    mark = entity.__dict__.get("_on_way")
+    if mark is not None:
+        source = ctx.release_sources.get(mark)
+        if source is not None and source.release_on == dispatcher:
+            del entity._on_way
+            source.arrived()
+
+
+def release_exit(ctx, entity) -> None:
+    """*entity* is disposed: if a releasing CREATE started it (or anything inside it), that
+    item leaves its work in process."""
+    for item in getattr(entity, "batch_elems", None) or ():
+        release_exit(ctx, item)
+    on_way = entity.__dict__.pop("_on_way", None)
+    if on_way is not None and (source := ctx.release_sources.get(on_way)) is not None:
+        source.arrived()
+    mark = getattr(entity, "_released", None)
+    if mark is not None:
+        source = ctx.release_sources.get(mark[0])
+        if source is not None:
+            del entity._released
+            source.released_exit(mark[1])

@@ -19,8 +19,8 @@ from nagasim.exporters import EXPORTER_REGISTRY
 from nagasim.settings import trusted
 
 from .core import (
-    MAX_ROWS, ToolError, _budget, _problems, _document_args, report as _progress, _edit_result, _finite, _digest, _open,
-    _records, _results_of, _rows, _runnable_layout, _upsert, not_recorded_error, note_asked, override_hint,
+    MAX_ROWS, ToolError, _budget, _problems, document_args, report as _progress, edit_result, finite, _digest, open_document,
+    _records, _results_of, _rows, runnable_layout, _upsert, not_recorded_error, note_asked, override_hint,
     recorded, run_failed, told_messages, tool, workspace,
 )
 
@@ -40,7 +40,7 @@ def _check_study_level(log_level, kpis) -> None:
         raise not_recorded_error(error, hint="call the tool again with log_level='{needed}', "
                                              "or leave it out")
 
-_document_args("run_model", model="Workspace model name.",
+document_args("run_model", model="Workspace model name.",
                replications="Independent replications; defaults to the model's own setting.",
                run_length="Run length in base time units; defaults to the model's own setting.",
                warmup="Warm-up time before statistics start; defaults to the model's own setting.",
@@ -54,7 +54,7 @@ _document_args("run_model", model="Workspace model name.",
                          "model file sets its own. A frame left out gives E_NOT_RECORDED.")
 
 
-_document_args("check_model_opens", model="Workspace name of the model to check.",
+document_args("check_model_opens", model="Workspace name of the model to check.",
                max_seconds="Wall-clock budget for the run; a run it stops answers status \"stopped\", "
                            "neither a pass nor a fail.")
 
@@ -77,7 +77,7 @@ def check_model_opens(model: str, max_seconds: float | None = None) -> dict:
     return {"model": model, "passed": gate.passed, "status": status, "message": gate.message}
 
 
-_document_args("propose_plugin_folder", model="Workspace name of the model that needs the plugin.",
+document_args("propose_plugin_folder", model="Workspace name of the model that needs the plugin.",
                folder="The plugin folder, inside the workspace (relative to its root, or absolute "
                       "under it).")
 
@@ -114,33 +114,37 @@ def propose_plugin_folder(model: str, folder: str) -> dict:
 @tool(logged=True, returns={
     "model": str, "replications": int, "system": dict, "resources": dict, "user_stats": dict,
     "frames": list, "laws": dict, "entities": dict, "levels": dict, "queues": dict,
-    "bindings": dict, "agents": dict, "problems": list, "log_level": str})
+    "bindings": dict, "agents": dict, "wip": dict, "stations": dict, "release": dict,
+    "plates": dict, "problems": list, "log_level": str,
+    "zero": (list, "KPI keys (as `kpis=` takes them) that were 0 in every replication; they are left out of the tables"),
+    "blocks": (list, "one line per FLOWBELT, PICKCELL and CONVEYOR, the worst first (most missed per minute or blocked %), at most 10; "
+                     "means over replications"),
+    "blocks_more": (int, "how many more block lines there were; `get_kpi_table` has them")})
 def run_model(model: str, replications: int | None = None, run_length: float | None = None,
               warmup: float | None = None, seed: int = 0, bind_data: bool = False,
               max_seconds: float | None = None, log_level: LogLevel | None = None) -> dict:
     """Run (simulate) a model over its replications and return a COMPACT KPI digest, never the
     raw frames.
 
-    Validate first: a model with errors will not run. Every KPI is a mean with the half-width
-    of its 95% confidence interval over replications (null with one replication); a half-width
-    near the mean needs more replications (`run_to_precision` finds how many). Page the full
-    frames with `get_kpi_table`; a lower `log_level` is faster.
+    Every KPI is a mean with the half-width of its 95% confidence interval over replications
+    (null with one replication); a half-width near the mean needs more replications
+    (`run_to_precision`). Page the full frames with `get_kpi_table`; a lower
+    `log_level` is faster.
 
     `bind_data=true` resolves `series:` and `orders` data bindings at RUN TIME within this
-    workspace's permissions (no permission argument); unresolved ones are counted in
-    "bindings". Preview with `resolve_data_bindings`.
+    workspace's permissions; unresolved ones are counted in "bindings". Preview with `resolve_data_bindings`.
 
-    "laws" are the operational-law checks (utilisation, load, Little, flow, censoring, initial
-    bias): warnings, never failures. "entities", "levels", "queues" and "agents" appear when the
-    model has them, as {mean, ci_half_width}; "problems" (code, message, hint, block) only when
-    the run raised some; "log" lists what the run logged, repeats counted.
+    "laws": operational-law checks (utilisation, load, Little, flow, censoring, initial bias),
+    warnings only; "not_run" {count, names}: checks that could not run. "entities", "levels", "queues", "agents", "wip", "stations", "release",
+    "plates": when the model has them, as {mean, ci_half_width}. "problems": only if the run
+    raised some. "log": what the run logged, repeats counted.
     """
     ws = workspace()
     doc = ws.document(model)
     # The level is applied here, not by run_model's argument, so the layout the laws judge below
     # is the one that ran and its own checks are reused (D906). No level asked: explore, unless the
     # model file sets its own level or record_logs, which then stands.
-    layout = _runnable_layout(doc, model)
+    layout = runnable_layout(doc, model)
     if log_level is None and not loglevels.model_sets_own(layout):
         log_level = "explore"
     if log_level is not None:
@@ -161,6 +165,7 @@ def run_model(model: str, replications: int | None = None, run_length: float | N
     ws.results[model] = results
     _drop_repeated_problems(doc)
     digest = _digest(results)
+    _trim_digest(digest, results)
     digest.update({"model": model, "frames": sorted(results), "laws": _run_laws(layout, results, warmup),
                    "log_level": results.log_level})
     if bind_data and (bound := _binding_problems(results)):
@@ -170,6 +175,66 @@ def run_model(model: str, replications: int | None = None, run_length: float | N
     note_asked(model, {"tool": "run_model", "warnings": [{"name": c["name"], "why": c["why"]}
                                                          for c in digest["laws"]["partial"]]})
     return digest
+
+
+# The digest's nested sections and the `flatten_kpis` prefix each one's names carry (D2000).
+_NESTED_KPIS = {"resources": "resource", "entities": "entity", "levels": "level", "queues": "queue",
+                "agents": "agent"}
+
+
+def _is_zero(entry: dict) -> bool:
+    return entry.get("mean") == 0 and entry.get("ci_half_width") in (0, None)
+
+
+def _trim_digest(digest: dict, results) -> None:
+    """D2000: a KPI that is zero in every replication is named once under "zero" (by its
+    `kpis=` key) instead of carrying a mean and a half-width, and a belt, pick cell or conveyor
+    gets one line under "blocks" from its summary frame (what `get_kpi_table` took two calls to
+    show). Both keys appear only when there is something to say."""
+    zero = []
+    for section, prefix in (("system", "system"), ("user_stats", "user")):
+        for name in [n for n, e in digest[section].items() if _is_zero(e)]:
+            del digest[section][name]
+            zero.append(f"{prefix}/{name}")
+    for section, prefix in _NESTED_KPIS.items():
+        for name, columns in list(digest.get(section, {}).items()):
+            for column in [c for c, e in columns.items() if _is_zero(e)]:
+                del columns[column]
+                zero.append(f"{prefix}/{name}/{column}")
+            if not columns:
+                del digest[section][name]
+    if zero:
+        digest["zero"] = zero
+    lines = []      # (severity, text): the worst blocks stay when there are many (D2000)
+    for frame, label, key, fields, worst in _BLOCK_LINES:
+        table = results.get(frame)
+        if table is None or table.empty:
+            continue
+        means = table.drop(columns=["Run"], errors="ignore").groupby(key, sort=False).mean(numeric_only=True)
+        for name, row in means.iterrows():
+            lines.append(((finite(row.get(worst)) or 0.0) if worst else 0.0,
+                          f"{label} {name}: " + ", ".join(
+                              f"{text} {finite(row[col]):.4g}" for col, text in fields
+                              if col in row and finite(row[col]) is not None)))
+    if lines:
+        lines.sort(key=lambda item: -item[0])
+        digest["blocks"] = [text for _, text in lines[:_MAX_BLOCK_LINES]]
+        if len(lines) > _MAX_BLOCK_LINES:
+            digest["blocks_more"] = len(lines) - _MAX_BLOCK_LINES
+
+
+_MAX_BLOCK_LINES = 10
+
+
+# (frame, the words a line starts with (not the type name: D1935 rule 7), its name column, [(column, words)], the column that ranks the worst first):
+# the mean over replications.
+_BLOCK_LINES = (
+    ("flowbelt_summary", "belt", "Belt", (("Missed Per Min", "missed/min"), ("Missed", "missed"),
+                                              ("Rejected", "rejected")), "Missed Per Min"),
+    ("pickcell_summary", "pick cell", "Cell", (("Cycles", "picks"), ("Avg Cycle", "cycle"),
+                                              ("Manoeuvres Per Min", "moves/min")), None),
+    ("conveyor_summary", "conveyor", "Conveyor", (("Exited", "exited"), ("Avg Transit Time", "transit"),
+                                                  ("Blocked %", "blocked %")), "Blocked %"))
 
 
 def _drop_repeated_problems(doc) -> None:
@@ -222,10 +287,12 @@ def _run_laws(layout: dict, results, warmup: float | None = None) -> dict:
             found = results.checks()
             if not found.note:
                 return {k: v for k, v in found.as_dict().items() if k != "note"}
-    return laws.summary(laws.checks(layout, results, warmup=warmup))
+    not_run: list = []
+    found = laws.checks(layout, results, warmup=warmup, not_run=not_run)
+    return laws.summary(found, not_run)
 
 
-_document_args("get_kpi_table", model="Workspace name of a model that has been run.",
+document_args("get_kpi_table", model="Workspace name of a model that has been run.",
                frame="Which frame: system, resource_summary, entity_summary, user_summary, "
                      "store_summary, entity_log, resource_log, store_log, timeseries, or "
                      "any other name the run's `frames` lists (a conveyor line adds "
@@ -280,7 +347,7 @@ def _kpi_errors():
                         else "name a KPI from run_model's digest or get_kpi_table", exc.nearest) from None
 
 
-_document_args("run_scenarios", model="Workspace model name.",
+document_args("run_scenarios", model="Workspace model name.",
                scenarios="Scenarios to run (default all), with the baseline.",
                kpis="KPI keys, e.g. [\"system/Avg Throughput Time\"]; default the system KPIs.",
                replications="Replications per scenario.",
@@ -291,6 +358,26 @@ _document_args("run_scenarios", model="Workspace model name.",
                max_seconds="Wall-clock budget for the whole sweep.",
                policies="{scenario: {decision point: built-in name or workspace policy file}}.",
                baseline="Scenario to compare against.")
+
+
+_COMPARED = ("Mean", "LB", "UB", "Diff vs baseline", "Diff LB", "Diff UB")
+
+
+def _split_zero_kpis(table):
+    """D2000: the comparison without the KPIs that are zero in every scenario (mean, bounds and
+    differences all 0 or absent), and their names."""
+    if table.empty:
+        return table, []
+    numbers = table[list(_COMPARED)]
+    nonzero = (numbers.fillna(0) != 0).any(axis=1) | table["Mean"].isna()
+    zero = [k for k, kept in nonzero.groupby(table["KPI"], sort=False).any().items() if not kept]
+    return table[~table["KPI"].isin(zero)], zero
+
+
+def _replications_of(result) -> int:
+    """How many replications the scenarios ran (the baseline's)."""
+    frame = result.results[result.baseline].get("system")
+    return 0 if frame is None or frame.empty else int(frame["Run"].nunique())
 
 
 def _policy_controllers(policies: dict, seed: int) -> dict:
@@ -326,7 +413,8 @@ def _policy_controllers(policies: dict, seed: int) -> dict:
 
 
 @tool(logged=True, returns={"model": str, "scenarios": list, "baseline": str, "crn": bool,
-                            "comparison": list, "completed": bool, "laws": dict, "problems": dict})
+                            "comparison": list, "completed": bool, "laws": dict, "problems": dict,
+                            "zero": (list, "KPI keys that were 0 in every scenario; they are left out of `comparison`")})
 def run_scenarios(model: str, scenarios: list[str] | None = None, kpis: list[str] | None = None,
                   replications: int | None = None, run_length: float | None = None,
                   warmup: float | None = None, seed: int = 0, crn: bool = True,
@@ -362,21 +450,27 @@ def run_scenarios(model: str, scenarios: list[str] | None = None, kpis: list[str
         raise ToolError("E_BAD_ARGUMENT", str(exc), "name the decision points of the model's "
                         "Policy-mode DECIDE blocks") from None
     rows = []       # a study its budget stopped before the benchmark finished compares nothing
+    zero = []
     if result.baseline in result.results:
         table = result.comparison(kpis=None if names is None else list(names.values()))
         if kpis is None:
             table = table[table["KPI"].str.startswith("system/")]
+        table, zero = _split_zero_kpis(table)       # D2000
         rows = _records(table.head(MAX_ROWS), {
-            "kpi": "KPI", "scenario": "Scenario", "mean": ("Mean", _finite),
-            "lb": ("LB", _finite), "ub": ("UB", _finite),
-            "diff": ("Diff vs baseline", _finite), "diff_lb": ("Diff LB", _finite),
-            "diff_ub": ("Diff UB", _finite), "gap_pct": ("Gap %", _finite),
+            "kpi": "KPI", "scenario": "Scenario", "mean": ("Mean", finite),
+            "lb": ("LB", finite), "ub": ("UB", finite),
+            "diff": ("Diff vs baseline", finite), "diff_lb": ("Diff LB", finite),
+            "diff_ub": ("Diff UB", finite), "gap_pct": ("Gap %", finite),
             "significant": ("Significant", bool),
-            "replications_needed": ("Replications Needed", _finite), "crn_ratio": ("CRN Ratio", _finite),
+            "replications_needed": ("Replications Needed", finite), "crn_ratio": ("CRN Ratio", finite),
         })
+        if _replications_of(result) == 1:      # a half-width of one run is null: leave the keys out
+            rows = [{k: v for k, v in row.items() if v is not None} for row in rows]
     laws_of = {name: {"passed": c.passed, "partial": list(c.partial)} for name, c in result.checks().items()}
     reply = {"model": model, "scenarios": result.scenarios, "baseline": result.baseline, "crn": result.crn,
              "completed": result.completed, "comparison": rows, "laws": laws_of}
+    if zero:
+        reply["zero"] = zero
     # D1521: each scenario's run-time warnings, as run_model's `problems`; only when some had any.
     found = {name: [p.as_dict() for p in res.run_problems] for name, res in result.results.items()
              if res.run_problems}
@@ -385,7 +479,7 @@ def run_scenarios(model: str, scenarios: list[str] | None = None, kpis: list[str
     return reply
 
 
-_document_args("what_if", model="Workspace model name.",
+document_args("what_if", model="Workspace model name.",
                overrides="Scenario-style overrides, e.g. [{\"path\": \"resources.Server.capacity\", "
                          "\"value\": 2}]; nothing is saved to the model.",
                kpis="KPI keys to judge; omit for the system KPIs.",
@@ -433,7 +527,7 @@ def what_if(model: str, overrides: list[dict], kpis: list[str] | None = None, go
     return {"model": model, **out, **({"input_note": note} if note else {})}
 
 
-_document_args("explain_kpi", model="Workspace model name.",
+document_args("explain_kpi", model="Workspace model name.",
                kpi="The KPI to explain: \"system/Avg Throughput Time\", \"system/Avg WIP\", "
                    "\"system/Avg WIP (Little)\", \"system/Throughput (per time unit)\" or one "
                    "resource's \"resource/<name>/<metric>\".",
@@ -495,7 +589,7 @@ def explain_kpi(model: str, kpi: str, overrides: list[dict] | None = None, repli
             "factors": found["factors"], "factors_from": found["from"]}
 
 
-_document_args("investment_case", model="Workspace name of the model to run; it needs an "
+document_args("investment_case", model="Workspace name of the model to run; it needs an "
                                         "`investment` section.",
                replications="Independent replications (capped at 200, like run_to_precision); "
                             "defaults to the model's own setting.",
@@ -524,12 +618,12 @@ def investment_case(model: str, replications: int | None = None, seed: int = 0) 
         raise ToolError("E_INVESTMENT", str(exc),
                         "check the investment section's baseline and throughput keys") from exc
     rows = _records(table.head(MAX_ROWS), {
-        c: c if c == "Scenario" else (c, bool if c == "Pays Back" else _finite)
+        c: c if c == "Scenario" else (c, bool if c == "Pays Back" else finite)
         for c in investment.COLUMNS})
     return {"model": model, "settings": investment.investment_settings(layout), "table": rows}
 
 
-_document_args("run_to_precision", model="Workspace model name.",
+document_args("run_to_precision", model="Workspace model name.",
                kpi="The KPI key to target, e.g. \"system/Avg Throughput Time\".",
                relative="Target half-width as a fraction of the mean (default 0.05 = 5%).",
                absolute="Target half-width in the KPI's own units; overrides `relative`.",
@@ -563,11 +657,11 @@ def run_to_precision(model: str, kpi: str, relative: float = 0.05,
         should_stop=_budget(max_seconds), on_progress=_progress)
     if results is not None:
         ws.results[model] = results
-    return {"model": model, **{k: (_finite(v) if isinstance(v, float) else v)
+    return {"model": model, **{k: (finite(v) if isinstance(v, float) else v)
                                for k, v in report.items()}}
 
 
-_document_args("run_reality_checks", model="Workspace model name.",
+document_args("run_reality_checks", model="Workspace model name.",
                run_length="Run length in base time units; defaults to the model's own setting.",
                warmup="Warm-up time before statistics start; defaults to the model's own setting.",
                seed="Seed shared by every check's deterministic run (CRN across checks).",
@@ -587,7 +681,7 @@ def run_reality_checks(model: str, run_length: float | None = None, warmup: floa
     that held from the start of its window.
     """
     doc = workspace().document(model)
-    layout = _runnable_layout(doc, model)
+    layout = runnable_layout(doc, model)
     try:
         table = modelcheck.run_reality_checks(layout, seed=seed, run_length=run_length,
                                                  warmup=warmup, should_stop=_budget(max_seconds))
@@ -597,15 +691,15 @@ def run_reality_checks(model: str, run_length: float | None = None, warmup: floa
         raise ToolError("E_REALITY_CHECK", str(exc),
                         "fix the reality_checks section, or the model it overrides into") from None
     checks = [{"check": r["Check"], "passed": bool(r["Passed"]),
-              "violation_time": _finite(r["Violation time"]),
-              "snapshot": ({k: _finite(v) for k, v in r["Snapshot"].items()}
+              "violation_time": finite(r["Violation time"]),
+              "snapshot": ({k: finite(v) for k, v in r["Snapshot"].items()}
                           if r["Snapshot"] is not None else None),
                "note": r["Note"]}
              for r in table.to_dict(orient="records")]
     return {"model": model, "checks": checks}
 
 
-_document_args("run_loop_dominance", model="Workspace name of an SD model (needs simulation.sd).",
+document_args("run_loop_dominance", model="Workspace name of an SD model (needs simulation.sd).",
                run_length="Run length in base time units; defaults to the model's own setting.",
                seed="Seed of the one replication the analysis runs.",
                top="How many loops to return, strongest mean relative score first.")
@@ -628,7 +722,7 @@ def run_loop_dominance(model: str, run_length: float | None = None, seed: int = 
     never active. Refused with E_LOOP_GRID without simulation.sd.
     """
     doc = workspace().document(model)
-    layout = _runnable_layout(doc, model)
+    layout = runnable_layout(doc, model)
     try:
         result = loopdominance.analyse(layout, seed=seed, run_length=run_length)
     except loopdominance.LoopDominanceError as exc:
@@ -643,7 +737,7 @@ def run_loop_dominance(model: str, run_length: float | None = None, seed: int = 
         ends = np.flatnonzero(flags & ~np.r_[flags[1:], False])
         out.append({"loop": row["Loop"], "kind": row["Kind"], "partition": int(row["Partition"]),
                     "length": int(row["Length"]), "nodes": list(row["Nodes"]),
-                    "total": _finite(row["Total"]),
+                    "total": finite(row["Total"]),
                     "dominant": [[float(times[a]), float(times[b])]
                                  for a, b in zip(starts, ends)][:_MAX_INTERVALS]})
     return {"model": model, "step": result["step"], "truncated": result["truncated"],
@@ -651,7 +745,7 @@ def run_loop_dominance(model: str, run_length: float | None = None, seed: int = 
             "warnings": [p.as_dict() for p in result["problems"]]}
 
 
-_document_args("suggest_warmup", model="Workspace model name.",
+document_args("suggest_warmup", model="Workspace model name.",
                replications="Replications to run for the estimate.",
                run_length="Run length in base time units.",
                max_seconds="Wall-clock budget.")
@@ -674,11 +768,11 @@ def suggest_warmup(model: str, replications: int = 5, run_length: float | None =
         raise ToolError("E_NO_RESULTS", "the warm-up probe produced no completed replication",
                         "raise max_seconds or run_length")
     suggestion = experiments.suggest_warmup(results)
-    return {"model": model, "warmup": _finite(suggestion.warmup),
+    return {"model": model, "warmup": finite(suggestion.warmup),
             "reliable": bool(suggestion.reliable), "observations": int(suggestion.index)}
 
 
-_document_args("optimize", model="Workspace model name.",
+document_args("optimize", model="Workspace model name.",
                factors="[{\"path\": \"resources.Server.capacity\", \"kind\": \"integer\", "
                        "\"low\": 1, \"high\": 5}], kind is continuous/integer/categorical.",
                response="KPI key to optimise, e.g. \"system/Avg Throughput Time\".",
@@ -741,14 +835,14 @@ def optimize(model: str, factors: list[dict], response: str, goal: Goal = "min",
                                    select_top=int(confirm_top), should_stop=stop, on_progress=_progress,
                                    log_level=log_level)
     history = _records(result.history.tail(20),
-                       {"point": "Point", "mean": ("Mean", _finite), "feasibility": "Feasibility"})
-    out = {"model": model, "best": result.best, "best_mean": _finite(result.best_mean),
+                       {"point": "Point", "mean": ("Mean", finite), "feasibility": "Feasibility"})
+    out = {"model": model, "best": result.best, "best_mean": finite(result.best_mean),
            "converged": bool(result.converged), "budget_used": int(result.budget_used),
            "response": result.response, "goal": result.goal, "feasible": bool(result.feasible),
            "history": history, "confirmed": result.confirmed, "sampler": result.sampler}
     if result.pareto is not None:
         names = [k for k, _ in objectives]
-        out["pareto"] = [{"point": row["Point"], "objectives": {k: _finite(row[k]) for k in names}}
+        out["pareto"] = [{"point": row["Point"], "objectives": {k: finite(row[k]) for k in names}}
                          for _, row in result.pareto.iterrows()]
     out["laws"] = laws.at_point(doc.to_layout(), result.best_overrides,
                                 replications=max(int(replications_per_point), 2), seed=seed,
@@ -756,7 +850,7 @@ def optimize(model: str, factors: list[dict], response: str, goal: Goal = "min",
     return out
 
 
-_document_args("calibrate", model="Workspace name of the model to calibrate.",
+document_args("calibrate", model="Workspace name of the model to calibrate.",
                targets="[{\"kpi\", \"observed\", \"weight\"?, \"tolerance\"?}] -- the measured "
                        "values the model must reproduce.",
                factors="[{\"path\", \"kind\", \"low\", \"high\"}] -- the parameters to tune.",
@@ -797,7 +891,7 @@ def calibrate(model: str, targets: list[dict], factors: list[dict], budget: int 
     `replications_per_point`, not in `budget_used`): a warning annotates the fit, it never
     changes it.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     from nagasim import calibrate as calibrate_mod
 
     try:
@@ -813,12 +907,12 @@ def calibrate(model: str, targets: list[dict], factors: list[dict], budget: int 
                                      seed=seed, method=method, accept=float(accept),
                                      should_stop=stop, on_progress=_progress, log_level=log_level)
     rows = _records(result.table, {
-        "kpi": "KPI", "observed": ("Observed", _finite), "simulated": ("Simulated", _finite),
-        "lb": ("LB", _finite), "ub": ("UB", _finite), "error": ("Error", _finite),
-        "tolerance": ("Tolerance", _finite),
+        "kpi": "KPI", "observed": ("Observed", finite), "simulated": ("Simulated", finite),
+        "lb": ("LB", finite), "ub": ("UB", finite), "error": ("Error", finite),
+        "tolerance": ("Tolerance", finite),
         "pass": ("Pass", lambda v: None if v is None else bool(v)),
     })
-    out = {"model": model, "best": result.best, "objective": _finite(result.objective),
+    out = {"model": model, "best": result.best, "objective": finite(result.objective),
            "passed": bool(result.passed), "budget_used": int(result.budget_used),
            "converged": bool(result.converged), "overrides": list(result.overrides),
            "targets": rows,
@@ -827,10 +921,10 @@ def calibrate(model: str, targets: list[dict], factors: list[dict], budget: int 
                                  should_stop=stop)}
     if result.method == "abc":
         out.update({"method": "abc", "samples": int(len(result.samples)),
-                    "accepted": int(result.accepted), "abc_tolerance": _finite(result.tolerance),
+                    "accepted": int(result.accepted), "abc_tolerance": finite(result.tolerance),
                     "posterior": _records(result.posterior, {
-                        "factor": "Factor", "median": ("Median", _finite),
-                        "p5": ("P5", _finite), "p95": ("P95", _finite)}),
+                        "factor": "Factor", "median": ("Median", finite),
+                        "p5": ("P5", finite), "p95": ("P95", finite)}),
                     "notes": list(result.notes)})
     kept = {"tool": "calibrate", "method": result.method}
     if result.method == "abc":      # the basis of the trust card's parameter row (D739)
@@ -839,10 +933,10 @@ def calibrate(model: str, targets: list[dict], factors: list[dict], budget: int 
     if not apply:
         return out
     doc.set_scenarios(_upsert(doc.scenarios, result.as_scenario()))
-    return _edit_result(doc, before, out)
+    return edit_result(doc, before, out)
 
 
-_document_args("forecast", model="Workspace name of the model to forecast.",
+document_args("forecast", model="Workspace name of the model to forecast.",
                horizon="Run length in base time units -- a shift, a day.",
                replications="Replications; a prediction band needs a few hundred to be stable.",
                events="[{\"name\", \"kpi\", \"op\": \">\"|\"<\", \"value\"}] questions to answer "
@@ -892,22 +986,22 @@ def forecast(model: str, horizon: float, replications: int = 100, events: list[d
     return {
         "model": model, "horizon": result.horizon, "replications": result.replications,
         "kpis": _records(table.head(MAX_ROWS), {
-            "kpi": "KPI", "mean": ("Mean", _finite), "lb": ("LB", _finite),
-            "ub": ("UB", _finite), "q05": ("Q05", _finite), "q95": ("Q95", _finite),
-            "min": ("Min", _finite), "max": ("Max", _finite),
+            "kpi": "KPI", "mean": ("Mean", finite), "lb": ("LB", finite),
+            "ub": ("UB", finite), "q05": ("Q05", finite), "q95": ("Q95", finite),
+            "min": ("Min", finite), "max": ("Max", finite),
         }),
         "events": _records(result.events, {
             "event": "Event", "kpi": "KPI", "condition": "Condition",
-            "probability": ("Probability", _finite), "wilson_lb": ("Wilson LB", _finite),
-            "wilson_ub": ("Wilson UB", _finite),
+            "probability": ("Probability", finite), "wilson_lb": ("Wilson LB", finite),
+            "wilson_ub": ("Wilson UB", finite),
         }),
         "series": result.series_names[:MAX_ROWS],
         "laws": laws.of_run(doc.to_layout(), result.results, what="forecast"),
     }
 
 
-_document_args("export", model="Workspace name of a model that has been run.",
-               format="Exporter name: xlsx, csv, html, json, or a plugin's own.",
+document_args("export", model="Workspace name of a model that has been run.",
+               format="Exporter name: xlsx, csv, html, json, gltf, or a plugin's own.",
                path="Destination under the workspace root (a directory for csv).")
 
 
@@ -939,41 +1033,7 @@ def export(model: str, format: str, path: str) -> dict:
     return {"ok": True, "format": format, "path": str(target)}
 
 
-_document_args("evaluate_policy", model="Workspace model name.",
-               policy="Decision-point name -- must match a Policy-mode DECIDE's `policy` param.",
-               controller="Built-in controller to evaluate: \"random\", \"shortest\" or \"roundrobin\".",
-               episodes="Independent episodes to average over; episode i uses seed + i.",
-               horizon="Episode length in base time units; the episode truncates there if the "
-                       "model has not drained first.",
-               reward="\"neg_wip\", \"throughput\", \"neg_time_in_system\", or an expression string "
-                      "evaluated over model state at each decision (no `entity` in scope).",
-               seed="Base seed.")
-
-
-@tool(returns={
-    "model": str, "policy": str, "controller": str, "reward": str, "mean": float, "lb": float,
-    "ub": float, "episodes": int, "returns": list})
-def evaluate_policy(model: str, policy: str, controller: str, episodes: int = 20,
-                    horizon: float = 500.0, reward: str = "neg_wip", seed: int = 0) -> dict:
-    """Evaluate a built-in controller against a Policy-mode DECIDE.
-
-    Runs `episodes` episodes of `nagasim.rl.SimEnv`, driving every pending
-    decision at the named `policy` with `controller`. Use this to compare
-    "shortest" against "random" (or "roundrobin") before ever training
-    anything, or to sanity-check a model's Policy-mode DECIDE wiring.
-    """
-    from nagasim import rl
-
-    doc = workspace().document(model)
-    result = rl.evaluate_policy(doc.to_layout(), controller, int(episodes), int(seed),
-                                policy=policy, reward=reward, horizon=float(horizon))
-    return {"model": model, "policy": policy, "controller": controller, "reward": reward,
-            "mean": _finite(result["mean"]), "lb": _finite(result["lb"]),
-            "ub": _finite(result["ub"]), "episodes": result["episodes"],
-            "returns": [_finite(v) for v in result["returns"][:MAX_ROWS]]}
-
-
-_document_args("fit_surrogate", model="Workspace model name.",
+document_args("fit_surrogate", model="Workspace model name.",
                factors="[{\"path\": \"resources.Server.capacity\", \"kind\": \"integer\", "
                        "\"low\": 1, \"high\": 5}], same shape as the `optimize` tool's factors.",
                response="KPI key to fit a surface for, e.g. \"system/Avg Throughput Time\".",
@@ -1037,11 +1097,11 @@ def fit_surrogate(model: str, factors: list[dict], response: str, design: str = 
                                             should_stop=stop, on_progress=_progress,
                                             log_level=log_level)
     model_fit = surrogate_mod.fit_surrogate(design_result, response, kind=kind)
-    coefficients = [{"term": t, "coefficient": _finite(c), "std_error": _finite(s)}
+    coefficients = [{"term": t, "coefficient": finite(c), "std_error": finite(s)}
                     for t, c, s in zip(model_fit.terms, model_fit.coef, model_fit.se)]
     out = {"model": model, "response": response, "kind": model_fit.kind,
-           "n_points": len(design_result.design), "r2": _finite(model_fit.r2),
-           "r2_adj": _finite(model_fit.r2_adj), "cv_rmse": _finite(model_fit.cv_rmse),
+           "n_points": len(design_result.design), "r2": finite(model_fit.r2),
+           "r2_adj": finite(model_fit.r2_adj), "cv_rmse": finite(model_fit.cv_rmse),
            "lack_of_fit": bool(model_fit.lack_of_fit), "coefficients": coefficients}
     if int(confirm_top) <= 0:
         return out
@@ -1059,8 +1119,8 @@ def fit_surrogate(model: str, factors: list[dict], response: str, design: str = 
     out["confirmed"] = {
         "best": sel.best, "overrides": sel.best_overrides, "confidence": sel.confidence,
         "guaranteed": bool(sel.guaranteed), "runs": int(sel.budget_used),
-        "candidates": _records(sel.table, {"point": "Candidate", "mean": ("Mean", _finite),
-                                           "lb": ("LB", _finite), "ub": ("UB", _finite),
+        "candidates": _records(sel.table, {"point": "Candidate", "mean": ("Mean", finite),
+                                           "lb": ("LB", finite), "ub": ("UB", finite),
                                            "n": ("N", int)})}
     out["laws"] = laws.at_point(layout, sel.best_overrides, replications=max(int(replications), 2),
                                 seed=int(seed), run_length=run_length, should_stop=stop)

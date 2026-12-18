@@ -57,17 +57,21 @@ def test_window_frames_equal_the_full_runs_frames():
     layout = api.load_layout(FLOOR)
     view = default_view(layout)
     full = _recorded(FLOOR, 3000, max_events=4_000_000)
-    window = _recorded(FLOOR, 3000, max_events=4_000_000, until=2000.0)
     whole = TapeWriter(layout, view).run(full, 300, start=0.0, end=3000.0)       # a sample every 10
-    part = TapeWriter(layout, view).run(window, 100, start=1000.0, end=2000.0)    # the same grid
-    assert part["t"] == whole["t"][100:201] and part["window"] == [1000.0, 2000.0]
+    # The window opens on a sample where something moves, so its first frame needs the events
+    # before it; found from the run, because the moment moves whenever the model's rates change.
+    k0 = next(k for k in range(100, 200) if whole["frames"][k].get("mv"))
+    t0 = whole["t"][k0]
+    window = _recorded(FLOOR, 3000, max_events=4_000_000, until=t0 + 1000.0)
+    part = TapeWriter(layout, view).run(window, 100, start=t0, end=t0 + 1000.0)  # the same grid
+    assert part["t"] == whole["t"][k0:k0 + 101] and part["window"] == [t0, t0 + 1000.0]
     assert any(f.get("veh") for f in part["frames"]) and part["frames"][0].get("mv")
     for k, frame in enumerate(part["frames"]):
-        assert frame == whole["frames"][100 + k], k
+        assert frame == whole["frames"][k0 + k], k
     # The writer's own frame at T1, asked with the step before it, is the same frame.
     writer = TapeWriter(layout, view)
     writer.run(full, 1)
-    assert writer.frame(Timeline(full.events), 1000.0, 990.0) == part["frames"][0]
+    assert writer.frame(Timeline(full.events), t0, t0 - 10.0) == part["frames"][0]
 
 
 def test_two_windows_of_equal_length_give_pages_of_similar_size(tmp_path):
@@ -82,11 +86,17 @@ def test_two_windows_of_equal_length_give_pages_of_similar_size(tmp_path):
     assert max(sizes) <= 1.2 * min(sizes), sizes
 
 
-def test_what_the_scene_derives_is_cut_to_the_window():
+def test_what_the_scene_derives_is_cut_to_the_window(tmp_path):
     """The grouped loads' stays (built from every recorded event) hold only the ones the window
-    overlaps, so a late window carries no more of them than an early one."""
+    overlaps, so a late window carries no more of them than an early one. The floor runs four
+    AMRs here: at their true 80 m/min (#2255) its two cannot keep up, its queue grows all run,
+    and a late window would hold more stays for that reason alone."""
     layout = api.load_layout(FLOOR)
-    full = _recorded(FLOOR, 12000, max_events=4_000_000)
+    fleet = next(b for b in layout["blocks"] if b["name"] == "amr_fleet_1")
+    fleet["params"]["arguments"]["vehicles"] = 4
+    floor = tmp_path / "automation_floor.json"
+    floor.write_text(json.dumps(layout), encoding="utf-8")
+    full = _recorded(str(floor), 12000, max_events=4_000_000)
     grp = []
     for start in (500.0, 11000.0):
         events = [e for e in full.events if e.t <= start + 500]      # what `until` keeps

@@ -11,7 +11,7 @@ Each value is the expression read as an auxiliary at t = 20 of a small model (ti
 
 `AVAILABLE("resource")`: 1 argument.
 
-capacity in force at resource NAME, seized units NOT deducted (free units: IDLE).
+capacity in force at resource NAME, seized not deducted (free: IDLE).
 
 Example: `AVAILABLE("Desk")` gives 2.
 
@@ -31,11 +31,11 @@ Used in the bundled models Emergency department: bedside scan (film template), E
 
 `MR("resource")`: 1 argument.
 
-units currently scheduled at resource/set NAME (net of capacity-schedule/failure blockers).
+units scheduled at resource/set NAME, net of schedule/failure blockers.
 
 Example: `MR("Desk")` gives 2.
 
-Used in the bundled models Emergency department: staffing game.
+Used in the bundled models Emergency department: staffing game, Test plant (push against CONWIP release).
 
 ## NQ
 
@@ -55,7 +55,7 @@ entities/units currently in service at resource/set NAME.
 
 Example: `NR("Desk")` gives 2.
 
-Used in the bundled models Emergency department: staffing game, Palletizing line, Policy-routed parallel servers.
+Used in the bundled models Emergency department: staffing game, Palletizing line, Robot test line (test rooms, temperature machines, mobile cobots), Policy-routed parallel servers.
 
 ## NS
 

@@ -47,6 +47,17 @@ __all__ = ["Expression", "ExpressionError", "ExpressionScope", "compile_expressi
 # expression; everything else is bounded because the grammar has no loops.
 MAX_EXPONENT = 1024      # |exponent| for ** -- blocks 9**9**9
 MAX_REPEAT = 10_000      # sequence * int -- blocks 'a' * 10**9
+# PICKROUTE's inputs come from model files an agent may write (core/pickroute.py): the work is
+# aisles x slots to order the positions, lines per order, and aisles per route (linear), times
+# 1000 orders in deterministic mode. Real pick blocks sit far below these.
+MAX_PICK_AISLES = 1_000
+MAX_PICK_POSITIONS = 100_000   # aisles x slots
+MAX_PICK_LINES = 10_000
+# #2357: the caps above bound input size, not work. A work unit is one line drawn (two numpy
+# scalar draws) or one exact-route transition (a cached lookup and a dict update): each about a
+# microsecond of pure Python, so 2 000 000 units keep the worst accepted call near 2 s. Counted
+# per order before computing (core/pickroute.py `_work`); not measured on purpose.
+MAX_PICK_WORK = 2_000_000
 
 
 class ExpressionError(ValueError):
@@ -367,6 +378,22 @@ def _store(scope, name):
     raise ExpressionError(f"unknown store '{name}'")
 
 
+def _pickroute(scope, lines, rule, aisles, slots, length_m, pitch_m, fast_slots=1.0,
+               fast_lines=1.0):
+    """PICKROUTE(...): metres one order walks in a block of pick aisles (roadmap item G, D2127).
+    Draws its lines from the calling block's stream; deterministic mode (D119) returns a cached
+    mean of 1000 orders from a fixed seed, since a route has no closed-form mean."""
+    from nagasim.core import pickroute
+
+    arguments = (lines, rule, aisles, slots, length_m, pitch_m, fast_slots, fast_lines)
+    try:
+        if _deterministic(scope):
+            return pickroute.mean_distance(*arguments)
+        return pickroute.order_distance(_rng(scope), *arguments)
+    except ValueError as exc:
+        raise ExpressionError(f"PICKROUTE: {exc}") from None
+
+
 # name -> (callable, needs_scope, min_args, max_args); max_args None = variadic.
 FUNCTIONS = {
     "min": (min, False, 1, None),
@@ -393,6 +420,8 @@ FUNCTIONS = {
     "TRIA": (lambda s, low, mode, high: (low + mode + high) / 3.0 if _deterministic(s)
              else float(_rng(s).triangular(low, mode, high)), True, 3, 3),
     "DISC": (_disc, True, 2, None),
+    # Walking of one pick order in a block of aisles (roadmap item G): a sampler, like DISC.
+    "PICKROUTE": (_pickroute, True, 6, 8),
     # Live model state.
     # Entities only: a unit a capacity schedule or a failure holds is out of
     # service, so it shows up in MR (fewer units scheduled), never in NQ or NR.
@@ -663,7 +692,7 @@ TRAITS = {
     "FLOWSUM": ("bus", "held"),
     "FRACTION": ("dynamic", "held"),
     "RAMP": ("dynamic",),
-    **dict.fromkeys(("RAND", "EXPO", "UNIF", "NORM", "TRIA", "DISC"), ("sampler",)),
+    **dict.fromkeys(("RAND", "EXPO", "UNIF", "NORM", "TRIA", "DISC", "PICKROUTE"), ("sampler",)),
     "PATCH": ("grid",),
     **dict.fromkeys(("LINK_SUM", "LINK_MEAN", "IS_LINKED"), ("link",)),
     **dict.fromkeys(("TABLE", "DISTANCE"), ("steady",)),
@@ -1539,10 +1568,24 @@ FUNCTION_NOTES: dict[str, str] = {
     "NORM": "normal(mean, sd), sampled from the calling block's own rng",
     "TRIA": "triangular(low, mode, high), sampled from the calling block's own rng",
     "DISC": "value/prob pairs (>= 1 pair), probs must sum to 1",
+    "PICKROUTE": "metres one pick order walks, depot and back; "
+                 "an order of LINES lines starts and ends at the depot at the front of aisle 0, "
+                 "in one block of AISLES aisles PITCH_M apart, each LENGTH_M long with SLOTS "
+                 "pick positions; RULE is \"traversal\", \"return\", \"largest_gap\" or \"optimal\" "
+                 "(the shortest route). Each line goes to a position drawn at random; with FAST_SLOTS "
+                 "and FAST_LINES (e.g. 0.2, 0.8) that share of lines goes to that share of positions "
+                 "nearest the depot. Deterministic mode returns the mean of 1000 orders from a fixed "
+                 "seed. Fractional LINES (a mean, e.g. DISC's in deterministic mode) round up with probability "
+                 "equal to the fraction; in deterministic mode they interpolate the means at the two whole "
+                 "numbers around them. Limits: at most 1000 aisles, 100000 positions (aisles x slots), "
+                 "10000 lines, finite lengths, and 2000000 work units: per order its lines plus its "
+                 "aisles, times 360 for \"optimal\"; on a large block the deterministic mean uses fewer "
+                 "orders, at least 100. "
+                 "Leaves out pickers blocking each other and stock per item and slot",
     "NQ": "entities waiting for resource/set NAME",
     "NR": "entities/units currently in service at resource/set NAME",
-    "MR": "units currently scheduled at resource/set NAME (net of capacity-schedule/failure blockers)",
-    "AVAILABLE": "capacity in force at resource NAME, seized units NOT deducted (free units: IDLE)",
+    "MR": "units scheduled at resource/set NAME, net of schedule/failure blockers",
+    "AVAILABLE": "capacity in force at resource NAME, seized not deducted (free: IDLE)",
     "IDLE": "free units of resource NAME: nothing holds them now (AVAILABLE minus the seized)",
     "POWER": "POWER(\"name\"): kW resource, fleet or charger NAME draws now, from its \"power\" per state; a flow it feeds takes rate_time_unit hours",
     "NS": "items currently in store NAME (a Hold/Batch/Match store, by block or store name)",
@@ -1586,9 +1629,9 @@ FUNCTION_NOTES: dict[str, str] = {
            "(in that state)",
     "MEAN": "MEAN(x): SUM(x) divided by the element count (subscripts); MEAN(\"pop\", "
             "\"attr\"[, \"state\"]): an attribute's mean over a population (in that state; 0 if none)",
-    "PROD": "PROD(x): x multiplied over every element its \"[*]\" index runs over (subscripts)",
-    "VMIN": "VMIN(x): the smallest x over every element its \"[*]\" index runs over (subscripts)",
-    "VMAX": "VMAX(x): the largest x over every element its \"[*]\" index runs over (subscripts)",
+    "PROD": "PROD(x): x multiplied over its \"[*]\" index elements (subscripts)",
+    "VMIN": "VMIN(x): the smallest x over its \"[*]\" index elements (subscripts)",
+    "VMAX": "VMAX(x): the largest x over its \"[*]\" index elements (subscripts)",
     "INITIAL": "INITIAL(x): the value x had at t=0, held for the whole run",
     "ACTIVE_INITIAL": "ACTIVE_INITIAL(x, init): x while running, init when initial values are set up",
     "SAMPLE_IF_TRUE": "SAMPLE_IF_TRUE(cond, x, init): the last x read while cond was true, init before "
@@ -1607,8 +1650,8 @@ FUNCTION_NOTES: dict[str, str] = {
     "ALIVE": "ALIVE(ref): whether a stored agent reference (AGENT(...), entity.agent) still names "
              "its agent; using one whose agent was removed raises",
     "AGENT": "AGENT(\"pop\", i): a reference to agent i (what entity.agent holds and a send takes); AGENT(\"pop\", i).attr reads its attribute",
-    "NEAR": "NEAR(\"pop\", r[, \"state\"]): how many of pop's agents are within r of self "
-            "(inclusive), self excluded when pop is self's own population",
+    "NEAR": "NEAR(\"pop\", r[, \"state\"]): pop's agents within r of self (inclusive); "
+            "self excluded when pop is self's own population",
     "NEAREST": "NEAREST(\"pop\"[, \"state\"]): distance to the closest OTHER agent of pop "
                "(inf if there is none)",
     # Neighbour aggregates (PHASE6 A3): the same neighbourhood as NEAR/a

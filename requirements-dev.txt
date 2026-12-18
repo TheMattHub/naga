@@ -1,5 +1,6 @@
 pytest>=8
 pytest-xdist>=3.6
+pytest-timeout>=2.3
 hypothesis>=6.100
 coverage>=7.6
 pyyaml>=6            # tests/test_hygiene.py parses the GitHub workflows

@@ -39,7 +39,7 @@ decision, ask only what you cannot find out, and report honestly.
    it first, relax the target and record that as an assumption, or move to the deep size. `study_view` shows
    the flowchart: what changed and what is still missing.
 6. Validate: only the engine or the person can make "The model matches reality" pass. For a single
-   queue, `study_validate(study=...)` runs the textbook comparison and records it as checked. Otherwise
+   queue or an open network of them, `study_validate(study=...)` runs the textbook comparison and records it as checked. Otherwise
    show the person what to compare (which KPI, against which data) and ask them to record their own
    check: **I checked this** in the live room, or `naga study confirm FOLDER --text "..." --against "..."`.
    No tool can record it for them; your own record reads "reported, not checked". When the status says
@@ -105,7 +105,7 @@ lead with it, the baseline beside it.
   near full load, so pick the one the decision is about and name it.
 - "How many wait longer than X" is a tail goal (above); averages hide the tail.
 - A known-answer check: a simplified case with a textbook result is a good validation at the
-  `known_answer` level; `study_validate` does it for a single queue.
+  `known_answer` level; `study_validate` does it for a single queue or an open network of them.
 - A canvas people can read:
   - Group blocks into frames by department, area or work centre.
   - A block is 120 x 60 and grows to 200 wide with its name; keep 20 units between things.
@@ -128,8 +128,8 @@ Every study answer carries the page link, and the live room link while a room ru
 once, early. The room updates itself and has buttons, so the person may steer from it; a message that
 starts "Not quite" or "Carry on with the study" came from those buttons and is the person's request.
 Make the heavy outputs only when the person asks: `study_report`, `study_view`
-(PNG), `study_animation` (GIF), `study_sensitivity` (which assumptions change the answer: suggest it
-before a decision rests on assumptions), `study_extensions` (verified candidate modules to offer the
+(PNG), `study_animation` (GIF, .glb), `study_sensitivity` (which assumptions change the answer: suggest it
+before a decision rests on them), `study_extensions` (verified candidate modules to offer the
 person), `study_writeup` (a paper-style report; pass your own `discussion` text), `study_slides` (a deck)
 and `study_package`.
 

@@ -1536,6 +1536,86 @@ def discover(source, *, time_unit: str = "minutes", routing: str = "auto",
     return layout, report
 
 
+AWAY = "(away)"      # the code of a case between two activities: no block name has brackets
+
+
+def recorded(events, report, *, time_unit: str = "minutes") -> tuple[dict, list[dict]]:
+    """(a plant mapping, its observations): the log *events* as the draft of *report* would
+    see it, for `plant.replay` (D2113). The instances are `_cases`', the ones the draft is fitted
+    from; each holds its case in its activity's block from `ready` (else `start`) to `complete`,
+    a complete-only one not at all. Between two activities, or in one the draft has no block
+    for, a case is in no block (`away`); after its last completion it is gone. Cases are keyed
+    by number and codes are the draft's own block names, so no text of the log leaves here."""
+    from nagasim.plant import FORMAT, PLACEHOLDER_EPOCH
+    from nagasim.core.timeunits import UNITS
+    from nagasim.live import stamp
+
+    _check_time_unit(time_unit)
+    block_of = {a["original"]: a["block"] for a in report["activities"]}
+    epoch, unit = stamp(PLACEHOLDER_EPOCH), float(UNITS[time_unit])
+    cases, _dropped = _cases(list(events))
+    out: list[dict] = []
+    for n, (_case, instances) in enumerate(sorted(cases.items(), key=lambda c: _case_arrival(c[1]))):
+        key = f"case/{n}"
+        visits = [(x.ready if x.ready is not None else x.start, x.end, block_of[x.activity])
+                  for x in instances if x.activity in block_of
+                  and (x.ready is not None or x.start is not None)]
+        # At one instant a visit begins before another ends, so A -> B stays one move.
+        points = sorted([(b, 0, i) for i, (b, _e, _k) in enumerate(visits)]
+                        + [(e, 1, i) for i, (_b, e, _k) in enumerate(visits)])
+        open_: dict[int, None] = {}
+        here = None
+        for k, (time, ends, i) in enumerate(points):
+            if not ends:
+                open_[i] = None
+                code = visits[i][2]
+            else:
+                open_.pop(i, None)
+                if here != visits[i][2] and open_:
+                    continue        # it is in a later visit already
+                code = visits[next(reversed(open_))][2] if open_ else \
+                    (AWAY if k < len(points) - 1 else None)
+            if code != here or code is None:
+                at = epoch + time * unit
+                out.append({"source": "log", "key": key, "value": code,
+                            "source_time": at, "received": at})
+                here = code
+    mapping = {"format": FORMAT, "description": "A recorded event log, mapped by naga discover.",
+               "time": {"epoch": PLACEHOLDER_EPOCH, "unit": time_unit},
+               "signals": [{"key": "case/{id}", "as": "at", "away": [AWAY],
+                            "blocks": {b: b for b in sorted(set(block_of.values()))}}]}
+    out.sort(key=lambda o: o["source_time"])
+    return mapping, out
+
+
+def recorded_page(events, layout, report, path, *, time_unit: str = "minutes",
+                  seed: int = 1) -> str:
+    """Write the player page of the log *events* ("Recorded") beside one seeded run of its
+    draft *layout* ("Simulated"), on one clock and one layout (D2113); returns what was done.
+    A draft with errors is not run: the page has the recording only."""
+    import types
+
+    from nagasim import player
+    from nagasim.plant import replay
+
+    mapping, observations = recorded(events, report, time_unit=time_unit)
+    trace, mapper = replay(mapping, layout, observations)
+    recordings = {"Recorded": types.SimpleNamespace(events=trace, truncated=mapper.truncated,
+                                                    observed=True)}
+    said = f"player written to {path}"
+    if any(p["severity"] == "error" for p in report["problems"]):
+        said += " (the recording only: the draft has errors, so it was not run)"
+    else:
+        from nagasim import api
+        from nagasim.core.trace import TraceRecorder
+
+        recorder = TraceRecorder()
+        api.run_model(layout, replications=1, seed=seed, trace=recorder, record_logs=False)
+        recordings["Simulated"] = recorder
+    player.build_player(layout, recordings, path=path)
+    return said
+
+
 # ============================================================ report and CLI
 
 def _num(value) -> str:
@@ -1621,6 +1701,8 @@ def main(argv=None) -> int:
                              "draft; no model is written")
     parser.add_argument("-o", "--output", help="write the draft model here (default: stdout)")
     parser.add_argument("--report", help="write the report as JSON here")
+    parser.add_argument("--player", metavar="FILE",
+                        help="also write an HTML player of the log beside one run of the draft")
     parser.add_argument("--format", choices=("csv", "xes", "xlsx"),
                         help="the log's format (default: by the file's suffix)")
     parser.add_argument("--sheet", help="the sheet of an .xlsx log (default: the first)")
@@ -1656,6 +1738,10 @@ def main(argv=None) -> int:
         sys.stdout.write(text)
     if args.report:
         Path(args.report).write_text(json.dumps(report, indent=2), encoding="utf-8")
+    if args.player:
+        events = _load(log, args.time_unit, columns, args.format, args.sheet)[0]
+        print(recorded_page(events, layout, report, args.player, time_unit=args.time_unit),
+              file=sys.stderr)
     (sys.stdout if args.output else sys.stderr).write(report_text(report) + "\n")
     # D1905: the layout warnings left, with the guideline; stderr keeps stdout the model.
     from nagasim.core import layout_checks

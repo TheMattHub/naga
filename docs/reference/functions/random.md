@@ -37,6 +37,16 @@ Example: `NORM(10, 2)` gives 9.736.
 
 Used in the bundled models Boids flock (continuous, heading).
 
+## PICKROUTE
+
+`PICKROUTE(lines, rule, aisles, slots, length_m, pitch_m[, fast_slots, fast_lines])`: 6 to 8 arguments.
+
+metres one pick order walks, depot and back; an order of LINES lines starts and ends at the depot at the front of aisle 0, in one block of AISLES aisles PITCH_M apart, each LENGTH_M long with SLOTS pick positions; RULE is "traversal", "return", "largest_gap" or "optimal" (the shortest route). Each line goes to a position drawn at random; with FAST_SLOTS and FAST_LINES (e.g. 0.2, 0.8) that share of lines goes to that share of positions nearest the depot. Deterministic mode returns the mean of 1000 orders from a fixed seed. Fractional LINES (a mean, e.g. DISC's in deterministic mode) round up with probability equal to the fraction; in deterministic mode they interpolate the means at the two whole numbers around them. Limits: at most 1000 aisles, 100000 positions (aisles x slots), 10000 lines, finite lengths, and 2000000 work units: per order its lines plus its aisles, times 360 for "optimal"; on a large block the deterministic mean uses fewer orders, at least 100. Leaves out pickers blocking each other and stock per item and slot.
+
+Example: `PICKROUTE(4, "optimal", 3, 10, 10, 4, 0.2, 0.8)` gives 26.
+
+Used in the bundled models Order-driven warehouse (library assets).
+
 ## RAND
 
 `RAND()`: no arguments.
@@ -45,7 +55,7 @@ uniform [0, 1), sampled from the calling block's own rng.
 
 Example: `RAND()` gives 0.8133.
 
-Used in the bundled models Conveyor line with a sorter, a transfer and a two-way chain, Container terminal: electrification, Container terminal: quay to yard, Make-to-order line (library assets) and 3 more.
+Used in the bundled models Conveyor line with a sorter, a transfer and a two-way chain, Container terminal: electrification, Container terminal: quay to yard, Make-to-order line (library assets) and 5 more.
 
 ## TRIA
 

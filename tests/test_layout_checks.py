@@ -160,14 +160,12 @@ def test_check_layout_and_validate_layout_report_it_plain_validate_does_not(tmp_
     assert out["lines"] == ["block a is too close to block b"]
 
 
-# The bundled models that still warn (cleanup is a follow-up; six need a re-layout the owner
-# approves). The list only shrinks: a model that is clean must stay clean.
+# The bundled models that still warn (cleanup is a follow-up). The list only shrinks: a model
+# that is clean must stay clean. The six that needed an approved re-layout were moved in D2005.
 STILL_WARN = {
-    "abm_wolf_sheep", "agents_sir_agents", "berth_shore_power", "ed_bedside_scan", "ed_game",
-    "ed_pathway", "gse_electrification", "hold_signal_flow", "line_with_buffers",
-    "lost_sales_policy", "palletizing_line", "priority_rework", "sd_bass_diffusion", "sd_sir",
-    "sd_supply_game", "terminal_electrification", "terminal_quay_to_yard", "turnaround_workload",
-    "warehouse_library"}
+    "abm_wolf_sheep", "agents_sir_agents", "ed_bedside_scan", "ed_game",
+    "hold_signal_flow", "line_with_buffers", "lost_sales_policy", "palletizing_line",
+    "priority_rework", "sd_bass_diffusion", "sd_sir", "sd_supply_game", "warehouse_library"}
 
 
 def test_bundled_models_that_warn_only_shrink():

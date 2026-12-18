@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import sys
@@ -26,6 +27,9 @@ import importlib.util as _importlib_util  # noqa: E402
 
 collect_ignore_glob = [] if (os.environ["PRODUCT_RENDER3D"].lower() != "off"
                              and _importlib_util.find_spec("naga_render3d")) else ["render3d/*"]
+# The plugin's tests import each other's helpers by bare name (`from test_film import _board`), as the tests here do;
+# a test outside render3d/ that reads them takes the plugin with pytest.importorskip first (M4).
+sys.path.insert(1, str(Path(__file__).resolve().parent / "render3d"))
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -38,6 +42,9 @@ from nagasim.core.schema import validate_model_structured
 
 
 def pytest_configure(config):
+    if not hasattr(config, "workerinput"):           # the master only; workers inherit the job (#2290)
+        import jobguard
+        jobguard.install()
     """A module whose tests share an expensive module fixture (a walk, a set of pages) carries
     `pytest.mark.xdist_group`; under xdist's default `--dist load` every worker handed one of its
     tests built that fixture again (about 1,700 s of the slow set's setup, 2026-11-24 review).
@@ -113,6 +120,18 @@ def pytest_sessionstart(session):
         pytest.exit("this worktree's tests import " + "; ".join(foreign)
                     + ": set PYTHONPATH to the worktree root", returncode=4)
 from nagasim.core.sim_runner import initialize_sim_env, prepare_model, setup_run, step_until
+
+
+_WALKS = Path(__file__).resolve().parent / "walks"
+
+
+def pytest_collection_modifyitems(items):
+    """The walks are slow except one short end-to-end case per user (lean item 9, O3, D2022): a
+    case marked `fast_walk` stays in the fast set and every other test under tests/walks is
+    slow, so a walk module needs no module-level slow mark that a fast case could not leave."""
+    for item in items:
+        if _WALKS in item.path.resolve().parents and item.get_closest_marker("fast_walk") is None:
+            item.add_marker(pytest.mark.slow)
 
 
 @pytest.fixture
@@ -478,6 +497,14 @@ def _module_uses_qt(module) -> bool:
 
 
 @pytest.fixture(autouse=True)
+def _share_host(monkeypatch):
+    """D1999: the share domain is a setting with no default; every publish, 3D page and share-site
+    test runs with a neutral host (the engine export must name no real domain); test_publish sets the
+    deployer's, and a refusal test deletes it."""
+    monkeypatch.setenv("PRODUCT_SHARE_HOST", "share.example.test")
+
+
+@pytest.fixture(autouse=True)
 def _qt_tests_always_have_an_application(request):
     """DEVLOG #97: a Qt test that forgot the `qapp` fixture crashed natively
     (access violation) whenever xdist scheduled it FIRST on a worker, before any
@@ -797,3 +824,23 @@ def make_nurse_study(folder):
                       ok, "fourth nurse and kiosk", None, scenarios=scenarios,
                       run={"replications": 20, "precision": {share: {"half_width": 0.036, "target": 0.02}}})
     return folder, st
+
+
+@contextlib.contextmanager
+def provider_slot():
+    """Leave the scene-provider slot and the entry-point cache as they were, whatever the body sets:
+    xdist orders tests freely. A module-scoped fixture takes this; a test takes `scene_provider_slot`."""
+    from nagasim.scene import provider as seam
+
+    saved = seam._explicit, seam._found
+    try:
+        yield seam
+    finally:
+        seam._explicit, seam._found = saved
+
+
+@pytest.fixture
+def scene_provider_slot():
+    """The scene-provider slot, restored after the test (the module's `seam` is yielded)."""
+    with provider_slot() as seam:
+        yield seam

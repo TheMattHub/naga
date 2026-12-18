@@ -21,10 +21,11 @@ from __future__ import annotations
 from nagasim.core import blocking, motion
 from nagasim.core.problems import problem
 from nagasim.core.stats import Tally
-from nagasim.core.timeunits import UNITS
+from nagasim.core.timeunits import UNITS, base_factor, units_of
 
-__all__ = ["COBOT_MODES", "TendingStats", "applies", "cycle_seconds", "pick", "place", "stay",
-           "cobot_of", "call_waiting_cobot", "check_stall", "validate_tending"]
+__all__ = ["COBOT_MODES", "TendingStats", "applies", "cycle_seconds", "cycle_or_flat", "pick", "place", "stay",
+           "cobot_of", "call_waiting_cobot", "check_stall", "validate_tending", "fixed_seconds",
+           "machine_block", "tended_stations", "tending_seconds"]
 
 COBOT_MODES = ("leave", "stay")
 _FIELDS = ("place", "pick", "time_unit", "hrc", "zone", "cobot")
@@ -89,11 +90,22 @@ def _stats(ctx, station, fleet) -> TendingStats:
     return ctx.tending[key]
 
 
-def _cycle(block, entity, fleet, mover, station, which: str):
+def cycle_or_flat(block, entity, fleet, station, which: str) -> float:
+    """The `pick` or `place` cycle's duration, or the fleet's flat load or unload time when
+    the station declares no such cycle."""
+    seconds = cycle_seconds(block, entity, fleet, station, which)
+    if seconds is None:
+        seconds = fleet.duration(block, entity,
+                                 fleet.load_time if which == "pick" else fleet.unload_time)
+    return seconds
+
+
+def _cycle(block, entity, fleet, mover, station, which: str, seconds=None):
     """Generator: the cobot runs its `pick` or `place` cycle (handling time,
     busy power); the fleet's flat time when the station declares none.
-    Returns the duration."""
-    seconds = cycle_seconds(block, entity, fleet, station, which)
+    *seconds*: drawn already (a tour's timetable, D1959). Returns the duration."""
+    if seconds is None:
+        seconds = cycle_seconds(block, entity, fleet, station, which)
     if seconds is None:
         seconds = fleet.duration(block, entity,
                                  fleet.load_time if which == "pick" else fleet.unload_time)
@@ -107,14 +119,15 @@ def _cycle(block, entity, fleet, mover, station, which: str):
     return seconds
 
 
-def pick(block, entity, fleet, mover, station, waiting_since: float, until=None):
+def pick(block, entity, fleet, mover, station, waiting_since: float, until=None, seconds=None):
     """Generator: the cobot, at the station, takes *entity* out of it. The
     machine holding the part is free when the cycle ends (D169). *until*: a
-    state's pick in progress ends then (D446); its wait was counted before."""
+    state's pick in progress ends then (D446); its wait was counted before.
+    *seconds*: the cycle's duration, drawn already (a tour, D1959)."""
     stats = _stats(block.ctx, station, fleet)
     if until is None:
         stats.waited(stats.blocked_for_pick, waiting_since, block.env.now)
-        seconds = yield from _cycle(block, entity, fleet, mover, station, "pick")
+        seconds = yield from _cycle(block, entity, fleet, mover, station, "pick", seconds)
     else:
         seconds = mover.task[2]
         yield from fleet.handle(mover, 0.0, until)
@@ -124,7 +137,7 @@ def pick(block, entity, fleet, mover, station, waiting_since: float, until=None)
     blocking.accept(entity)
 
 
-def place(block, entity, fleet, mover, station):
+def place(block, entity, fleet, mover, station, seconds=None):
     """Generator: the cobot, arrived loaded, puts *entity* into *station*. The
     part enters the station at once and queues for the machine while still on
     the cobot, which waits (idle power, its fleet slot held) until the machine
@@ -134,7 +147,8 @@ def place(block, entity, fleet, mover, station):
     Exchange (D170): under "leave", a cobot of an `exchange` fleet first picks
     a finished part of this station that waits for a cobot of its fleet -- one
     already queued, or the first to arrive while it waits -- and carries it on
-    afterwards. Returns that part's job, or None."""
+    afterwards. Returns that part's job, or None. *seconds*: the place cycle's duration,
+    drawn already (a tour, D1959)."""
     env = block.env
     stats = _stats(block.ctx, station, fleet)
     arrived = env.now
@@ -167,7 +181,7 @@ def place(block, entity, fleet, mover, station):
     if entity in stats.loaded:
         stats.loaded.remove(entity)
     stats.waited(stats.loaded_wait, arrived, env.now)
-    seconds = yield from _cycle(block, entity, fleet, mover, station, "place")
+    seconds = yield from _cycle(block, entity, fleet, mover, station, "place", seconds)
     _placed(stats, seconds, gate)
     return job
 
@@ -352,9 +366,11 @@ def validate_tending(layout: dict, problems: list) -> None:
             bad("arm", "a worker fleet has no arm", "drop arm, or use kind \"vehicle\"")
         if fleet.get("motion") == "gantry":
             bad("arm", "a gantry has no arm", "drop arm, or use motion \"network\"")
-        if (fleet.get("loads") or 1) != 1:
-            bad("loads", "an arm fleet carries one load",
-                "drop loads; exchange is its only second place")
+        # D1959: a tray of `loads` places rides a tour; exchange swaps at one machine on a
+        # single trip, and a tour has no single machine to swap at.
+        if (fleet.get("loads") or 1) != 1 and fleet.get("exchange"):
+            bad("loads", "an arm fleet with exchange carries one load",
+                "drop loads, or drop exchange")
 
     graph = None
     for index, block in enumerate(layout.get("blocks") or []):
@@ -365,30 +381,17 @@ def validate_tending(layout: dict, problems: list) -> None:
                               problems)
 
 
-class _Graph:
+class _Graph(blocking.LayoutView):
     """What a tending station's checks read from the rest of the layout."""
 
     def __init__(self, layout: dict):
-        self.by_name = {b.get("name"): b for b in layout.get("blocks") or []}
-        self.out: dict[str, list] = {}
-        for link in layout.get("links") or []:
-            self.out.setdefault(link.get("source"), []).append(link.get("target"))
+        super().__init__(layout)
         network = layout.get("network") if isinstance(layout.get("network"), dict) else {}
         self.nodes = {str(n.get("name", "")).strip() for n in network.get("nodes") or []
                       if isinstance(n, dict)}
         self.routed = {step.get("station") for s in layout.get("sequences") or []
                        for step in s.get("steps") or []}
         self.zones = motion.zone_names(layout)
-
-    def kind(self, name) -> str:
-        return str((self.by_name.get(name) or {}).get("type", "")).upper()
-
-    def params(self, name) -> dict:
-        return (self.by_name.get(name) or {}).get("params") or {}
-
-    def first(self, start, is_stop) -> list:
-        """The first blocks matching *is_stop* on every way out of *start*."""
-        return blocking.stops(start, lambda n: self.out.get(n, []), is_stop, lambda n: True)
 
     def fleets_out(self, start) -> set:
         """The fleets of the first TRANSPORTs a part leaving *start* reaches."""
@@ -493,3 +496,82 @@ def _validate_station(block: dict, at: str, arms: dict, profiles: dict, graph: _
                    "empties this machine: it will wait loaded for a machine that waits to be "
                    "emptied", "", "add a cobot, set `exchange` on the fleet, put a BUFFER before "
                                   "the machine, or use cobot \"stay\"")
+
+
+# -- the layout's readers of a tending station (initial state, D446, #469) --
+
+def tended_stations(blocks) -> dict:
+    """{station name (its alias, as `entity.station` has it): block name} of the STATIONs
+    that declare tending."""
+    out = {}
+    for name, block in blocks.items():
+        params = block.get("params") or {}
+        if blocking.type_of(block) == "STATION" and isinstance(params.get("tending"), dict) \
+                and params["tending"]:
+            out[str(params.get("station") or name)] = name
+    return out
+
+
+def machine_block(layout: dict, station: str):
+    """`machine_of` read from the layout: the one PROCESS or MOTION block a part placed at
+    *station* (a block name) is worked by, the first block after it that is not transparent;
+    None when that is not one block that seizes, serves and releases a resource with no
+    worker. #470: a finite input queue takes the placed part before its unit, so a block
+    with one is None too."""
+    from nagasim.core.blocks import process     # the blocks import this module
+    view = blocking.LayoutView(layout)
+    found = view.first(station, lambda n: view.kind(n) not in blocking.TRANSPARENT_TYPES)
+    block = view.by_name.get(found[0]) if len(found) == 1 else None
+    params = (block or {}).get("params") or {}
+    return block if (block is not None and blocking.type_of(block) in blocking.PROCESS_TYPES
+                     and process.seizes(params) and process.releases(params)
+                     and params.get("resource_name") and not params.get("worker_fleet")
+                     and not blocking.places_of(block) and not params.get("hold_until_space")) \
+        else None
+
+
+def fixed_seconds(layout, segment: dict, profile, slow: bool, time_unit) -> float | None:
+    """The time, in model units, a MOTION or tending segment takes whatever is drawn: a move
+    at *profile*'s speed (slowed when *slow*), a plain-number `time` in *time_unit* (as
+    `sample_duration`). None when the model does not fix it: an expression (its draw is the
+    state's, D444), or a move with no usable profile (the motion section's own problem)."""
+    units = units_of(layout.get("simulation"))
+    if segment.get("kind") in motion.ROBOT_KINDS:
+        return None             # the plan's, compared by _validate_cycle (D1343)
+    if segment.get("kind") == "move":
+        try:
+            return motion.move_seconds(profile, segment, slow) * base_factor("time", "seconds",
+                                                                              units)
+        except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
+            return None
+    literal = segment.get("time")
+    try:
+        literal = None if isinstance(literal, bool) else float(literal)
+    except (TypeError, ValueError):
+        return None
+    unit = str(time_unit or "seconds")
+    scale = 1.0 if unit in ("base", units.time) else base_factor("time", unit, units)
+    return max(literal * scale, 0.0)
+
+
+def tending_seconds(layout, station: dict, which: str, arm) -> tuple:
+    """#469: the durations a tending `pick` or `place` cycle (*which*) of *station* can take
+    with the fleet's *arm* profile, as `tending.cycle_seconds` times it: moves slowed under
+    hrc collaborative, either way under separation (the zone decides at the cycle's start).
+    Empty when the model does not fix it: no such cycle (the fleet's flat time), or a
+    segment that is an expression."""
+    group = (station.get("params") or {}).get("tending") or {}
+    segments = group.get(which) if isinstance(group, dict) else None
+    if not isinstance(segments, list) or not segments \
+            or not all(isinstance(s, dict) for s in segments):
+        return ()
+    profile = motion.build_motion_profiles(layout).get(str(arm or ""))
+    hrc = group.get("hrc", "none")
+    out = []
+    for slow in {"none": (False,), "collaborative": (True,)}.get(hrc, (False, True)):
+        parts = [fixed_seconds(layout, s, profile, slow, group.get("time_unit"))
+                 for s in segments]
+        if None in parts:
+            return ()
+        out.append(sum(parts))
+    return tuple(out)

@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
-  "schema_version": 33,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
+  "schema_version": 34,
   "blocks": [
     {
       "name": "trucks_fast",
@@ -8,6 +8,10 @@
       "description": "Truck arrivals",
       "position": [-600.0, -200.0],
       "layout_position": [-14.0, 6.0],
+      "meta": {
+        "status": "assumed",
+        "source": "Typical inbound plan: one truck of 12 fast-mover pallets about every hour."
+      },
       "params": {
         "definition": "Truck arrivals",
         "arguments": {
@@ -29,6 +33,10 @@
       "description": "Truck arrivals",
       "position": [-600.0, 0.0],
       "layout_position": [-14.0, 16.0],
+      "meta": {
+        "status": "assumed",
+        "source": "Typical inbound plan: a smaller bulk delivery every 35 minutes."
+      },
       "params": {
         "definition": "Truck arrivals",
         "arguments": {
@@ -50,6 +58,10 @@
       "description": "Dock (inbound)",
       "position": [-350.0, -100.0],
       "layout_position": [0.0, 10.0],
+      "meta": {
+        "status": "assumed",
+        "source": "Estimate: about 3 minutes to unload and check a pallet at a door."
+      },
       "params": {
         "definition": "Dock (inbound)",
         "arguments": {
@@ -69,6 +81,10 @@
       "position": [-50.0, -250.0],
       "layout_position": [20.0, 30.0],
       "asset_3d": "fabkit/pallet_rack",
+      "meta": {
+        "status": "assumed",
+        "source": "Sized to open half full, so stock can run short under a demand surge."
+      },
       "params": {
         "definition": "Storage zone",
         "arguments": {
@@ -89,6 +105,10 @@
       "position": [-50.0, -80.0],
       "layout_position": [45.0, 40.0],
       "asset_3d": "fabkit/pallet_rack",
+      "meta": {
+        "status": "assumed",
+        "source": "Sized to open half full, so stock can run short under a demand surge."
+      },
       "params": {
         "definition": "Storage zone",
         "arguments": {
@@ -108,6 +128,10 @@
       "description": "Order arrivals",
       "position": [-600.0, 250.0],
       "layout_position": [12.0, 48.0],
+      "meta": {
+        "status": "assumed",
+        "source": "Sized so the fast-mover stream roughly balances its inbound pallets."
+      },
       "params": {
         "definition": "Order arrivals",
         "arguments": {
@@ -130,6 +154,10 @@
       "description": "Order arrivals",
       "position": [-600.0, 420.0],
       "layout_position": [37.0, 58.0],
+      "meta": {
+        "status": "assumed",
+        "source": "Sized so the bulk stream roughly balances its inbound pallets."
+      },
       "params": {
         "definition": "Order arrivals",
         "arguments": {
@@ -152,7 +180,11 @@
       "description": "Order picking from stock",
       "position": [-300.0, 250.0],
       "layout_position": [20.0, 44.0],
-      "asset_3d": "logistics/person_to_goods_picking_motion",
+      "asset_3d": "logistics/order_picking",
+      "meta": {
+        "status": "assumed",
+        "source": "Assumed: 0.75 minutes per order to scan, label and wrap, 1 minute per line to pick a case; the walk is a traversal route over 2 aisles of 10 pallet places, 9 m long and 4.5 m apart, at 1 m/s, items stored at random."
+      },
       "params": {
         "definition": "Order picking from stock",
         "arguments": {
@@ -162,9 +194,18 @@
           "units_per_order": 1.0,
           "lines_source": "attribute",
           "lines_per_order": 2.0,
-          "setup_time": 1.0,
-          "time_per_line": 1.5,
-          "pickers": "Log Pickers"
+          "setup_time": 0.75,
+          "time_per_line": 1.0,
+          "pickers": "Log Pickers",
+          "walking_source": "route",
+          "route_rule": "traversal",
+          "aisle_pitch_m": 4.5,
+          "walk_speed": 1.0,
+          "aisles": 2,
+          "aisle_slots": 10,
+          "aisle_length_m": 9.0,
+          "fast_slots": 1.0,
+          "fast_lines": 1.0
         }
       }
     },
@@ -174,7 +215,11 @@
       "description": "Order picking from stock",
       "position": [-300.0, 420.0],
       "layout_position": [45.0, 44.0],
-      "asset_3d": "logistics/person_to_goods_picking_motion",
+      "asset_3d": "logistics/order_picking",
+      "meta": {
+        "status": "assumed",
+        "source": "Assumed: 0.75 minutes per order to scan, label and wrap, 1 minute per line to pick a case; the walk is a traversal route over 3 aisles of 8 pallet places, 7.2 m long and 4.5 m apart, at 1 m/s, the fastest 20% of places taking 80% of the lines."
+      },
       "params": {
         "definition": "Order picking from stock",
         "arguments": {
@@ -184,9 +229,18 @@
           "units_per_order": 1.0,
           "lines_source": "attribute",
           "lines_per_order": 3.0,
-          "setup_time": 1.0,
-          "time_per_line": 1.5,
-          "pickers": "Log Pickers"
+          "setup_time": 0.75,
+          "time_per_line": 1.0,
+          "pickers": "Log Pickers",
+          "walking_source": "route",
+          "route_rule": "traversal",
+          "aisle_pitch_m": 4.5,
+          "walk_speed": 1.0,
+          "aisles": 3,
+          "aisle_slots": 8,
+          "aisle_length_m": 7.2,
+          "fast_slots": 0.2,
+          "fast_lines": 0.8
         }
       }
     },
@@ -198,6 +252,10 @@
       "layout_position": [69.0, 44.0],
       "layout_rotation": 270.0,
       "queue_row": {"anchor": [0.42, -0.5]},
+      "meta": {
+        "status": "assumed",
+        "source": "Typical outbound: a load of 10 pallets, a cut-off every 45 minutes."
+      },
       "params": {
         "definition": "Shipping dock (outbound)",
         "arguments": {
@@ -216,6 +274,10 @@
       "description": "Vehicle fleet",
       "position": [150.0, -100.0],
       "layout_position": [33.0, 4.0],
+      "meta": {
+        "status": "assumed",
+        "source": "Typical indoor counterbalance trucks; speeds in the model meta."
+      },
       "params": {
         "definition": "Vehicle fleet",
         "arguments": {
@@ -298,6 +360,103 @@
       "layout_position": [50.816, 40.0],
       "fill": {"from": "zone_b"},
       "params": {"definition": "Pallet rack"}
+    },
+    {
+      "name": "tote_aisle",
+      "type": "SUBMODEL",
+      "description": "Automated storage aisle",
+      "position": [-300.0, 640.0],
+      "layout_position": [0.0, 72.0],
+      "meta": {
+        "status": "assumed",
+        "source": "Tote geometry (0.65 m slots, 0.45 m levels) and the library's assumed crane, shuttle and lift speeds; not a measured site."
+      },
+      "params": {
+        "definition": "Automated storage aisle",
+        "arguments": {
+          "station_name": "Tote aisle",
+          "mode": "crane",
+          "bays": 30,
+          "levels": 8,
+          "slots_per_bay": 1,
+          "slot_length_m": 0.65,
+          "slot_height_m": 0.45,
+          "rule": "random",
+          "opening_stock": 200,
+          "pick_face_target": 1,
+          "take_orders": true
+        }
+      }
+    },
+    {
+      "name": "to_gtp",
+      "type": "SUBMODEL",
+      "description": "Conveyor segment",
+      "position": [0.0, 600.0],
+      "layout_position": [2.0, 76.0],
+      "params": {
+        "definition": "Conveyor segment",
+        "arguments": {"station_name": "", "length_m": 12.0, "speed": 30.0, "spacing": 0.8}
+      }
+    },
+    {
+      "name": "gtp",
+      "type": "SUBMODEL",
+      "description": "Picking station",
+      "position": [300.0, 600.0],
+      "layout_position": [16.0, 80.0],
+      "meta": {
+        "status": "assumed",
+        "source": "A goods-to-person pick of two lines at an assumed 0.3 minutes per order and 0.4 per line."
+      },
+      "params": {
+        "definition": "Picking station",
+        "arguments": {
+          "station_name": "Goods-to-person",
+          "pickers": "Log GTP picker",
+          "lines_source": "fixed",
+          "lines_per_order": 2.0,
+          "setup_time": 0.3,
+          "time_per_line": 0.4
+        }
+      }
+    },
+    {
+      "name": "back_to_aisle",
+      "type": "SUBMODEL",
+      "description": "Conveyor segment",
+      "position": [0.0, 760.0],
+      "layout_position": [16.0, 84.0],
+      "params": {
+        "definition": "Conveyor segment",
+        "arguments": {"station_name": "", "length_m": 12.0, "speed": 30.0, "spacing": 0.8}
+      }
+    },
+    {
+      "name": "orders_totes",
+      "type": "SUBMODEL",
+      "description": "Order arrivals",
+      "position": [-600.0, 640.0],
+      "layout_position": [-12.0, 72.0],
+      "meta": {
+        "status": "assumed",
+        "source": "Sized so the crane aisle runs busy but stable; the same stream feeds both scenarios."
+      },
+      "params": {
+        "definition": "Order arrivals",
+        "arguments": {
+          "arrival_mode": "Interarrival",
+          "order_schedule": "",
+          "interval": 2.5,
+          "interval_distribution": "exponential",
+          "lines_per_order": 2.0,
+          "lines_distribution": "fixed",
+          "units_per_line": 1.0,
+          "due_in": 30.0,
+          "order_type": "TOTE ORDER",
+          "max_orders": 0
+        }
+      }
     }
   ],
   "links": [
@@ -343,6 +502,16 @@
       "target": "shipping_dock",
       "source_port": "out",
       "target_port": "in"
+    },
+    {"source": "tote_aisle", "target": "to_gtp", "source_port": "out", "target_port": "in"},
+    {"source": "to_gtp", "target": "gtp", "source_port": "out", "target_port": "in"},
+    {"source": "gtp", "target": "back_to_aisle", "source_port": "out", "target_port": "in"},
+    {"source": "back_to_aisle", "target": "tote_aisle", "source_port": "out", "target_port": "in"},
+    {
+      "source": "orders_totes",
+      "target": "tote_aisle",
+      "source_port": "orders",
+      "target_port": "orders"
     }
   ],
   "scenarios": [
@@ -367,6 +536,10 @@
     {
       "name": "A third forklift",
       "overrides": [{"path": "blocks.forklifts.params.arguments.vehicles", "value": 3}]
+    },
+    {
+      "name": "Shuttle aisle",
+      "overrides": [{"path": "blocks.tote_aisle.params.arguments.mode", "value": "shuttle"}]
     }
   ],
   "resources": [
@@ -397,11 +570,35 @@
       "discipline": "FIFO",
       "cost_busy": 0.0,
       "cost_idle": 0.0
+    },
+    {"name": "Log Lift", "capacity": 1},
+    {
+      "name": "Log GTP picker",
+      "capacity": 1,
+      "discipline": "FIFO",
+      "cost_busy": 30.0,
+      "cost_idle": 21.0
+    }
+  ],
+  "tables": [
+    {
+      "name": "LOG Labour elements",
+      "description": "Seconds per manual element of picking and packing, for building a task time from its elements: TABLE(\"LOG Labour elements\", \"pick\") / 60 is one pick in minutes. ESTIMATES of typical manual warehouse work, not values of any predetermined-time system; replace them with your own time study. Leave rest allowances out when the model simulates breaks and queues, or they count twice.",
+      "keys": ["order scan", "walk to slot", "pick", "item scan", "place", "label", "wrap pallet"],
+      "values": [4, 10, 6, 3, 4, 8, 90],
+      "meta": {
+        "status": "assumed",
+        "source": "estimate: typical manual warehouse work, order of magnitude"
+      }
     }
   ],
   "sequences": [
     {"name": "Fast mover", "steps": [{"station": "Storage A", "values": {}}]},
     {"name": "Bulk", "steps": [{"station": "Storage B", "values": {}}]}
+  ],
+  "variables": [
+    {"name": "log_out_avail_{i}", "initial": 0.0},
+    {"name": "log_in_room_{i}", "initial": 0.0}
   ],
   "entities": [
     {
@@ -427,7 +624,14 @@
       "holding_cost": 0.0,
       "size": {"length": 0.6, "width": 0.4, "height": 0.4}
     },
-    {"name": "TRUCKLOAD", "shape": "rect", "color": "BLUE", "holding_cost": 0.0}
+    {"name": "TRUCKLOAD", "shape": "rect", "color": "BLUE", "holding_cost": 0.0},
+    {
+      "name": "TOTE ORDER",
+      "shape": "triangle",
+      "color": "GREEN",
+      "holding_cost": 0.0,
+      "size": {"length": 0.6, "width": 0.4, "height": 0.4}
+    }
   ],
   "levels": [
     {
@@ -437,6 +641,54 @@
       "initial": 0,
       "capacity": 400,
       "unit": "pallets"
+    },
+    {
+      "name": "Log Rack stock",
+      "description": "Full slots in the aisle's rack.",
+      "min": 0,
+      "initial": 0,
+      "capacity": 160,
+      "unit": "pallets"
+    },
+    {
+      "name": "Log Rack positions",
+      "description": "Rack slots full or claimed by a pallet on its way in or out.",
+      "min": 0,
+      "initial": 0,
+      "capacity": 160,
+      "unit": "pallets"
+    },
+    {
+      "name": "Log Pick face",
+      "description": "Pallets at the pick face.",
+      "min": 0,
+      "initial": 2,
+      "capacity": 2,
+      "unit": "pallets"
+    },
+    {
+      "name": "Log Level stock {i}",
+      "description": "Full slots on one level of a shuttle aisle.",
+      "min": 0,
+      "initial": 0,
+      "capacity": 20,
+      "unit": "totes"
+    },
+    {
+      "name": "Log Level positions {i}",
+      "description": "Slots on one level full or claimed by a tote on its way in or out.",
+      "min": 0,
+      "initial": 0,
+      "capacity": 20,
+      "unit": "totes"
+    },
+    {
+      "name": "Log Buffer {i}",
+      "description": "Places in one level's buffer, taken from the shuttle's start until the lift picks the tote up.",
+      "min": 0,
+      "initial": 0,
+      "capacity": 2,
+      "unit": "totes"
     }
   ],
   "fleets": [
@@ -456,6 +708,78 @@
       "cost_per_use": 0.0,
       "length_m": 4.0,
       "width_m": 1.25
+    },
+    {
+      "name": "Log Stacker crane",
+      "count": 1,
+      "motion": "crane",
+      "speed": 180.0,
+      "speed_empty": 180.0,
+      "speed_x": 180.0,
+      "speed_y": 50.0,
+      "accel_x": 0.5,
+      "accel_y": 0.5,
+      "hoist_time": 0.0,
+      "load_time": "0.25",
+      "unload_time": "0.25",
+      "home": "$io",
+      "park": "stay",
+      "dispatch": "fifo",
+      "select": "nearest",
+      "cost_busy": 0.0,
+      "cost_idle": 0.0,
+      "cost_per_use": 0.0
+    },
+    {
+      "name": "Log Shuttle {i}",
+      "count": 1,
+      "motion": "crane",
+      "speed": 120.0,
+      "speed_empty": 120.0,
+      "speed_x": 120.0,
+      "accel_x": 2.0,
+      "hoist_time": 0.0,
+      "load_time": "0.05",
+      "unload_time": "0.05",
+      "home": "$io",
+      "park": "stay",
+      "dispatch": "fifo",
+      "select": "nearest",
+      "cost_busy": 0.0,
+      "cost_idle": 0.0,
+      "cost_per_use": 0.0
+    }
+  ],
+  "storage": [
+    {
+      "name": "Log Aisle",
+      "fleet": "$Log Stacker crane",
+      "io_node": "$io",
+      "node": "$rack",
+      "bays": 20,
+      "levels": 8,
+      "slots_per_bay": 1,
+      "slot_length_m": 1.4,
+      "slot_height_m": 1.5,
+      "rule": "random",
+      "classes": "0.2,0.3,0.5",
+      "class_attr": "log_class",
+      "stock_level": "$Log Rack stock"
+    },
+    {
+      "name": "Log Level {i}",
+      "fleet": "$Log Shuttle {i}",
+      "io_node": "$io",
+      "node": "$rack",
+      "bays": 20,
+      "levels": 1,
+      "slots_per_bay": 1,
+      "slot_length_m": 0.65,
+      "slot_height_m": 0.45,
+      "rule": "random",
+      "classes": "0.2,0.3,0.5",
+      "class_attr": "log_class",
+      "stock_level": "$Log Level stock {i}"
     }
   ],
   "network": {
@@ -470,7 +794,14 @@
       {"name": "pick_b/pick", "x": 45.0, "y": 44.0},
       {"name": "shipping_dock/bay", "x": 69.0, "y": 44.0},
       {"name": "aisle_w", "x": 20.0, "y": 10.0},
-      {"name": "aisle_m", "x": 45.0, "y": 10.0}
+      {"name": "aisle_m", "x": 45.0, "y": 10.0},
+      {"name": "tote_aisle/io", "x": 0.0, "y": 72.0},
+      {"name": "tote_aisle/rack", "x": 15.0, "y": 72.0},
+      {"name": "to_gtp/start", "x": -8.0, "y": 76.0},
+      {"name": "to_gtp/end", "x": 12.0, "y": 76.0},
+      {"name": "gtp/pick", "x": 16.0, "y": 80.0},
+      {"name": "back_to_aisle/start", "x": 6.0, "y": 84.0},
+      {"name": "back_to_aisle/end", "x": 26.0, "y": 84.0}
     ],
     "segments": [
       {
@@ -533,6 +864,30 @@
         "from": "trucks_bulk/yard",
         "to": "inbound_dock/door",
         "length": 13.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "pick_zone_A/pick",
+        "to": "pick_b/pick",
+        "length": 25.0,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "pick_zone_A/pick",
+        "to": "tote_aisle/io",
+        "length": 34.4,
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/min"
+      },
+      {
+        "from": "tote_aisle/io",
+        "to": "tote_aisle/rack",
+        "length": 15.0,
         "two_way": true,
         "length_unit": "meters",
         "speed_unit": "m/min"
@@ -1433,8 +1788,8 @@
     },
     "Order picking from stock": {
       "info": {
-        "description": "The outbound half of an order-driven warehouse: an order arrives, DRAWS its quantity from a storage zone's stock, and is picked. Name the zone's own level in \"Zone stock\" -- a Storage zone instance called zone_a owns \"zone_a/Log Zone stock\" -- and this station empties the racking another asset fills, with no wiring between the two. An order the zone cannot fill WAITS as a backorder and is served the exact instant a put-away brings the stock up, so \"Log fill rate\" (the share served straight from stock) and \"Log backorder time\" are the two service numbers a warehouse is judged on. Pick time is a fixed part per order plus a part per line, exactly as the Picking station's is; use THAT asset instead when pallets flow through the racking rather than being drawn from it.",
-        "library": {"library": "logistics", "asset": "order_picking", "version": "2.1.0"},
+        "description": "The outbound half of an order-driven warehouse: an order arrives, DRAWS its quantity from a storage zone's stock, and is picked. Name the zone's own level in \"Zone stock\" -- a Storage zone instance called zone_a owns \"zone_a/Log Zone stock\" -- and this station empties the racking another asset fills, with no wiring between the two. An order the zone cannot fill WAITS as a backorder and is served the exact instant a put-away brings the stock up, so \"Log fill rate\" (the share served straight from stock) and \"Log backorder time\" are the two service numbers a warehouse is judged on. Pick time is a fixed part per order plus a part per line, exactly as the Picking station's is; use THAT asset instead when pallets flow through the racking rather than being drawn from it. Set \"Walking from\" to route and each order's walk is added from its own lines: PICKROUTE walks a block of pick aisles by the chosen rule, with the fast-moving items nearest the depot when you give class shares. It leaves out pickers blocking each other and stock per item and slot.",
+        "library": {"library": "logistics", "asset": "order_picking", "version": "3.5.0"},
         "parameters": [
           {
             "name": "station_name",
@@ -1442,7 +1797,7 @@
             "default": "Order picking",
             "unit": "",
             "label": "Station name",
-            "help": "",
+            "help": "The name a routing step uses for this station. It must be unique in the model.",
             "group": "Routing",
             "min": null,
             "max": null,
@@ -1481,7 +1836,7 @@
             "default": 1.0,
             "unit": "",
             "label": "Units per order",
-            "help": "",
+            "help": "Units each order draws from stock.",
             "group": "Stock",
             "min": 0.0,
             "max": null,
@@ -1507,7 +1862,7 @@
             "default": 4.0,
             "unit": "",
             "label": "Lines per order",
-            "help": "",
+            "help": "Order lines picked for each order.",
             "group": "Timing",
             "min": 0.0,
             "max": null,
@@ -1533,9 +1888,126 @@
             "default": 0.5,
             "unit": "minutes",
             "label": "Time per line",
-            "help": "",
+            "help": "Time to pick one order line.",
             "group": "Timing",
             "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "walking_source",
+            "type": "choice",
+            "default": "fixed",
+            "unit": "",
+            "label": "Walking from",
+            "help": "fixed: walking is part of the time per order. route: the time per order is scanning and wrapping only, and the walk of each order's own lines through the pick block below is added.",
+            "group": "Timing",
+            "min": null,
+            "max": null,
+            "choices": ["fixed", "route"],
+            "refers_to": ""
+          },
+          {
+            "name": "route_rule",
+            "type": "choice",
+            "default": "traversal",
+            "unit": "",
+            "label": "Route rule",
+            "help": "traversal: through every aisle that holds a pick. return: in and out of each from the front. largest_gap: the outer aisles through, the others skipping their largest gap. optimal: the shortest possible route, to measure a rule against.",
+            "group": "Pick route",
+            "min": null,
+            "max": null,
+            "choices": ["traversal", "return", "largest_gap", "optimal"],
+            "refers_to": ""
+          },
+          {
+            "name": "aisles",
+            "type": "int",
+            "default": 3,
+            "unit": "",
+            "label": "Aisles",
+            "help": "Parallel pick aisles in the block; the depot is at the front of the first.",
+            "group": "Pick route",
+            "min": 1,
+            "max": 1000,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "aisle_slots",
+            "type": "int",
+            "default": 10,
+            "unit": "",
+            "label": "Positions per aisle",
+            "help": "Pick positions along one aisle, both rack faces at one place counting once.",
+            "group": "Pick route",
+            "min": 1,
+            "max": 100000,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "aisle_length_m",
+            "type": "number",
+            "default": 10.0,
+            "unit": "m",
+            "label": "Aisle length",
+            "help": "Length of one aisle, from the front cross aisle to the back one.",
+            "group": "Pick route",
+            "min": 0.1,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "aisle_pitch_m",
+            "type": "number",
+            "default": 4.0,
+            "unit": "m",
+            "label": "Aisle pitch",
+            "help": "Distance between the centres of two neighbouring aisles.",
+            "group": "Pick route",
+            "min": 0.1,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "fast_slots",
+            "type": "number",
+            "default": 1.0,
+            "unit": "",
+            "label": "Fast positions share",
+            "help": "Share of positions nearest the depot that hold the fast-moving items, e.g. 0.2. Equal to the lines share: random storage.",
+            "group": "Pick route",
+            "min": 0.01,
+            "max": 1.0,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "fast_lines",
+            "type": "number",
+            "default": 1.0,
+            "unit": "",
+            "label": "Fast lines share",
+            "help": "Share of order lines that go to the fast positions, e.g. 0.8.",
+            "group": "Pick route",
+            "min": 0.01,
+            "max": 1.0,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "walk_speed",
+            "type": "number",
+            "default": 1.0,
+            "unit": "m/s",
+            "label": "Walking speed",
+            "help": "Picker walking speed, an assumed value: replace it with your own time study.",
+            "group": "Pick route",
+            "min": 0.1,
             "max": null,
             "choices": [],
             "refers_to": ""
@@ -1554,10 +2026,16 @@
             "refers_to": "resource"
           }
         ],
-        "geometry": {"nodes": [{"name": "pick", "dx": 0.0, "dy": 0.0, "attach": true}]}
+        "geometry": {"nodes": [{"name": "pick", "dx": 0.0, "dy": 0.0, "attach": true}]},
+        "owns": {"resources": ["Log Pickers"], "levels": ["Log Zone stock"]}
       },
       "parameters": [
-        {"name": "station_name", "default": "Order picking", "type": "name"},
+        {
+          "name": "station_name",
+          "default": "Order picking",
+          "type": "name",
+          "description": "The name a routing step uses for this station. It must be unique in the model."
+        },
         {
           "name": "stock_level",
           "default": "Log Zone stock",
@@ -1571,21 +2049,90 @@
           "type": "choice",
           "description": "attribute: the order's own entity.log_qty, which Order arrivals stamps. fixed: the number below, for a uniform order profile."
         },
-        {"name": "units_per_order", "default": 1.0, "type": "number"},
+        {
+          "name": "units_per_order",
+          "default": 1.0,
+          "type": "number",
+          "description": "Units each order draws from stock."
+        },
         {
           "name": "lines_source",
           "default": "attribute",
           "type": "choice",
           "description": "attribute: the order's own entity.log_lines. fixed: the number below."
         },
-        {"name": "lines_per_order", "default": 4.0, "type": "number"},
+        {
+          "name": "lines_per_order",
+          "default": 4.0,
+          "type": "number",
+          "description": "Order lines picked for each order."
+        },
         {
           "name": "setup_time",
           "default": 1.0,
           "type": "time",
           "description": "Walking to the aisle, scanning, wrapping -- the part that does not scale."
         },
-        {"name": "time_per_line", "default": 0.5, "type": "time"},
+        {
+          "name": "time_per_line",
+          "default": 0.5,
+          "type": "time",
+          "description": "Time to pick one order line."
+        },
+        {
+          "name": "walking_source",
+          "default": "fixed",
+          "type": "choice",
+          "description": "fixed: walking is part of the time per order. route: the time per order is scanning and wrapping only, and the walk of each order's own lines through the pick block below is added."
+        },
+        {
+          "name": "route_rule",
+          "default": "traversal",
+          "type": "choice",
+          "description": "traversal: through every aisle that holds a pick. return: in and out of each from the front. largest_gap: the outer aisles through, the others skipping their largest gap. optimal: the shortest possible route, to measure a rule against."
+        },
+        {
+          "name": "aisles",
+          "default": 3,
+          "type": "int",
+          "description": "Parallel pick aisles in the block; the depot is at the front of the first."
+        },
+        {
+          "name": "aisle_slots",
+          "default": 10,
+          "type": "int",
+          "description": "Pick positions along one aisle, both rack faces at one place counting once."
+        },
+        {
+          "name": "aisle_length_m",
+          "default": 10.0,
+          "type": "number",
+          "description": "Length of one aisle, from the front cross aisle to the back one."
+        },
+        {
+          "name": "aisle_pitch_m",
+          "default": 4.0,
+          "type": "number",
+          "description": "Distance between the centres of two neighbouring aisles."
+        },
+        {
+          "name": "fast_slots",
+          "default": 1.0,
+          "type": "number",
+          "description": "Share of positions nearest the depot that hold the fast-moving items, e.g. 0.2. Equal to the lines share: random storage."
+        },
+        {
+          "name": "fast_lines",
+          "default": 1.0,
+          "type": "number",
+          "description": "Share of order lines that go to the fast positions, e.g. 0.8."
+        },
+        {
+          "name": "walk_speed",
+          "default": 1.0,
+          "type": "number",
+          "description": "Picker walking speed, an assumed value: replace it with your own time study."
+        },
         {
           "name": "pickers",
           "default": "Log Pickers",
@@ -1671,7 +2218,9 @@
           "description": "Pick the order",
           "position": [1200.0, 0.0],
           "params": {
-            "dist_params": {"value": "setup_time + time_per_line * entity.log_pick_lines"},
+            "dist_params": {
+              "value": "(setup_time + PICKROUTE(entity.log_pick_lines, route_rule, aisles, aisle_slots, aisle_length_m, aisle_pitch_m, fast_slots, fast_lines) / walk_speed / 60 if walking_source == 'route' else setup_time) + time_per_line * entity.log_pick_lines"
+            },
             "time_unit": "minutes",
             "resource_name": {"$arg": "pickers"}
           }
@@ -2229,16 +2778,1490 @@
       ],
       "links": [{"source": "in", "target": "out"}],
       "annotations": []
+    },
+    "Automated storage aisle": {
+      "info": {
+        "description": "One aisle of an automated warehouse, in one of two modes. crane: a rack of bays, levels and slots served by one stacker crane that travels along the aisle and up the rack at the same time, so a trip takes as long as the farther axis needs. shuttle: one shuttle on every level travels along its level only, and one lift at the input/output point carries totes between the levels and the floor; each level has a small buffer where retrieved totes wait for the lift. Every slot has a place, and the storage rule (random, by class or by turnover) decides how far a load goes; in shuttle mode a store takes a level in proportion to its free slots and a retrieval in proportion to its full ones, so random storage spreads over the whole aisle as a crane's does. A load arriving at \"in\" claims a position (it waits while the rack is full), is stored and adds one unit to the aisle's rack stock. An order arriving at \"orders\" takes one unit of rack stock (it waits while the rack is empty); its load is brought to the input/output point and leaves on \"out\", e.g. on a conveyor to a Picking station, and can come back to \"in\" to be stored again. The aisle also keeps a small pick face refilled by retrievals, so an Order picking from stock instance whose \"Zone stock\" names <this block>/Log Pick face draws from it. The lift returns to the floor after every job and a store holds it until it is back; shuttles that change level, double-deep racks, moving a blocking load and several items per tote are not modelled. Speeds, accelerations and handling times are assumed values; set them from the datasheets.",
+        "library": {"library": "logistics", "asset": "automated_storage_aisle", "version": "3.3.0"},
+        "parameters": [
+          {
+            "name": "station_name",
+            "type": "name",
+            "default": "Storage aisle",
+            "unit": "",
+            "label": "Station name",
+            "help": "The name a routing step uses for the aisle's input/output point. It must be unique in the model.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "mode",
+            "type": "choice",
+            "default": "crane",
+            "unit": "",
+            "label": "Mode",
+            "help": "crane: one stacker crane serves the whole rack. shuttle: one shuttle per level and one lift; the Shuttle group's values apply.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": ["crane", "shuttle"],
+            "refers_to": ""
+          },
+          {
+            "name": "take_orders",
+            "type": "bool",
+            "default": false,
+            "unit": "",
+            "label": "Retrieve to orders",
+            "help": "Adds the \"orders\" input and the \"out\" output: an order arriving at \"orders\" retrieves one load, which leaves by \"out\". Link both ports when this is on.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "bays",
+            "type": "int",
+            "default": 20,
+            "unit": "",
+            "label": "Bays",
+            "help": "Bays along the aisle.",
+            "group": "Rack",
+            "min": 1,
+            "max": 500,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "levels",
+            "type": "int",
+            "default": 8,
+            "unit": "",
+            "label": "Levels",
+            "help": "Storage levels up the rack.",
+            "group": "Rack",
+            "min": 1,
+            "max": 60,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "slots_per_bay",
+            "type": "int",
+            "default": 1,
+            "unit": "",
+            "label": "Slots per bay",
+            "help": "Pallet slots side by side in one bay on one level.",
+            "group": "Rack",
+            "min": 1,
+            "max": 10,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "slot_length_m",
+            "type": "number",
+            "default": 1.4,
+            "unit": "m",
+            "label": "Slot length",
+            "help": "Length of one slot along the aisle, in metres.",
+            "group": "Rack",
+            "min": 0.1,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "slot_height_m",
+            "type": "number",
+            "default": 1.5,
+            "unit": "m",
+            "label": "Level height",
+            "help": "Height of one level, in metres.",
+            "group": "Rack",
+            "min": 0.1,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "rule",
+            "type": "choice",
+            "default": "random",
+            "unit": "",
+            "label": "Storage rule",
+            "help": "random: any free slot. class: the pallet's class attribute (0 = fastest movers) picks a band of the slots nearest the input/output point, sized by the class shares. turnover: the pallet's rank attribute (0 to 1) picks the free slot nearest that place in travel time.",
+            "group": "Rack",
+            "min": null,
+            "max": null,
+            "choices": ["random", "class", "turnover"],
+            "refers_to": ""
+          },
+          {
+            "name": "classes",
+            "type": "name",
+            "default": "0.2,0.3,0.5",
+            "unit": "",
+            "label": "Class shares",
+            "help": "class rule only: the shares of the slots each class gets, fastest first.",
+            "group": "Rack",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "class_attr",
+            "type": "name",
+            "default": "log_class",
+            "unit": "",
+            "label": "Class attribute",
+            "help": "class or turnover rule: the pallet attribute holding its class or rank.",
+            "group": "Rack",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "opening_stock",
+            "type": "int",
+            "default": 0,
+            "unit": "",
+            "label": "Opening stock",
+            "help": "Loads in the rack when the run starts, placed by the storage rule; clamped to the number of slots. In shuttle mode it is spread over the levels, the lowest levels taking one more when it does not divide evenly.",
+            "group": "Rack",
+            "min": 0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "speed_x",
+            "type": "number",
+            "default": 180.0,
+            "unit": "metres per minute",
+            "label": "Travel speed",
+            "help": "Speed along the aisle (assumed).",
+            "group": "Crane",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "speed_y",
+            "type": "number",
+            "default": 50.0,
+            "unit": "metres per minute",
+            "label": "Lift speed",
+            "help": "Speed up and down the rack (assumed).",
+            "group": "Crane",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "accel_x",
+            "type": "number",
+            "default": 0.5,
+            "unit": "m/s2",
+            "label": "Travel acceleration",
+            "help": "Acceleration along the aisle, m/s2 (assumed).",
+            "group": "Crane",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "accel_y",
+            "type": "number",
+            "default": 0.5,
+            "unit": "m/s2",
+            "label": "Lift acceleration",
+            "help": "Acceleration up the rack, m/s2 (assumed).",
+            "group": "Crane",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "fork_time",
+            "type": "time",
+            "default": 0.25,
+            "unit": "minutes",
+            "label": "Fork time",
+            "help": "Time to take a pallet on or set it down (assumed).",
+            "group": "Crane",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "park",
+            "type": "choice",
+            "default": "stay",
+            "unit": "",
+            "label": "When a job ends",
+            "help": "stay: the crane waits where it finished, so the next job starts from there. home: it returns to the input/output point, and a job waits until it is there.",
+            "group": "Crane",
+            "min": null,
+            "max": null,
+            "choices": ["stay", "home"],
+            "refers_to": ""
+          },
+          {
+            "name": "pick_face_target",
+            "type": "int",
+            "default": 2,
+            "unit": "",
+            "label": "Pick face target",
+            "help": "Pallets kept at the pick face; the crane refills it from the rack whenever it drops below.",
+            "group": "Pick face",
+            "min": 1,
+            "max": 100,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "cost_busy",
+            "type": "number",
+            "default": 0.0,
+            "unit": "currency per hour",
+            "label": "Cost per crane hour, working",
+            "help": "Cost of the crane for each hour it moves.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "shuttle_speed",
+            "type": "number",
+            "default": 120.0,
+            "unit": "metres per minute",
+            "label": "Shuttle speed",
+            "help": "Shuttle speed along its level (assumed).",
+            "group": "Shuttle",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "shuttle_accel",
+            "type": "number",
+            "default": 2.0,
+            "unit": "m/s2",
+            "label": "Shuttle acceleration",
+            "help": "Shuttle acceleration along its level, m/s2 (assumed).",
+            "group": "Shuttle",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "shuttle_transfer",
+            "type": "time",
+            "default": 0.05,
+            "unit": "minutes",
+            "label": "Shuttle handling time",
+            "help": "Time for a shuttle to take a tote on or set it down (assumed).",
+            "group": "Shuttle",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "lift_speed",
+            "type": "number",
+            "default": 240.0,
+            "unit": "metres per minute",
+            "label": "Lift speed",
+            "help": "Lift speed up and down the rack (assumed).",
+            "group": "Shuttle",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "lift_accel",
+            "type": "number",
+            "default": 4.0,
+            "unit": "m/s2",
+            "label": "Lift acceleration",
+            "help": "Lift acceleration, m/s2 (assumed).",
+            "group": "Shuttle",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "lift_transfer",
+            "type": "time",
+            "default": 0.05,
+            "unit": "minutes",
+            "label": "Lift handling time",
+            "help": "Time for the lift to take a tote on or set it down, at either end (assumed).",
+            "group": "Shuttle",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "buffer_totes",
+            "type": "int",
+            "default": 2,
+            "unit": "",
+            "label": "Buffer per level",
+            "help": "Totes that can wait for the lift on one level; a shuttle starts a retrieval only when its level's buffer has room.",
+            "group": "Shuttle",
+            "min": 1,
+            "max": 50,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "graphics": {"fill_source": "Log Rack stock"},
+        "geometry": {
+          "nodes": [
+            {"name": "io", "dx": 0.0, "dy": 0.0, "attach": true},
+            {"name": "rack", "dx": 15.0, "dy": 0.0}
+          ]
+        },
+        "owns": {
+          "fleets": ["Log Stacker crane", "Log Shuttle {i}"],
+          "levels": [
+            "Log Rack stock",
+            "Log Rack positions",
+            "Log Pick face",
+            "Log Level stock {i}",
+            "Log Level positions {i}",
+            "Log Buffer {i}"
+          ],
+          "storage": ["Log Aisle", "Log Level {i}"],
+          "resources": ["Log Lift"],
+          "variables": ["log_out_avail_{i}", "log_in_room_{i}"]
+        }
+      },
+      "parameters": [
+        {
+          "name": "station_name",
+          "default": "Storage aisle",
+          "type": "name",
+          "description": "The name a routing step uses for the aisle's input/output point. It must be unique in the model."
+        },
+        {
+          "name": "mode",
+          "default": "crane",
+          "type": "choice",
+          "description": "crane: one stacker crane serves the whole rack. shuttle: one shuttle per level and one lift; the Shuttle group's values apply."
+        },
+        {
+          "name": "take_orders",
+          "default": false,
+          "type": "bool",
+          "description": "Adds the \"orders\" input and the \"out\" output: an order arriving at \"orders\" retrieves one load, which leaves by \"out\". Link both ports when this is on."
+        },
+        {"name": "bays", "default": 20, "type": "int", "description": "Bays along the aisle."},
+        {
+          "name": "levels",
+          "default": 8,
+          "type": "int",
+          "description": "Storage levels up the rack."
+        },
+        {
+          "name": "slots_per_bay",
+          "default": 1,
+          "type": "int",
+          "description": "Pallet slots side by side in one bay on one level."
+        },
+        {
+          "name": "slot_length_m",
+          "default": 1.4,
+          "type": "number",
+          "description": "Length of one slot along the aisle, in metres."
+        },
+        {
+          "name": "slot_height_m",
+          "default": 1.5,
+          "type": "number",
+          "description": "Height of one level, in metres."
+        },
+        {
+          "name": "rule",
+          "default": "random",
+          "type": "choice",
+          "description": "random: any free slot. class: the pallet's class attribute (0 = fastest movers) picks a band of the slots nearest the input/output point, sized by the class shares. turnover: the pallet's rank attribute (0 to 1) picks the free slot nearest that place in travel time."
+        },
+        {
+          "name": "classes",
+          "default": "0.2,0.3,0.5",
+          "type": "name",
+          "description": "class rule only: the shares of the slots each class gets, fastest first."
+        },
+        {
+          "name": "class_attr",
+          "default": "log_class",
+          "type": "name",
+          "description": "class or turnover rule: the pallet attribute holding its class or rank."
+        },
+        {
+          "name": "opening_stock",
+          "default": 0,
+          "type": "int",
+          "description": "Loads in the rack when the run starts, placed by the storage rule; clamped to the number of slots. In shuttle mode it is spread over the levels, the lowest levels taking one more when it does not divide evenly."
+        },
+        {
+          "name": "speed_x",
+          "default": 180.0,
+          "type": "number",
+          "description": "Speed along the aisle (assumed)."
+        },
+        {
+          "name": "speed_y",
+          "default": 50.0,
+          "type": "number",
+          "description": "Speed up and down the rack (assumed)."
+        },
+        {
+          "name": "accel_x",
+          "default": 0.5,
+          "type": "number",
+          "description": "Acceleration along the aisle, m/s2 (assumed)."
+        },
+        {
+          "name": "accel_y",
+          "default": 0.5,
+          "type": "number",
+          "description": "Acceleration up the rack, m/s2 (assumed)."
+        },
+        {
+          "name": "fork_time",
+          "default": 0.25,
+          "type": "time",
+          "description": "Time to take a pallet on or set it down (assumed)."
+        },
+        {
+          "name": "park",
+          "default": "stay",
+          "type": "choice",
+          "description": "stay: the crane waits where it finished, so the next job starts from there. home: it returns to the input/output point, and a job waits until it is there."
+        },
+        {
+          "name": "pick_face_target",
+          "default": 2,
+          "type": "int",
+          "description": "Pallets kept at the pick face; the crane refills it from the rack whenever it drops below."
+        },
+        {
+          "name": "cost_busy",
+          "default": 0.0,
+          "type": "number",
+          "description": "Cost of the crane for each hour it moves."
+        },
+        {
+          "name": "shuttle_speed",
+          "default": 120.0,
+          "type": "number",
+          "description": "Shuttle speed along its level (assumed)."
+        },
+        {
+          "name": "shuttle_accel",
+          "default": 2.0,
+          "type": "number",
+          "description": "Shuttle acceleration along its level, m/s2 (assumed)."
+        },
+        {
+          "name": "shuttle_transfer",
+          "default": 0.05,
+          "type": "time",
+          "description": "Time for a shuttle to take a tote on or set it down (assumed)."
+        },
+        {
+          "name": "lift_speed",
+          "default": 240.0,
+          "type": "number",
+          "description": "Lift speed up and down the rack (assumed)."
+        },
+        {
+          "name": "lift_accel",
+          "default": 4.0,
+          "type": "number",
+          "description": "Lift acceleration, m/s2 (assumed)."
+        },
+        {
+          "name": "lift_transfer",
+          "default": 0.05,
+          "type": "time",
+          "description": "Time for the lift to take a tote on or set it down, at either end (assumed)."
+        },
+        {
+          "name": "buffer_totes",
+          "default": 2,
+          "type": "int",
+          "description": "Totes that can wait for the lift on one level; a shuttle starts a retrieval only when its level's buffer has room."
+        }
+      ],
+      "scoped": {
+        "fleets": {
+          "Log Stacker crane": {
+            "speed": "speed_x",
+            "speed_empty": "speed_x",
+            "speed_x": "speed_x",
+            "speed_y": "speed_y",
+            "accel_x": "accel_x",
+            "accel_y": "accel_y",
+            "load_time": "fork_time",
+            "unload_time": "fork_time",
+            "park": {"$arg": "park"},
+            "cost_busy": "cost_busy"
+          },
+          "Log Shuttle {i}": {
+            "speed": "shuttle_speed",
+            "speed_empty": "shuttle_speed",
+            "speed_x": "shuttle_speed",
+            "accel_x": "shuttle_accel",
+            "load_time": "shuttle_transfer",
+            "unload_time": "shuttle_transfer",
+            "park": {"$arg": "park"},
+            "cost_busy": "cost_busy"
+          }
+        },
+        "levels": {
+          "Log Rack stock": {
+            "capacity": "bays * levels * slots_per_bay",
+            "initial": "min(opening_stock, bays * levels * slots_per_bay)"
+          },
+          "Log Rack positions": {
+            "capacity": "bays * levels * slots_per_bay",
+            "initial": "min(opening_stock, bays * levels * slots_per_bay)"
+          },
+          "Log Pick face": {"capacity": "pick_face_target", "initial": "pick_face_target"},
+          "Log Level stock {i}": {
+            "capacity": "bays * slots_per_bay",
+            "initial": "min(opening_stock, bays * levels * slots_per_bay) // levels + (1 if {i} <= min(opening_stock, bays * levels * slots_per_bay) % levels else 0)"
+          },
+          "Log Level positions {i}": {
+            "capacity": "bays * slots_per_bay",
+            "initial": "min(opening_stock, bays * levels * slots_per_bay) // levels + (1 if {i} <= min(opening_stock, bays * levels * slots_per_bay) % levels else 0)"
+          },
+          "Log Buffer {i}": {"capacity": "buffer_totes"}
+        },
+        "storage": {
+          "Log Aisle": {
+            "bays": {"$arg": "bays"},
+            "levels": {"$arg": "levels"},
+            "slots_per_bay": {"$arg": "slots_per_bay"},
+            "slot_length_m": "slot_length_m",
+            "slot_height_m": "slot_height_m",
+            "rule": {"$arg": "rule"},
+            "classes": {"$arg": "classes"},
+            "class_attr": {"$arg": "class_attr"}
+          },
+          "Log Level {i}": {
+            "bays": {"$arg": "bays"},
+            "slots_per_bay": {"$arg": "slots_per_bay"},
+            "rule": {"$arg": "rule"},
+            "classes": {"$arg": "classes"},
+            "class_attr": {"$arg": "class_attr"},
+            "slot_length_m": "slot_length_m",
+            "slot_height_m": "slot_height_m"
+          }
+        },
+        "variables": {
+          "log_out_avail_{i}": {
+            "initial": "min(opening_stock, bays * levels * slots_per_bay) // levels + (1 if {i} <= min(opening_stock, bays * levels * slots_per_bay) % levels else 0)"
+          },
+          "log_in_room_{i}": {
+            "initial": "bays * slots_per_bay - (min(opening_stock, bays * levels * slots_per_bay) // levels + (1 if {i} <= min(opening_stock, bays * levels * slots_per_bay) % levels else 0))"
+          }
+        }
+      },
+      "repeat": [
+        {
+          "count": "1 if mode == 'crane' else 0",
+          "blocks": ["store", "rack_in", "rack_out", "fetch"]
+        },
+        {
+          "count": "levels if mode == 'shuttle' else 0",
+          "blocks": [
+            "s_claim_{i}",
+            "s_lift_{i}",
+            "s_up_{i}",
+            "s_lift_free_{i}",
+            "s_in_{i}",
+            "s_store_{i}",
+            "s_rack_{i}",
+            "s_stocked_{i}",
+            "r_take_{i}",
+            "r_buffer_{i}",
+            "r_rack_{i}",
+            "r_fetch_{i}",
+            "r_buffer_at_{i}",
+            "r_lift_{i}",
+            "r_up_{i}",
+            "r_unbuffer_{i}",
+            "r_down_{i}",
+            "r_lift_free_{i}",
+            "r_free_{i}",
+            "s_avail_{i}",
+            "r_room_{i}"
+          ]
+        },
+        {"count": "1 if take_orders else 0", "blocks": ["orders", "mark_order", "out"]}
+      ],
+      "blocks": [
+        {
+          "name": "in",
+          "type": "SUB_ENTRY",
+          "description": "Pallets to store",
+          "position": [0.0, 0.0]
+        },
+        {
+          "name": "at_io",
+          "type": "STATION",
+          "description": "Input/output point",
+          "position": [200.0, 0.0],
+          "params": {"station": {"$arg": "station_name"}, "node": "$io"}
+        },
+        {
+          "name": "claim",
+          "type": "TRANSFER",
+          "description": "Claim a position",
+          "position": [400.0, 0.0],
+          "params": {"level": "$Log Rack positions", "mode": "add", "wait": true}
+        },
+        {
+          "name": "store",
+          "type": "TRANSPORT",
+          "description": "Crane stores the pallet",
+          "position": [600.0, 0.0],
+          "params": {"fleet": "$Log Stacker crane", "destination": "$rack_in"}
+        },
+        {
+          "name": "rack_in",
+          "type": "STATION",
+          "description": "In the rack",
+          "position": [800.0, 0.0],
+          "params": {"station": "$rack_in", "node": "$rack"}
+        },
+        {
+          "name": "stocked",
+          "type": "TRANSFER",
+          "description": "Add to rack stock",
+          "position": [1000.0, 0.0],
+          "params": {"level": "$Log Rack stock", "mode": "add"}
+        },
+        {"name": "stored", "type": "DISPOSE", "description": "Stored", "position": [1200.0, 0.0]},
+        {
+          "name": "replenisher",
+          "type": "CREATE",
+          "description": "Pick face replenishment",
+          "position": [0.0, 200.0],
+          "params": {"e_type": "Log Replenishment", "max_arrivals": 1}
+        },
+        {
+          "name": "watch",
+          "type": "HOLD",
+          "description": "Wait until the pick face is low",
+          "position": [200.0, 200.0],
+          "params": {
+            "mode": "Condition",
+            "conditions": ["LEVEL(\"$Log Pick face\") < pick_face_target"],
+            "scan_interval": 60.0,
+            "scan_interval_unit": "minutes"
+          }
+        },
+        {
+          "name": "take",
+          "type": "TRANSFER",
+          "description": "Take a pallet of rack stock",
+          "position": [400.0, 200.0],
+          "params": {"level": "$Log Rack stock", "wait": true}
+        },
+        {
+          "name": "rack_out",
+          "type": "STATION",
+          "description": "At its slot",
+          "position": [600.0, 200.0],
+          "params": {"station": "$rack_out", "node": "$rack"}
+        },
+        {
+          "name": "fetch",
+          "type": "TRANSPORT",
+          "description": "Crane brings it out",
+          "position": [800.0, 200.0],
+          "params": {"fleet": "$Log Stacker crane", "destination": "$io_out"}
+        },
+        {
+          "name": "io_out",
+          "type": "STATION",
+          "description": "At the input/output point",
+          "position": [1000.0, 200.0],
+          "params": {"station": "$io_out", "node": "$io"}
+        },
+        {
+          "name": "release",
+          "type": "TRANSFER",
+          "description": "Give the position back",
+          "position": [1200.0, 200.0],
+          "params": {"level": "$Log Rack positions"}
+        },
+        {
+          "name": "refill",
+          "type": "TRANSFER",
+          "description": "Add to the pick face",
+          "position": [1400.0, 200.0],
+          "params": {"level": "$Log Pick face", "mode": "add"}
+        },
+        {
+          "name": "pick_in",
+          "type": "ASSIGN",
+          "description": "Draw a level by its free slots",
+          "position": [500.0, -200.0],
+          "params": {
+            "assignments": [
+              {
+                "$repeat": "1 if mode == 'shuttle' else 0",
+                "item": {"target": "entity.log_w", "expr": "0"}
+              },
+              {
+                "$repeat": "levels if mode == 'shuttle' else 0",
+                "item": {
+                  "target": "entity.log_w",
+                  "expr": "entity.log_w + VAR(\"$log_in_room_{i}\")"
+                }
+              },
+              {
+                "$repeat": "1 if mode == 'shuttle' else 0",
+                "item": {"target": "entity.log_u", "expr": "UNIF(0, 1) * entity.log_w"}
+              },
+              {
+                "$repeat": "levels if mode == 'shuttle' else 0",
+                "item": {
+                  "target": "entity.log_u",
+                  "expr": "IF(entity.log_u >= 0 and entity.log_u < VAR(\"$log_in_room_{i}\"), -{i}, IF(entity.log_u >= 0, entity.log_u - VAR(\"$log_in_room_{i}\"), entity.log_u))"
+                }
+              },
+              {
+                "$repeat": "1 if mode == 'shuttle' else 0",
+                "item": {
+                  "target": "entity.log_level",
+                  "expr": "IF(entity.log_u < 0, -entity.log_u, levels)"
+                }
+              },
+              {
+                "$repeat": "levels if mode == 'shuttle' else 0",
+                "item": {
+                  "target": "$log_in_room_{i}",
+                  "expr": "VAR(\"$log_in_room_{i}\") - IF(entity.log_level == {i}, 1, 0)"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "route_in",
+          "type": "DECIDE",
+          "description": "To the crane or a level",
+          "position": [500.0, -100.0],
+          "params": {
+            "mode": "Condition",
+            "conditions": [
+              {
+                "$repeat": "levels - 1 if mode == 'shuttle' else 0",
+                "item": "entity.log_level == {i}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "s_claim_{i}",
+          "type": "TRANSFER",
+          "description": "Claim a slot on the level",
+          "position": [600.0, -400.0],
+          "params": {"level": "$Log Level positions {i}", "mode": "add", "wait": true}
+        },
+        {
+          "name": "s_lift_{i}",
+          "type": "SEIZE",
+          "description": "Wait for the lift",
+          "position": [700.0, -400.0],
+          "params": {"resource_name": "$Log Lift"}
+        },
+        {
+          "name": "s_up_{i}",
+          "type": "DELAY",
+          "description": "Lift up, set down and back",
+          "position": [800.0, -400.0],
+          "params": {
+            "dist_params": {
+              "value": "2 * lift_transfer + 2 * IF((({i} - 0.5) * slot_height_m) >= (lift_speed / 60) * (lift_speed / 60) / lift_accel, (({i} - 0.5) * slot_height_m) / (lift_speed / 60) + (lift_speed / 60) / lift_accel, 2 * SQRT((({i} - 0.5) * slot_height_m) / lift_accel)) / 60"
+            },
+            "time_unit": "minutes"
+          }
+        },
+        {
+          "name": "s_lift_free_{i}",
+          "type": "RELEASE",
+          "description": "Free the lift",
+          "position": [900.0, -400.0],
+          "params": {"resource_name": "$Log Lift"}
+        },
+        {
+          "name": "s_in_{i}",
+          "type": "STATION",
+          "description": "At the level's lift end",
+          "position": [1000.0, -400.0],
+          "params": {"station": "$s_in_{i}", "node": "$io"}
+        },
+        {
+          "name": "s_store_{i}",
+          "type": "TRANSPORT",
+          "description": "Shuttle stores the tote",
+          "position": [1100.0, -400.0],
+          "params": {"fleet": "$Log Shuttle {i}", "destination": "$s_rack_{i}"}
+        },
+        {
+          "name": "s_rack_{i}",
+          "type": "STATION",
+          "description": "In the level's rack",
+          "position": [1200.0, -400.0],
+          "params": {"station": "$s_rack_{i}", "node": "$rack"}
+        },
+        {
+          "name": "s_stocked_{i}",
+          "type": "TRANSFER",
+          "description": "Add to the level's stock",
+          "position": [1300.0, -400.0],
+          "params": {"level": "$Log Level stock {i}", "mode": "add"}
+        },
+        {
+          "name": "s_avail_{i}",
+          "type": "ASSIGN",
+          "description": "Offer the tote to orders",
+          "position": [1400.0, -400.0],
+          "params": {
+            "assignments": [
+              {"target": "$log_out_avail_{i}", "expr": "VAR(\"$log_out_avail_{i}\") + 1"}
+            ]
+          }
+        },
+        {
+          "name": "orders",
+          "type": "SUB_ENTRY",
+          "description": "Orders to retrieve",
+          "position": [-200.0, 400.0],
+          "params": {"port": "orders"}
+        },
+        {
+          "name": "mark_order",
+          "type": "ASSIGN",
+          "description": "An order",
+          "position": [0.0, 400.0],
+          "params": {"assignments": [{"target": "entity.log_order", "expr": "1"}]}
+        },
+        {
+          "name": "mark_refill",
+          "type": "ASSIGN",
+          "description": "A refill",
+          "position": [100.0, 200.0],
+          "params": {"assignments": [{"target": "entity.log_order", "expr": "0"}]}
+        },
+        {
+          "name": "pick_out",
+          "type": "ASSIGN",
+          "description": "Draw a level by its stock",
+          "position": [500.0, 300.0],
+          "params": {
+            "assignments": [
+              {
+                "$repeat": "1 if mode == 'shuttle' else 0",
+                "item": {"target": "entity.log_w", "expr": "0"}
+              },
+              {
+                "$repeat": "levels if mode == 'shuttle' else 0",
+                "item": {
+                  "target": "entity.log_w",
+                  "expr": "entity.log_w + VAR(\"$log_out_avail_{i}\")"
+                }
+              },
+              {
+                "$repeat": "1 if mode == 'shuttle' else 0",
+                "item": {"target": "entity.log_u", "expr": "UNIF(0, 1) * entity.log_w"}
+              },
+              {
+                "$repeat": "levels if mode == 'shuttle' else 0",
+                "item": {
+                  "target": "entity.log_u",
+                  "expr": "IF(entity.log_u >= 0 and entity.log_u < VAR(\"$log_out_avail_{i}\"), -{i}, IF(entity.log_u >= 0, entity.log_u - VAR(\"$log_out_avail_{i}\"), entity.log_u))"
+                }
+              },
+              {
+                "$repeat": "1 if mode == 'shuttle' else 0",
+                "item": {
+                  "target": "entity.log_level",
+                  "expr": "IF(entity.log_u < 0, -entity.log_u, levels)"
+                }
+              },
+              {
+                "$repeat": "levels if mode == 'shuttle' else 0",
+                "item": {
+                  "target": "$log_out_avail_{i}",
+                  "expr": "VAR(\"$log_out_avail_{i}\") - IF(entity.log_level == {i}, 1, 0)"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "route_out",
+          "type": "DECIDE",
+          "description": "To the crane or a level",
+          "position": [500.0, 400.0],
+          "params": {
+            "mode": "Condition",
+            "conditions": [
+              {
+                "$repeat": "levels - 1 if mode == 'shuttle' else 0",
+                "item": "entity.log_level == {i}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "r_take_{i}",
+          "type": "TRANSFER",
+          "description": "Take from the level's stock",
+          "position": [600.0, 600.0],
+          "params": {"level": "$Log Level stock {i}", "wait": true}
+        },
+        {
+          "name": "r_buffer_{i}",
+          "type": "TRANSFER",
+          "description": "Claim a buffer place",
+          "position": [700.0, 600.0],
+          "params": {"level": "$Log Buffer {i}", "mode": "add", "wait": true}
+        },
+        {
+          "name": "r_rack_{i}",
+          "type": "STATION",
+          "description": "At its slot",
+          "position": [800.0, 600.0],
+          "params": {"station": "$r_rack_{i}", "node": "$rack"}
+        },
+        {
+          "name": "r_fetch_{i}",
+          "type": "TRANSPORT",
+          "description": "Shuttle brings it to the buffer",
+          "position": [900.0, 600.0],
+          "params": {"fleet": "$Log Shuttle {i}", "destination": "$r_buffer_at_{i}"}
+        },
+        {
+          "name": "r_buffer_at_{i}",
+          "type": "STATION",
+          "description": "In the level's buffer",
+          "position": [1000.0, 600.0],
+          "params": {"station": "$r_buffer_at_{i}", "node": "$io"}
+        },
+        {
+          "name": "r_lift_{i}",
+          "type": "SEIZE",
+          "description": "Wait for the lift",
+          "position": [1100.0, 600.0],
+          "params": {"resource_name": "$Log Lift"}
+        },
+        {
+          "name": "r_up_{i}",
+          "type": "DELAY",
+          "description": "Lift comes up and takes it",
+          "position": [1200.0, 600.0],
+          "params": {
+            "dist_params": {
+              "value": "IF((({i} - 0.5) * slot_height_m) >= (lift_speed / 60) * (lift_speed / 60) / lift_accel, (({i} - 0.5) * slot_height_m) / (lift_speed / 60) + (lift_speed / 60) / lift_accel, 2 * SQRT((({i} - 0.5) * slot_height_m) / lift_accel)) / 60 + lift_transfer"
+            },
+            "time_unit": "minutes"
+          }
+        },
+        {
+          "name": "r_unbuffer_{i}",
+          "type": "TRANSFER",
+          "description": "Leave the buffer",
+          "position": [1300.0, 600.0],
+          "params": {"level": "$Log Buffer {i}"}
+        },
+        {
+          "name": "r_down_{i}",
+          "type": "DELAY",
+          "description": "Lift brings it down",
+          "position": [1400.0, 600.0],
+          "params": {
+            "dist_params": {
+              "value": "IF((({i} - 0.5) * slot_height_m) >= (lift_speed / 60) * (lift_speed / 60) / lift_accel, (({i} - 0.5) * slot_height_m) / (lift_speed / 60) + (lift_speed / 60) / lift_accel, 2 * SQRT((({i} - 0.5) * slot_height_m) / lift_accel)) / 60 + lift_transfer"
+            },
+            "time_unit": "minutes"
+          }
+        },
+        {
+          "name": "r_lift_free_{i}",
+          "type": "RELEASE",
+          "description": "Free the lift",
+          "position": [1500.0, 600.0],
+          "params": {"resource_name": "$Log Lift"}
+        },
+        {
+          "name": "r_free_{i}",
+          "type": "TRANSFER",
+          "description": "Give the level's slot back",
+          "position": [1600.0, 600.0],
+          "params": {"level": "$Log Level positions {i}"}
+        },
+        {
+          "name": "r_room_{i}",
+          "type": "ASSIGN",
+          "description": "Offer the slot to stores",
+          "position": [1700.0, 600.0],
+          "params": {
+            "assignments": [{"target": "$log_in_room_{i}", "expr": "VAR(\"$log_in_room_{i}\") + 1"}]
+          }
+        },
+        {
+          "name": "split",
+          "type": "DECIDE",
+          "description": "Refill or order",
+          "position": [1300.0, 200.0],
+          "params": {
+            "mode": "Condition",
+            "conditions": [{"$repeat": "1 if take_orders else 0", "item": "entity.log_order != 0"}]
+          }
+        },
+        {
+          "name": "out",
+          "type": "SUB_EXIT",
+          "description": "Retrieved loads",
+          "position": [1500.0, 300.0]
+        }
+      ],
+      "links": [
+        {"source": "in", "target": "at_io"},
+        {"source": "at_io", "target": "claim"},
+        {"source": "store", "target": "rack_in"},
+        {"source": "rack_in", "target": "stocked"},
+        {"source": "stocked", "target": "stored"},
+        {"source": "watch", "target": "take"},
+        {"source": "rack_out", "target": "fetch"},
+        {"source": "fetch", "target": "io_out"},
+        {"source": "io_out", "target": "release"},
+        {"source": "refill", "target": "watch"},
+        {"source": "claim", "target": "pick_in"},
+        {"source": "pick_in", "target": "route_in"},
+        {"source": "route_in", "target": "store"},
+        {"source": "route_in", "target": "s_claim_{i}"},
+        {"source": "s_claim_{i}", "target": "s_lift_{i}"},
+        {"source": "s_lift_{i}", "target": "s_up_{i}"},
+        {"source": "s_up_{i}", "target": "s_lift_free_{i}"},
+        {"source": "s_lift_free_{i}", "target": "s_in_{i}"},
+        {"source": "s_in_{i}", "target": "s_store_{i}"},
+        {"source": "s_store_{i}", "target": "s_rack_{i}"},
+        {"source": "s_rack_{i}", "target": "s_stocked_{i}"},
+        {"source": "replenisher", "target": "mark_refill"},
+        {"source": "mark_refill", "target": "watch"},
+        {"source": "orders", "target": "mark_order"},
+        {"source": "mark_order", "target": "take"},
+        {"source": "take", "target": "pick_out"},
+        {"source": "pick_out", "target": "route_out"},
+        {"source": "route_out", "target": "rack_out"},
+        {"source": "route_out", "target": "r_take_{i}"},
+        {"source": "r_take_{i}", "target": "r_buffer_{i}"},
+        {"source": "r_buffer_{i}", "target": "r_rack_{i}"},
+        {"source": "r_rack_{i}", "target": "r_fetch_{i}"},
+        {"source": "r_fetch_{i}", "target": "r_buffer_at_{i}"},
+        {"source": "r_buffer_at_{i}", "target": "r_lift_{i}"},
+        {"source": "r_lift_{i}", "target": "r_up_{i}"},
+        {"source": "r_up_{i}", "target": "r_unbuffer_{i}"},
+        {"source": "r_unbuffer_{i}", "target": "r_down_{i}"},
+        {"source": "r_down_{i}", "target": "r_lift_free_{i}"},
+        {"source": "r_lift_free_{i}", "target": "r_free_{i}"},
+        {"source": "release", "target": "split"},
+        {"source": "split", "target": "out"},
+        {"source": "split", "target": "refill"},
+        {"source": "s_stocked_{i}", "target": "s_avail_{i}"},
+        {"source": "s_avail_{i}", "target": "stocked"},
+        {"source": "r_free_{i}", "target": "r_room_{i}"},
+        {"source": "r_room_{i}", "target": "io_out"}
+      ],
+      "annotations": []
+    },
+    "Conveyor segment": {
+      "info": {
+        "description": "A belt between two points on the floor. Capacity is floor(length / spacing) and travel is length / speed, both exact. A belt only backs up against something the model can name: give it the resource at its far end (the loaders, the wrapper, a Picking station's picker pool) and an accumulating belt packs pallets against the stop while a non-accumulating one stops dead. The end stop may belong to ANOTHER asset -- a shared pool by its plain name, or one asset's own scoped resource as \"<instance>/<resource>\". The asset brings both of its endpoints as network nodes; drag the far one to where the belt really ends. Name the station at its head and the belt becomes a routing step in its own right, so a vehicle delivers onto it.",
+        "library": {"library": "logistics", "asset": "conveyor_segment", "version": "3.3.0"},
+        "parameters": [
+          {
+            "name": "station_name",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Station at the head",
+            "help": "Name this belt as a routing STEP and a vehicle can deliver onto it: the pallet is carried to the head of the belt and rides from there. Empty leaves the belt an ordinary linked block.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "length_m",
+            "type": "number",
+            "default": 40.0,
+            "unit": "metres",
+            "label": "Belt length",
+            "help": "Length of the segment, in metres.",
+            "group": "Belt",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "speed",
+            "type": "number",
+            "default": 12.0,
+            "unit": "metres per minute",
+            "label": "Belt speed",
+            "help": "Belt speed.",
+            "group": "Belt",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "spacing",
+            "type": "number",
+            "default": 1.4,
+            "unit": "metres",
+            "label": "Space one pallet takes",
+            "help": "Space one pallet takes on the belt, in metres; the segment holds floor(length / spacing) pallets.",
+            "group": "Belt",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "accumulating",
+            "type": "bool",
+            "default": true,
+            "unit": "",
+            "label": "Accumulating",
+            "help": "On: a blocked pallet's followers pack against it and the belt keeps loading. Off: the whole belt stops until the far end clears.",
+            "group": "Belt",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "exit_resource",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "End stop",
+            "help": "The resource a pallet must take a unit of before it may leave the belt -- the usual pairing is a PROCESS with action \"Delay Release\" at the far end, which is what a Picking station does with \"Picker taken\" set to Delay Release. A resource owned by another asset instance is written \"<instance>/<resource>\". Empty means a free-running belt that never blocks.",
+            "group": "Belt",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": "resource"
+          }
+        ],
+        "geometry": {
+          "nodes": [
+            {"name": "start", "dx": -10.0, "dy": 0.0, "attach": true},
+            {"name": "end", "dx": 10.0, "dy": 0.0, "attach": true}
+          ]
+        },
+        "owns": {}
+      },
+      "parameters": [
+        {
+          "name": "station_name",
+          "default": "",
+          "type": "name",
+          "description": "Name this belt as a routing STEP and a vehicle can deliver onto it: the pallet is carried to the head of the belt and rides from there. Empty leaves the belt an ordinary linked block."
+        },
+        {
+          "name": "length_m",
+          "default": 40.0,
+          "type": "number",
+          "description": "Length of the segment, in metres."
+        },
+        {"name": "speed", "default": 12.0, "type": "number", "description": "Belt speed."},
+        {
+          "name": "spacing",
+          "default": 1.4,
+          "type": "number",
+          "description": "Space one pallet takes on the belt, in metres; the segment holds floor(length / spacing) pallets."
+        },
+        {
+          "name": "accumulating",
+          "default": true,
+          "type": "bool",
+          "description": "On: a blocked pallet's followers pack against it and the belt keeps loading. Off: the whole belt stops until the far end clears."
+        },
+        {
+          "name": "exit_resource",
+          "default": "",
+          "type": "name",
+          "refers_to": "resource",
+          "description": "The resource a pallet must take a unit of before it may leave the belt -- the usual pairing is a PROCESS with action \"Delay Release\" at the far end, which is what a Picking station does with \"Picker taken\" set to Delay Release. A resource owned by another asset instance is written \"<instance>/<resource>\". Empty means a free-running belt that never blocks."
+        }
+      ],
+      "blocks": [
+        {"name": "in", "type": "SUB_ENTRY", "description": "Onto the belt", "position": [0.0, 0.0]},
+        {
+          "name": "at_belt",
+          "type": "STATION",
+          "description": "Head of the belt",
+          "position": [100.0, 0.0],
+          "params": {"station": {"$arg": "station_name"}, "node": "$start"}
+        },
+        {
+          "name": "belt",
+          "type": "CONVEYOR",
+          "description": "Belt",
+          "position": [200.0, 0.0],
+          "params": {
+            "length": {"$arg": "length_m"},
+            "speed": {"$arg": "speed"},
+            "spacing": {"$arg": "spacing"},
+            "accumulating": {"$arg": "accumulating"},
+            "exit_resource": {"$arg": "exit_resource"},
+            "from_node": "$start",
+            "to_node": "$end"
+          }
+        },
+        {"name": "out", "type": "SUB_EXIT", "description": "Off the belt", "position": [400.0, 0.0]}
+      ],
+      "links": [
+        {"source": "in", "target": "at_belt"},
+        {"source": "at_belt", "target": "belt"},
+        {"source": "belt", "target": "out"}
+      ],
+      "annotations": []
+    },
+    "Picking station": {
+      "info": {
+        "description": "An order-picking station. The pick time is a fixed part per order plus a part per LINE, which is how picking really scales: read the line count from the pallet's own `lines` attribute (a routing step or a Truck arrivals stream can stamp it) or use a fixed number for a uniform profile. Pickers come from a pool shared with the rest of the site; set the pool's cost rate on the model's own resource record, so two stations sharing one pool charge it once. A station fed by a Conveyor segment sets \"Picker taken\" to Delay Release and names the same pool as the belt's end stop: orders then queue ON the belt until a picker is free.",
+        "library": {"library": "logistics", "asset": "picking_station", "version": "3.3.0"},
+        "parameters": [
+          {
+            "name": "station_name",
+            "type": "name",
+            "default": "Picking",
+            "unit": "",
+            "label": "Station name",
+            "help": "The name a routing step uses for this station. It must be unique in the model.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "pickers",
+            "type": "name",
+            "default": "Log Pickers",
+            "unit": "",
+            "label": "Picker pool",
+            "help": "Name of the resource that does the picking.",
+            "group": "Resource",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": "resource"
+          },
+          {
+            "name": "lines_source",
+            "type": "choice",
+            "default": "fixed",
+            "unit": "",
+            "label": "Lines per order from",
+            "help": "fixed: the number below. attribute: the pallet's own `lines` attribute.",
+            "group": "Timing",
+            "min": null,
+            "max": null,
+            "choices": ["fixed", "attribute"],
+            "refers_to": ""
+          },
+          {
+            "name": "lines_per_order",
+            "type": "number",
+            "default": 4.0,
+            "unit": "",
+            "label": "Lines per order",
+            "help": "Order lines picked for each order.",
+            "group": "Timing",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "setup_time",
+            "type": "time",
+            "default": 1.0,
+            "unit": "minutes",
+            "label": "Time per order",
+            "help": "Walking to the aisle, scanning, wrapping -- the part that does not scale.",
+            "group": "Timing",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "time_per_line",
+            "type": "time",
+            "default": 0.5,
+            "unit": "minutes",
+            "label": "Time per line",
+            "help": "Time to pick one order line. It may be built from the labour elements the station brings: (TABLE(\"LOG Labour elements\", \"pick\") + TABLE(\"LOG Labour elements\", \"item scan\") + TABLE(\"LOG Labour elements\", \"place\")) / 60.",
+            "group": "Timing",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "picker_action",
+            "type": "choice",
+            "default": "Seize Delay Release",
+            "unit": "",
+            "label": "Picker taken",
+            "help": "Seize Delay Release: the order takes a picker when it arrives here. Delay Release: it ALREADY holds one and only gives it back -- the pairing for a Conveyor segment whose end stop is this station's picker pool, which is what makes the belt accumulate while every picker is busy.",
+            "group": "Resource",
+            "min": null,
+            "max": null,
+            "choices": ["Seize Delay Release", "Delay Release"],
+            "refers_to": ""
+          }
+        ],
+        "geometry": {"nodes": [{"name": "pick", "dx": 0.0, "dy": 0.0, "attach": true}]},
+        "owns": {"resources": ["Log Pickers"], "tables": ["LOG Labour elements"]}
+      },
+      "parameters": [
+        {
+          "name": "station_name",
+          "default": "Picking",
+          "type": "name",
+          "description": "The name a routing step uses for this station. It must be unique in the model."
+        },
+        {
+          "name": "pickers",
+          "default": "Log Pickers",
+          "type": "name",
+          "refers_to": "resource",
+          "description": "Name of the resource that does the picking."
+        },
+        {
+          "name": "lines_source",
+          "default": "fixed",
+          "type": "choice",
+          "description": "fixed: the number below. attribute: the pallet's own `lines` attribute."
+        },
+        {
+          "name": "lines_per_order",
+          "default": 4.0,
+          "type": "number",
+          "description": "Order lines picked for each order."
+        },
+        {
+          "name": "setup_time",
+          "default": 1.0,
+          "type": "time",
+          "description": "Walking to the aisle, scanning, wrapping -- the part that does not scale."
+        },
+        {
+          "name": "time_per_line",
+          "default": 0.5,
+          "type": "time",
+          "description": "Time to pick one order line. It may be built from the labour elements the station brings: (TABLE(\"LOG Labour elements\", \"pick\") + TABLE(\"LOG Labour elements\", \"item scan\") + TABLE(\"LOG Labour elements\", \"place\")) / 60."
+        },
+        {
+          "name": "picker_action",
+          "default": "Seize Delay Release",
+          "type": "choice",
+          "description": "Seize Delay Release: the order takes a picker when it arrives here. Delay Release: it ALREADY holds one and only gives it back -- the pairing for a Conveyor segment whose end stop is this station's picker pool, which is what makes the belt accumulate while every picker is busy."
+        }
+      ],
+      "blocks": [
+        {
+          "name": "in",
+          "type": "SUB_ENTRY",
+          "description": "Orders starting here",
+          "position": [0.0, 0.0]
+        },
+        {
+          "name": "at_pick",
+          "type": "STATION",
+          "description": "Picking",
+          "position": [200.0, 0.0],
+          "params": {"station": {"$arg": "station_name"}, "node": "$pick"}
+        },
+        {
+          "name": "pick",
+          "type": "PROCESS",
+          "description": "Pick the order",
+          "position": [400.0, 0.0],
+          "params": {
+            "action": {"$arg": "picker_action"},
+            "dist_params": {
+              "value": "setup_time + time_per_line * (entity.lines if lines_source == 'attribute' else lines_per_order)"
+            },
+            "time_unit": "minutes",
+            "resource_name": {"$arg": "pickers"}
+          }
+        },
+        {"name": "out", "type": "SUB_EXIT", "description": "Picked", "position": [600.0, 0.0]}
+      ],
+      "links": [
+        {"source": "in", "target": "at_pick"},
+        {"source": "at_pick", "target": "pick"},
+        {"source": "pick", "target": "out"}
+      ],
+      "annotations": []
     }
   },
   "info": {
     "title": "Order-driven warehouse (library assets)",
     "category": "Logistics",
-    "description": "An order-driven warehouse built from library assets: inbound trucks, a receiving dock, forklifts putting pallets away into two pallet-rack zones that HOLD them as stock, customer orders drawing that stock with backorders when it is short, order picking, belt conveyors on the floor that carry each picked order to the outbound dock, and that dock consolidating truck loads. Inbound and outbound are two entity streams that meet at each zone's level; each asset brought its own network node when it was placed, and the aisles and the conveyors are the only geometry drawn by hand.",
+    "description": "An order-driven warehouse built from library assets: inbound trucks, a receiving dock, forklifts putting pallets away into two pallet-rack zones that HOLD them as stock, customer orders drawing that stock with backorders when it is short, order picking, belt conveyors on the floor that carry each picked order to the outbound dock, and that dock consolidating truck loads. Inbound and outbound are two entity streams that meet at each zone's level; each asset brought its own network node when it was placed, and the aisles and the conveyors are the only geometry drawn by hand. It is the template to start a warehouse from: its inputs are marked as assumed with where each comes from, and a back aisle past the pick faces gives the forklifts a second way round.",
     "author": "Naga",
     "notes": "Metres, minutes, metres per minute. Fast movers and bulk pallets have their own zone, their own order stream and their own picking station, so a shortage in one is visible on its own fill rate. The zones open with about half their positions filled and the two streams are sized to roughly balance, which is what makes the demand-surge scenario a real question rather than a foregone conclusion. A pallet is a 1.2 x 0.8 x 1.0 m load and a picked order a 0.6 x 0.4 x 0.4 m carton; the conveyors run at 12 m/min and hold one carton per 1.4 m, and zone A's orders ride 33.4 m further than zone B's."
   },
   "simulation": {"time_limit": 960, "warmup": 180, "replications": 5},
   "outputs": {},
-  "view": {"layers": {"network": false, "Flow logic": false}}
+  "view": {"layers": {"network": false, "Flow logic": false}},
+  "meta": {
+    "status": "assumed",
+    "source": "Typical warehouse figures, not measured at a site (D2099: never tuned to make traffic heavy).",
+    "note": "Forklifts drive 50 m/min loaded and 70 m/min empty, under the usual indoor site limit of 5-10 km/h, since turns and pedestrians slow a truck; 0.4 minutes to lift or set down a pallet; a pallet is a 1.2 x 0.8 m EUR pallet."
+  }
 }

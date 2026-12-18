@@ -43,7 +43,7 @@ from nagasim.core import calendar as cal
 from nagasim.core.problems import problem
 from nagasim.core.timeunits import ModelUnits, base_factor
 
-__all__ = ["Schedule", "SCHEDULE_KINDS", "build_schedule",
+__all__ = ["Schedule", "WorkCalendar", "SCHEDULE_KINDS", "build_schedule",
            "validate_schedules_structured", "read_schedule_csv"]
 
 SCHEDULE_KINDS = ("arrival", "capacity")
@@ -68,6 +68,7 @@ class Schedule:
         self.repeat = bool(repeat)
         self.time_unit = time_unit
         self.offset = float(offset or 0.0)      # PHASE4 T3: start mid-cycle
+        self.base_unit = base_unit
         dur_factor = base_factor("time", time_unit, ModelUnits(base_unit))
         self.durations = [float(d) * dur_factor for d, _ in points]
         rate_factor = 1.0 / dur_factor if kind == "arrival" else 1.0
@@ -133,6 +134,112 @@ class Schedule:
             if bound > shifted:
                 return bound - self.offset
         return math.inf
+
+
+class WorkCalendar:
+    """The barriers and pauses of a capacity schedule (D1975), for "does this work fit before
+    the calendar closes".
+
+    A gap is a maximal run of value 0; a drop to a lower value that is not 0 is no gap. A gap of
+    *pause_min* to *pause_max* is a pause: work stops and goes on after it (a meal break), so it
+    neither counts as work time nor ends a window. Any other gap is a barrier: a night, a
+    weekend, and a gap shorter than *pause_min* (a 10 minute shift change, as the source
+    AnyLogic model reads it): work must not cross it. A run of 0 across a repeating pattern's wrap is one
+    gap, and the last value of a pattern that does not repeat holds for ever (a final 0 is a
+    barrier with no end).
+
+    Queries walk the schedule with `next_change_after`, which makes progress on folded bounds that
+    are not exact floats (#476); each zero point's kind is fixed once here, by its pattern index.
+    """
+
+    _EPS = 1e-9         # a duration ending exactly at closure fits
+
+    def __init__(self, schedule: Schedule, pause_max: float, pause_min: float | None = None):
+        self.schedule = schedule
+        self.pause_max = float(pause_max)
+        if pause_min is None:   # 15 minutes, as the block's default and D1975
+            pause_min = 15.0 * base_factor("time", "minutes", ModelUnits(schedule.base_unit))
+        self.pause_min = float(pause_min)
+        values, durations = schedule.values, schedule.durations
+        n = len(values)
+        self._barrier = [False] * n
+        runs, run = [], []
+        for i, v in enumerate(values):
+            if v == 0:
+                run.append(i)
+            elif run:
+                runs.append(run)
+                run = []
+        if run:
+            runs.append(run)
+        if schedule.repeat and len(runs) > 1 and runs[0][0] == 0 and runs[-1][-1] == n - 1:
+            runs[0] = runs.pop() + runs[0]          # the night across the wrap is one gap
+        for run in runs:
+            endless = (not schedule.repeat and run[-1] == n - 1) or len(run) == n
+            length = math.inf if endless else sum(durations[i] for i in run)
+            for i in run:
+                self._barrier[i] = not self.pause_min <= length <= self.pause_max
+        self._has_barrier = any(self._barrier)
+        self._limit = 4 * n + 4         # a walk crosses at most one barrier per cycle
+        self.longest_window = self._longest()
+
+    def _never_closes(self) -> bool:
+        s = self.schedule
+        return not self._has_barrier and (s.repeat or s.values[-1] > 0)
+
+    def _segments(self, t: float):
+        """(start, end, value, barrier) from *t* on, as the schedule changes."""
+        s = self.schedule
+        a = t
+        for _ in range(self._limit):
+            b = s.next_change_after(a)
+            # read at the segment's middle: a bound folded one ulp low reads the point before it
+            i = s._index_at((a if b == math.inf else (a + b) / 2) + s.offset)
+            yield a, b, s.values[i], self._barrier[i]
+            if b == math.inf:
+                return
+            a = b
+
+    def work_left(self, t: float) -> float:
+        """Work time from *t* to the next barrier, pauses left out; inf if none comes."""
+        if self._never_closes():
+            return math.inf
+        total = 0.0
+        for a, b, value, barrier in self._segments(t):
+            if value > 0:
+                total += b - a
+            elif barrier:
+                return total
+        return total
+
+    def fits(self, duration: float, t: float) -> bool:
+        return duration <= self.work_left(t) + self._EPS
+
+    def next_open(self, t: float) -> float:
+        """When the first window after the next barrier (from *t*, inside one included) opens:
+        a shift start. inf if no barrier comes or the last one never ends."""
+        if not self._has_barrier:
+            return math.inf
+        closed = False
+        for a, _b, value, barrier in self._segments(t):
+            if value == 0 and barrier:
+                closed = True
+            elif closed and value > 0:
+                return a
+        return math.inf
+
+    def _longest(self) -> float:
+        """The most work time any window holds: no duration longer than it ever fits."""
+        s = self.schedule
+        if self._never_closes():
+            return math.inf
+        # a pattern that does not repeat opens at its start even behind a first pause
+        starts = [-s.offset] if not s.repeat else []
+        for i in range(len(s.values)):
+            # index -1 is the last point: a repeating pattern's window may open at its wrap
+            if s.values[i] > 0 and (i > 0 or s.repeat) and self._barrier[i - 1]:
+                starts.append((s.bounds[i - 1] if i > 0 else 0.0) - s.offset)
+        return max((self.work_left(t) for t in starts), default=0.0)
 
 
 def build_schedule(entry: dict, base_unit: str = "minutes", offset: float = 0.0,

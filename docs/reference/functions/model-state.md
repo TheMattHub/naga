@@ -101,7 +101,7 @@ a value from the model's lookup table NAME, by 1 or 2 keys.
 
 Example: `TABLE("curve", 2.5)` gives 25.
 
-Used in the bundled models Hub day: electrifying the ground support equipment, Hub day: turnaround workload (crews, ground equipment, on-time departures), Job shop (routed, per-product sequences), Job shop with MES digital twin and 1 more.
+Used in the bundled models Hub day: electrifying the ground support equipment, Hub day: turnaround workload (crews, ground equipment, on-time departures), Order-driven warehouse (library assets), Job shop (routed, per-product sequences) and 3 more.
 
 ## TABLE_EXTRAPOLATE
 
@@ -129,9 +129,9 @@ model variable NAME, for a name a bare name cannot spell.
 
 Example: `VAR("batch_size")` gives 12.
 
-Used in the bundled models Berth: shore power, Biogas plant (library assets), PV + battery site (library assets), Hub day: electrifying the ground support equipment and 1 more.
+Used in the bundled models Berth: shore power, Biogas plant (library assets), PV + battery site (library assets), Hub day: electrifying the ground support equipment and 2 more.
 
 ## See also
 
 - [All function groups and the grammar](index.md), [Distributions](../distributions/index.md)
-- Guides that use them: [Continuous quantities: levels, flows and time-series inputs](../../modelling-guide/continuous-quantities.md), [System dynamics](../../system-dynamics.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [How do I combine event flow, system dynamics and agents?](../../goals/hybrid-model.md), [Costing](../../modelling-guide/costing.md), [Agent-based modelling](../../agent-based-modelling.md) and 5 more
+- Guides that use them: [Continuous quantities: levels, flows and time-series inputs](../../modelling-guide/continuous-quantities.md), [System dynamics](../../system-dynamics.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [How do I combine event flow, system dynamics and agents?](../../goals/hybrid-model.md), [Costing](../../modelling-guide/costing.md), [Agent-based modelling](../../agent-based-modelling.md) and 6 more

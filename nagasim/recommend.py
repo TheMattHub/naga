@@ -29,7 +29,7 @@ import re
 import time
 from pathlib import Path
 
-from nagasim import outbox
+from nagasim import fileio, outbox, twinio
 from nagasim.core.schema import load_layout
 from nagasim.core.problems import Problem, problem
 from nagasim.live import iso
@@ -422,8 +422,6 @@ def load(path, model, setpoints=None) -> dict:
     (seconds, or None for one horizon), "actions"}`. Raises `Refused`. The file is data: it
     selects no code, no path and no sink. *setpoints*: the caller's setpoints file, loaded
     (`plcwrite.load`), which a `setpoint` candidate needs."""
-    from nagasim import twin
-
     def refuse(text, hint="see the candidates file in the twin's documentation"):
         return Refused("E_CANDIDATES", text, hint)
 
@@ -448,7 +446,7 @@ def load(path, model, setpoints=None) -> dict:
     expires = None
     if "expires" in doc:
         try:
-            expires = twin.parse_interval(doc["expires"])
+            expires = fileio.parse_interval(doc["expires"])
         except ValueError as exc:
             raise refuse(f"\"expires\": {exc}") from None
         if not 0 < expires <= LIMITS["expires"]:
@@ -717,12 +715,10 @@ class Advisor:
 
     # ------------------------------------------------------------ the ledger
     def _load(self) -> None:
-        from nagasim import twin
-
         if self.out_dir is None:
             return
         path = self.out_dir / LEDGER_FILE
-        doc = twin._read(path, LEDGER_KIND, LIMITS["ledger_bytes"])
+        doc = twinio.read_doc(path, LEDGER_KIND, LIMITS["ledger_bytes"])
         if doc is None:
             if path.exists():
                 self._warn("the ledger in this directory cannot be read as one: it starts "
@@ -748,13 +744,11 @@ class Advisor:
         self._day = [day[0][:10], day[1]]
 
     def _save(self) -> None:
-        from nagasim import twin
-
         self._unsaved = False
         if self.out_dir is None:
             return
         try:
-            twin.write_json(self.out_dir / LEDGER_FILE, {
+            fileio.write_json(self.out_dir / LEDGER_FILE, {
                 "format": FORMAT, "kind": LEDGER_KIND, "model": self.model_hash,
                 "cursor": self._cursor, "counts": self._counts, "day": self._day,
                 "entries": self._entries})
@@ -781,8 +775,6 @@ class Advisor:
 
     def _keep_state(self, doc: dict) -> bool:
         """The state document as `states/<hash>.json`, the newest kept; whether it is there."""
-        from nagasim import twin
-
         if self.out_dir is None or not _hex(doc.get("hash")):
             return False
         folder = self.out_dir / STATES
@@ -795,7 +787,7 @@ class Advisor:
                            fields={"case": "state"})
                 return False
             if not path.exists():
-                twin.write_text(path, text)
+                fileio.write_text(path, text)
             wanted = []
             for entry in reversed(self._entries):
                 if _refit(entry):           # it names no kept state
@@ -1070,8 +1062,6 @@ class Advisor:
     def _measure(self, seen: dict) -> None:
         """An effect whose horizon has passed takes what the counter added since its start,
         once: or is missed (the twin was late) or lost (the count was), by name."""
-        from nagasim import twin
-
         now = seen.get("at")
         for entry in self._entries:
             effect = entry.get("effect") or {}
@@ -1081,7 +1071,7 @@ class Advisor:
             if now - effect["until"] > entry["record"]["horizon"] / 6:
                 effect["status"] = "missed"
             else:
-                value = twin._reading({"base": {effect["series"]: effect["base"]}},
+                value = twinio.reading({"base": {effect["series"]: effect["base"]}},
                                       effect["series"], seen)
                 if value is None:           # not read at this step: at the next
                     continue
@@ -1238,11 +1228,11 @@ def reproduce(directory, model, *, ids=None, workers=1, setpoints=None) -> tuple
     when it is not equal to nine digits. A record of another engine version is still
     compared, and the version is said. A `setpoint` needs the *setpoints* file it was
     proposed with."""
-    from nagasim import state, twin
+    from nagasim import state
     from nagasim.score import _same
 
     directory = Path(directory)
-    doc = twin._read(directory / LEDGER_FILE, LEDGER_KIND, LIMITS["ledger_bytes"])
+    doc = twinio.read_doc(directory / LEDGER_FILE, LEDGER_KIND, LIMITS["ledger_bytes"])
     found = doc.get("entries") if doc else None
     # Recommendations only: a refit's proof is its scores, kept in its record.
     entries = [e for e in found if _sound(e) and not _refit(e)] if isinstance(found, list) else []

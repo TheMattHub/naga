@@ -53,6 +53,7 @@ import weakref
 from pathlib import Path
 
 from nagasim import agent_tools, llm, modeldiff, nextoptions
+from nagasim.agent_tools import profiles
 from nagasim.core.document import ModelDocument
 
 __all__ = [
@@ -95,18 +96,18 @@ _MODEL_ALTERNATIVES = {"study_step": ("layout", "patch")}
 # tests/test_ui_assistant_thread.py classes every offered tool, so a new tool without a class fails.
 ON_GUI = frozenset({
     "add_block", "apply_edits", "auto_layout", "calibrate", "check_model_opens", "connect", "disconnect",
-    "place_feeder", "place_piece", "place_transfer", "propose_plugin_folder", "remove_blocks", "remove_node", "remove_record", "remove_segment",
+    "place_feeder", "place_piece", "place_transfer", "propose_plugin_folder", "remove_blocks", "remove_record",
     "reorder_branches", "resolve_data_bindings", "set_calendar", "set_entity_types",
     "set_initial_state", "set_item_code", "set_layout", "set_model_info", "set_resources", "set_view", "set_sd_settings", "set_simulation_settings",
-    "update_block", "upsert_node", "upsert_orders_from_csv", "upsert_record", "upsert_scenario",
-    "upsert_segment", "upsert_table_from_csv", "upsert_timeseries_input_from_csv", "write_model"})
+    "update_block", "upsert_orders_from_csv", "upsert_record", "upsert_scenario",
+    "upsert_table_from_csv", "upsert_timeseries_input_from_csv", "write_model"})
 OFF_GUI = frozenset({
-    "check_draft", "check_layout", "debug_inspect", "debug_run", "describe_block_type", "describe_distribution",
-    "evaluate_policy", "explain_kpi", "export", "find_tool", "fit_distribution", "fit_surrogate",
-    "forecast", "generate_pallet_layer", "get_distance", "get_expression_help", "get_kpi_table", "get_model_format",
-    "get_model_json", "get_model_summary", "get_network", "get_ports", "get_plant_timeline", "get_record_schema",
+    "check_draft", "check_layout", "debug_inspect", "debug_run",
+    "explain_kpi", "export", "find_tool", "fit_distribution", "fit_surrogate",
+    "forecast", "generate_pallet_layer", "get_expression_help", "get_kpi_table", "get_model_format",
+    "get_model_json", "get_model_summary", "get_network", "get_ports", "get_plant_timeline",
     "get_twin_forecast", "get_twin_monitor", "get_twin_recommendations", "input_uncertainty",
-    "investment_case", "list_block_types", "list_continuous", "list_distributions", "list_models",
+    "investment_case", "list_distributions", "list_models",
     "list_chart_cards", "list_records", "optimize", "run_facts", "run_loop_dominance", "run_model", "run_reality_checks",
     "run_scenarios", "run_to_precision", "study_accept", "study_add_input", "study_animation",
     "study_extensions", "study_package", "study_report", "study_revert", "study_sensitivity",
@@ -142,11 +143,16 @@ _CANCELLED = agent_tools.ToolError(
 
 
 def offered_tools(kind: str, extra: tuple = ()) -> list[str]:
-    """The tool names a session offers: every engine tool but the app-only ones and those that
-    cannot work in a turn (`NOT_IN_DOCK`), plus a product's *extra*, limited to what is
-    registered, whatever the provider *kind*. A selector with the same signature can replace it
+    """The tool names a session offers. A hosted model gets every engine tool but the app-only
+    ones and those that cannot work in a turn (`NOT_IN_DOCK`), plus a product's *extra*, limited
+    to what is registered (cached, so the list is cheap). A local model has no prompt cache and
+    pays for every definition every round, so it gets the `BUILD` profile alone (D1997, amends
+    D1245 for local only). A selector with the same signature can replace it
     (`AssistantSession(select_tools=...)`); the adapter still refuses what it offers wrongly."""
-    names = {n for n, s in agent_tools.TOOLS.items() if s.origin.startswith("nagasim.")} | set(extra)
+    if kind == "local":
+        names = set(profiles.BUILD)
+    else:
+        names = {n for n, s in agent_tools.TOOLS.items() if s.origin.startswith("nagasim.")} | set(extra)
     return sorted(n for n in names - APP_ONLY_TOOLS - NOT_IN_DOCK if n in agent_tools.TOOLS)
 
 
@@ -469,7 +475,11 @@ class WorkspaceAdapter:
 
     def model_summary(self) -> dict:
         agent_tools.use_workspace(self.workspace)
-        return agent_tools.TOOLS["get_model_summary"].fn(model=self.MODEL_ID)
+        summary = agent_tools.TOOLS["get_model_summary"].fn(model=self.MODEL_ID)
+        if self.offered and summary.get("next_options"):      # D1997: only options this model can run
+            summary = {**summary, "next_options": [o for o in summary["next_options"]
+                                                   if o.get("tool") in self.offered]}
+        return summary
 
 
 # ---------------------------------------------------------------- review of a turn (D680)
@@ -573,6 +583,8 @@ class AssistantSession:
         names = select_tools(provider.kind, extra_tools)
         self.adapter.offer(names)
         self._tool_defs = tool_defs(names)
+        # D1997: the prompt names only tools this session offers (a local model has fewer than a hosted one).
+        self.system = "\n".join(_only_offered(line, set(names)) for line in self.system.split("\n"))
 
     def run_turn(self, user_text: str, *, label: str | None = None, on_text_delta=None,
                  should_cancel=None, attachment: dict | None = None) -> TurnResult:

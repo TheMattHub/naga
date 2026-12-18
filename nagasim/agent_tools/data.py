@@ -11,11 +11,11 @@ from nagasim.core.schema import ModelValidationError
 from nagasim.core.utils import sha256_file
 
 from .core import (
-    EDIT, MAX_PROBLEMS, MAX_ROWS, ToolError, _budget, _document_args, _edit_result, _finite, _open,
+    EDIT, MAX_PROBLEMS, MAX_ROWS, ToolError, _budget, document_args, edit_result, finite, open_document,
     note_asked, override_hint, tool, workspace,
 )
 
-_document_args("resolve_data_bindings", model="Workspace name of the model to resolve.",
+document_args("resolve_data_bindings", model="Workspace name of the model to resolve.",
                apply="Write the resolved values into the model (an undoable edit). False just "
                      "reports what the bindings WOULD read.")
 
@@ -39,7 +39,7 @@ def resolve_data_bindings(model: str, apply: bool = False) -> dict:
     into the file. A `value` is data from outside, cut to 200 rows and 200 characters a text
     (`value_cut` says how much; `apply=true` still writes the whole value).
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     from nagasim import databind
 
     ws = workspace()
@@ -63,7 +63,7 @@ def resolve_data_bindings(model: str, apply: bool = False) -> dict:
     with doc.transaction():             # every binding lands in ONE undo step
         for override in report.overrides:
             _apply_override(doc, override)
-    return _edit_result(doc, before, out)
+    return edit_result(doc, before, out)
 
 
 MAX_TEXT = 200      # characters of one text in a binding's value, in a tool's answer
@@ -121,7 +121,7 @@ def _apply_override(doc: ModelDocument, override: dict) -> None:
                         "failures, tables or simulation settings")
 
 
-_document_args("set_initial_state", model="Workspace model name.",
+document_args("set_initial_state", model="Workspace model name.",
                entities="[{\"block\", \"count\", \"e_type\"?, \"age\"?, \"in_service\"?, "
                         "\"remaining\"?, \"attributes\"?}] -- entities already in each block.",
                variables="{name: value} the run starts from.",
@@ -146,7 +146,7 @@ def set_initial_state(model: str, entities: list[dict] | None = None, variables:
     A warm-started model needs no warm-up, and `run_model` defaults it to 0.
     Pass no arguments to clear the initial state.
     """
-    doc, before = _open(model)
+    doc, before = open_document(model)
     state: dict = {}
     if time:
         state["time"] = float(time)
@@ -158,10 +158,10 @@ def set_initial_state(model: str, entities: list[dict] | None = None, variables:
         state["resources"] = {k: dict(v) for k, v in resources.items()}
     doc.set_initial_state(state)
     total = sum(int(e.get("count", 0) or 0) for e in state.get("entities", []))
-    return _edit_result(doc, before, {"entities": total})
+    return edit_result(doc, before, {"entities": total})
 
 
-_document_args("fit_distribution",
+document_args("fit_distribution",
                path="CSV/TSV/XLSX file under the workspace root holding the sample.",
                values="An inline list of numbers, instead of a file.",
                column="Column name in the file; defaults to the first numeric column.",
@@ -195,19 +195,19 @@ def fit_distribution(path: str | None = None, values: list[float] | None = None,
     fits = inputfit.fit_candidates(sample, candidates=candidates)[:max(1, int(top))]
     return {
         "n": int(sample.size), "dropped": int(dropped),
-        "summary": {k: _finite(v) if isinstance(v, float) else v
+        "summary": {k: finite(v) if isinstance(v, float) else v
                     for k, v in inputfit.describe(sample).items()},
         "fits": [{"name": f.distribution,
-                  "params": {k: _finite(v) if isinstance(v, (int, float)) else v
+                  "params": {k: finite(v) if isinstance(v, (int, float)) else v
                              for k, v in f.dist_params.items()},
-                  "aic": _finite(f.aic), "ks": _finite(f.ks_stat), "ad": _finite(f.ad_stat),
+                  "aic": finite(f.aic), "ks": finite(f.ks_stat), "ad": finite(f.ad_stat),
                   "warnings": list(f.warnings),
                   "spec": {"distribution": f.distribution, "dist_params": f.dist_params}}
                  for f in fits],
     }
 
 
-_document_args("input_uncertainty", model="Workspace model name.",
+document_args("input_uncertainty", model="Workspace model name.",
                inputs="One entry per input whose data is uncertain: {\"path\": a block's "
                       "\"...params.distribution\" field, or \"schedules.<name>.points\" of an "
                       "arrival schedule; \"data\": a CSV/TSV/XLSX file under the workspace root; "
@@ -274,7 +274,7 @@ def input_uncertainty(model: str, inputs: list[dict], kpis: list[str] | None = N
                         "check the input paths; " + override_hint(exc))
     except ValueError as exc:
         raise ToolError("E_BAD_INPUT", str(exc), "fix the inputs or the counts") from None
-    rows = [{k: _finite(v) if isinstance(v, float) else v for k, v in row.items()}
+    rows = [{k: finite(v) if isinstance(v, float) else v for k, v in row.items()}
             for row in out["kpis"][:MAX_ROWS]]
     # The answer itself is kept, so what_if can quote it and the what-next rules read it (D737).
     note_asked(model, {"tool": "input_uncertainty", "inputs": [s["path"] for s in specs],
@@ -288,7 +288,7 @@ def input_uncertainty(model: str, inputs: list[dict], kpis: list[str] | None = N
     return {"model": model, **out, "kpis": rows}
 
 
-_document_args("get_plant_timeline", model="Workspace name of the model the mapping is for.",
+document_args("get_plant_timeline", model="Workspace name of the model the mapping is for.",
                mapping="Plant mapping (*.plantmap.json), a path relative to the workspace root.",
                log="Recorded plant log (one JSON object a line, as `naga watch --record` "
                    "writes), a path relative to the workspace root. Empty: only check the "
@@ -310,7 +310,7 @@ def get_plant_timeline(model: str, mapping: str, log: str = "") -> dict:
 
     Both files are data under the workspace root. This tool opens no
     connection and has no argument that could: watching a live plant is the
-    person's own `naga plant watch` with their connections file.
+    person's own `naga watch --map` with their connections file.
 
     `counts` says what was dropped, repaired or made up, by reason; `problems`
     carries the mapping's errors (then nothing is replayed) and the replay's
@@ -321,7 +321,7 @@ def get_plant_timeline(model: str, mapping: str, log: str = "") -> dict:
     from nagasim import plant
     from nagasim.core.playback import Timeline, resource_rows
 
-    doc, _before = _open(model)
+    doc, _before = open_document(model)
     layout = doc.to_layout()
     loaded, problems = plant.load(workspace().resolve(mapping, must_exist=True))
     problems = problems or plant.check(loaded, layout)
@@ -366,7 +366,7 @@ def _cut(value, depth: int = 0):
         return value[:_TWIN_TEXT]
     if isinstance(value, bool) or value is None or isinstance(value, int):
         return value
-    return _finite(value) if isinstance(value, float) else None
+    return finite(value) if isinstance(value, float) else None
 
 
 def _twin_result() -> dict:

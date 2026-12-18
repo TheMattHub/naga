@@ -113,7 +113,8 @@ def test_capacity_cap_on_a_scheduled_failing_resource():
     played = s.finish()
     assert res.available_area(10) == pytest.approx(11.0)
     assert res.down_units.area(10) == pytest.approx(4.0)        # the failure took both units
-    assert res.down_fraction(10) == pytest.approx(0.2)
+    assert res.down.time_avg(10) == pytest.approx(0.2)            # the failure's flag, 6-8
+    assert res.in_force_area(10) == pytest.approx(15.0)          # Down % is 4 of 15 (D1989)
     replayed = SimSession.replay(doc, 0, s.game_log)
     assert played["resource_summary"].equals(replayed["resource_summary"])
 

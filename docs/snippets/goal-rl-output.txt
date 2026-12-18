@@ -1,4 +1,4 @@
 actions: 2  observation values: 4
-random             -5370  95% interval -6366 to -4373
-shortest queue      -465  95% interval -528 to -402
-learned             -468  95% interval -543 to -393
+shortest queue    1.51 min  95% interval 1.32 to 1.70
+random           15.34 min  95% interval 12.95 to 17.74  gap +916%
+learned           1.52 min  95% interval 1.30 to 1.75  gap +1%

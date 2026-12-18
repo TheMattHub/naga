@@ -27,6 +27,7 @@ def test_summary_is_the_default(capsys):
     assert any(line.startswith("Avg Throughput Time") for line in lines)
     assert len(lines) <= 40
     assert lines[-1].startswith("replications for +/-5% on Avg Throughput Time: ")
+    assert "estimate from" in lines[-1] and "run_to_precision" in lines[-1]   # D2083
 
 
 def test_raw_keeps_the_frame_dump(capsys):
@@ -43,7 +44,7 @@ def test_json_shape(capsys):
     assert set(doc) == {"kpis", "checks", "replications", "log_level"}
     assert doc["log_level"] == "full"       # D1395: a plain run records full
     assert {"passed", "partial"} <= set(doc["checks"])
-    assert doc["kpis"][0].keys() == {"metric", "key", "mean", "half_width", "ci95", "n"}
+    assert doc["kpis"][0].keys() == {"key", "mean", "ci95", "n"}
     assert doc["replications"]["metric"] == "Avg Throughput Time"
 
 
@@ -51,7 +52,7 @@ def test_json_with_one_replication_has_nulls_not_nan(capsys):
     code, out = run(capsys, SINGLE, "--replications", "1", "--run-length", "300", "--json")
     doc = json.loads(out.out, parse_constant=lambda c: pytest_fail(c))
     assert code == 0
-    assert all(row["half_width"] is None for row in doc["kpis"])
+    assert all(row["ci95"] is None for row in doc["kpis"])
     assert doc["replications"] is None
 
 
@@ -75,6 +76,22 @@ def test_replications_needed_math():
     assert api.replications_needed(10.0, 1.0, 5) == 20
     assert api.replications_needed(10.0, math.nan, 5) is None
     assert api.replications_needed(0.0, 1.0, 5) is None
+
+
+def test_one_replications_rule_is_t_s_over_h_squared():
+    """D2083: n (h / target)^2 from n replications equals (t[n-1] s / target)^2, the rule
+    every replication count uses (naga run, comparison, run_until_precision, the study)."""
+    import numpy as np
+    from scipy import stats as sp
+    from nagasim.core.stats import ci95, replications_for
+    values = np.random.default_rng(7).gamma(2.0, 3.0, 10)
+    st = ci95(values)
+    target = 0.05 * abs(st["mean"])
+    t = sp.t.ppf(0.975, len(values) - 1)
+    assert replications_for(st["ub"] - st["mean"], len(values), target) == \
+        math.ceil((t * st["sd"] / target) ** 2)
+    assert api.replications_needed(st["mean"], st["ub"] - st["mean"], len(values)) == \
+        replications_for(st["ub"] - st["mean"], len(values), target)
 
 
 def test_stopped_run_exits_1(monkeypatch, capsys):
@@ -111,5 +128,5 @@ def test_zero_rows_hidden_in_the_summary_but_not_in_json(capsys):
     _, out = run(capsys, SINGLE, *QUICK)
     assert "Log Truncated" not in out.out and "Total Cost" not in out.out
     _, out = run(capsys, SINGLE, *QUICK, "--json")
-    metrics = {row["metric"] for row in json.loads(out.out)["kpis"]}
+    metrics = {row["key"].removeprefix("system/") for row in json.loads(out.out)["kpis"]}
     assert {"Entity Log Truncated", "Total Cost"} <= metrics

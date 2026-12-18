@@ -19,9 +19,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from nagasim import flowchart, laws
+from nagasim.core.stats import replications_for
 from nagasim.modeldiff import diff
 from nagasim.studychecks import goal_kpi, judge, kpi_entry, kpi_mean, overall
-from nagasim.twin import write_json, write_text
+from nagasim.fileio import write_json, write_text
 
 FORMAT = 1
 MODES = ("one_go", "incremental")
@@ -61,6 +62,40 @@ def checked(entry: dict) -> bool:
     (a person's only while the model's structure is the one they checked, D1260). An assistant's
     entry, or one recorded before D1234 with no source, is reported, not checked."""
     return entry.get("passed") is True and entry.get("source") in CHECKED_BY and not _earlier(entry)
+
+
+# D2100: study_validate runs length_factor times the model's time_limit; the cap bounds one call's
+# cost (10x the default), and a run that needs more raises the model's time_limit instead.
+VALIDATE_FACTOR, VALIDATE_FACTOR_CAP = 100, 1000
+
+
+def time_limit(layout: dict) -> float:
+    """The run length study_validate multiplies; a model without one counts as 1000."""
+    return float((layout.get("simulation") or {}).get("time_limit") or 1000)
+
+
+def round_up(x: float) -> float:
+    """Up to two significant digits, so a suggested factor reads plainly."""
+    step = 10 ** max(0, math.floor(math.log10(x)) - 1)
+    return float(math.ceil(x / step) * step)
+
+
+def _number(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0
+
+
+def run_longer(study: dict, layout: dict) -> float | None:
+    """#2341: the length_factor the last validation asks for when the engine's check failed on the
+    precision floor (D2002), for *layout*'s time_limit; above VALIDATE_FACTOR_CAP it needs a longer
+    model time_limit. None when it asks for none. The entry keeps the time_limit it was measured
+    at, and the factor is rescaled to the current one: the run length needed is the same, so a
+    raised time_limit (the at-cap study_step) lowers the factor rather than asking again."""
+    v = study["validation"][-1] if study["validation"] else {}
+    f = v.get("run_longer") if v.get("source") == "engine" and v.get("passed") is False else None
+    if not _number(f):
+        return None
+    measured = v.get("time_limit")
+    return max(1.0, round_up(f * measured / time_limit(layout))) if _number(measured) else float(f)
 
 
 def validation_result(entry: dict) -> str:
@@ -603,7 +638,7 @@ def precision_status(study: dict, digest: dict) -> dict:
 def replications_needed(status: dict, n1: int, cap: int) -> int:
     """Two-pass rule (Law, Simulation Modeling and Analysis, ch. 9): n >= n1 (h / target)^2 for
     the widest goal KPI, never below n1, never above the cap."""
-    need = [n1] + [math.ceil(n1 * (v["half_width"] / v["target"]) ** 2) if v["target"] > 0 else cap
+    need = [n1] + [replications_for(v["half_width"], n1, v["target"]) if v["target"] > 0 else cap
                    for v in status.values()]
     return min(max(need), cap)
 
@@ -779,8 +814,9 @@ def _mark_earlier(study: dict, layout: dict, vid: str) -> None:
 
 def _record(folder: Path, study: dict, layout: dict, verdict: str, checks: list[dict],
             kpis: dict, note: str, request_key: str | None, problems: list[dict],
-            scenarios: dict | None = None, run: dict | None = None) -> dict:
-    """`run` is {"replications", "precision", "precision_note"} of the step's run, None for an old step."""
+            scenarios: dict | None = None, run: dict | None = None, not_run: dict | None = None) -> dict:
+    """`run` is {"replications", "precision", "precision_note"} of the step's run, None for an old step;
+    *not_run* the run's law checks that could not run, {"count", "names"} (D2111)."""
     folder = Path(folder)
     keep = verdict in ("passed", "partial")
     last = _last(study)
@@ -797,6 +833,7 @@ def _record(folder: Path, study: dict, layout: dict, verdict: str, checks: list[
         "id": vid, "changed": sorted(changed), "note": note, "verdict": verdict, "checks": checks, "kpis": kpis,
         "changes": lines[:_MAX_CHANGES], "problems": problems, **({"scenarios": scenarios} if scenarios else {}),
         **{k: run[k] for k in ("replications", "precision", "seed", "scenario_error") if run and k in run},
+        **({"laws_not_run": not_run} if not_run else {}),
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     if keep:   # the flowchart shows this step's changes and what of the target is not built yet
         geom = flowchart.geometry(layout, changed,
@@ -862,7 +899,9 @@ def record_step(folder: Path, study: dict, layout: dict, digest: dict | None, ch
         k = goal_kpi(goal)
         if digest is not None and k and k not in kpis and (m := kpi_mean(digest, k)) is not None:
             kpis[k] = m
-    return _record(folder, study, layout, verdict, checks, kpis, note, key, problems or [], scenarios, run)
+    not_run = ((digest or {}).get("laws") or {}).get("not_run")
+    return _record(folder, study, layout, verdict, checks, kpis, note, key, problems or [], scenarios, run,
+                   not_run)
 
 
 def revert(folder: Path, study: dict, version: str, note: str, request_id: str | None = None) -> dict:
@@ -879,4 +918,5 @@ def revert(folder: Path, study: dict, version: str, note: str, request_id: str |
     layout = json.loads((old / "model.json").read_text(encoding="utf-8"))
     return _record(folder, study, layout, step["verdict"], step["checks"], step["kpis"], note, key, [],
                    step.get("scenarios"),
-                   {k: step[k] for k in ("replications", "precision", "seed") if k in step} or None)
+                   {k: step[k] for k in ("replications", "precision", "seed") if k in step} or None,
+                   step.get("laws_not_run"))

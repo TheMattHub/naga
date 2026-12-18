@@ -17,6 +17,7 @@ import math
 import re
 
 from nagasim import pagetext
+from nagasim.core.utils import is_finite_number
 
 __all__ = ["REFERENCE", "number", "interval_text", "interval_numbers", "kpi_label", "kpi_parts", "law_reasons",
            "reference_name", "is_bookkeeping", "with_unit", "unit_gap", "ATTACHED_UNITS"]
@@ -27,10 +28,6 @@ REFERENCE = "Baseline"
 
 # The KPI families of `experiments.flatten_kpis` keys: the prefix is bookkeeping, not a name.
 _FAMILIES = ("system", "user", "resource", "store", "entity")
-
-
-def _finite(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _sig(value: float, digits: int) -> str:
@@ -45,7 +42,7 @@ def _sig(value: float, digits: int) -> str:
 def number(value, lang: str | None = None, digits: int = 4) -> str:
     """A number for a reader: *digits* significant digits, the language's decimal sign; "-" for
     a missing or non-finite one (a page never shows "nan" or "-inf")."""
-    if not _finite(value):
+    if not is_finite_number(value):
         return "-"
     return pagetext.number(_sig(float(value), digits), pagetext.table(lang))
 
@@ -89,7 +86,7 @@ def interval_text(mean, lo=None, hi=None, unit: str = "", lang: str | None = Non
     a difference, every number with its sign ("+0.20 (95% interval +0.18 to +0.22)").
     *unit* follows the mean only. Words from `pagetext` (key "fmt.interval") in *lang*."""
     words = pagetext.table(lang)
-    if not _finite(mean):
+    if not is_finite_number(mean):
         return "-"
     scale = 100.0 if share else 1.0
     unit = "%" if share else (unit or "")
@@ -109,10 +106,10 @@ def interval_numbers(mean, lo=None, hi=None, *, signed: bool = False, group: boo
     ("", "") for the bounds; a zero-width interval (every replication equal) all three at four
     significant digits, so a caller sees low == high. Python's decimal point; *group*: thousands separators ("1,528.5"); *signed*: a
     "+" on a positive number."""
-    if not _finite(mean):
+    if not is_finite_number(mean):
         return "-", "", ""
     mean = float(mean)
-    sure = _finite(lo) and _finite(hi)
+    sure = is_finite_number(lo) and is_finite_number(hi)
     half = abs(hi - lo) / 2 if sure else 0.0
     places = 0 if half == 0 else min(max(0, 1 - math.floor(math.log10(half))), 9)
 

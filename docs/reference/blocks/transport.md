@@ -40,7 +40,7 @@ Every run fills `system` and `entity_summary` (see the [KPI reference](../kpis.m
 | Frame | Columns |
 |---|---|
 | [`resource_summary`](../kpis.md#resource_summary) | `Run`, `Resource`, `Total Seizes`, `Usage % (snapshot)`, `Idle %`, `Scheduled Capacity Avg`, `Down %`, `Busy Cost`, `Idle Cost`, `Usage Cost`, `Total Cost`, `Queue Length Avg`, `Queue Length Max`, `Queue Length at End`, `Queue Length Mode`, `Queue Length Mode %`, `Queue Len P95`, `Queue Len P99`, `Queue Len Std`, `Time in Queue Avg`, `Time in Queue Avg (incl. waiting)`, `Time in Queue Max`, `Time in Queue Mode`, `Time in Queue Mode %`, `Wait P95`, `Wait P99`, `Wait Std`, `Bottleneck Score`, `Bottleneck %` |
-| `fleet_summary` | `Run`, `Fleet`, `Vehicles`, `Trips`, `Loads per Trip`, `Distance Loaded`, `Distance Empty`, `Travel Loaded %`, `Travel Empty %`, `Load/Unload %`, `Held %`, `Idle %`, `Avg Request Wait`, `Max Request Wait` |
+| `fleet_summary` | `Run`, `Fleet`, `Vehicles`, `Trips`, `Loads per Trip`, `Distance Loaded`, `Distance Empty`, `Travel Loaded %`, `Travel Empty %`, `Load/Unload %`, `Held %`, `Idle %`, `Avg Request Wait`, `Max Request Wait`, `Traffic Wait %`, `Passing Wait %` |
 | `segment_summary` | `Run`, `Segment`, `Length`, `Traversals`, `Distance Driven`, `Wait Time`, `Max Occupancy` |
 | `material_flow_summary` | `Run`, `From`, `To`, `Entities` |
 
@@ -52,6 +52,7 @@ A check of the model reports these about this block:
 |---|---|
 | `E_FLEET_UNKNOWN` | A TRANSPORT block names a fleet the model does not declare. |
 | `E_TRANSPORT_KEEP_ARM` | A TRANSPORT keeps its vehicle (keep_vehicle) on a fleet with an arm; a cobot stays with its part through tending instead. |
+| `E_TRANSPORT_KEEP_CRANE` | A TRANSPORT keeps its vehicle (keep_vehicle) on a crane fleet; a crane ends every trip at its drop, where its slot is settled. |
 | `E_TRAVEL_MODE` | A ROUTE/TRANSPORT travel mode is unknown, or needs a network the model does not declare. |
 | `W_TENDING_STAY` | A station keeps its cobot ("stay") but no TRANSPORT of an arm fleet carries the part on. |
 | `W_TRANSPORT_KEEP_UNFREED` | Nothing downstream of a TRANSPORT with keep_vehicle frees the vehicle (no RELEASE naming the fleet, no TRANSPORT on it without keep_vehicle): it waits with the part until the part leaves. |
@@ -77,13 +78,13 @@ print(results["fleet_summary"].round(2).to_string(index=False))
 ```
 
 ```text
- Run  Fleet  Vehicles  Trips  Loads per Trip  Distance Loaded  Distance Empty  Travel Loaded %  Travel Empty %  Load/Unload %  Held %  Idle %  Avg Request Wait  Max Request Wait
-   1 Trucks         1      8             1.0            700.0           600.0            23.33           22.22          23.33     0.0   31.11             37.21            145.22
+ Run  Fleet  Vehicles  Trips  Loads per Trip  Distance Loaded  Distance Empty  Travel Loaded %  Travel Empty %  Load/Unload %  Held %  Idle %  Avg Request Wait  Max Request Wait  Traffic Wait %  Passing Wait %
+   1 Trucks         1      8             1.0            700.0           600.0            23.33           22.22          23.33     0.0   31.11             37.21            145.22             NaN             NaN
 ```
 
 ## Used in
 
-Bundled models: [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md), [Emergency department: diagnostic pathway in 3D](../../gallery/services.md).
+Bundled models: [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md), [Warehouse with forklifts (floor plan)](../../gallery/logistics.md), [Order-driven warehouse (library assets)](../../gallery/logistics.md), [Automation floor (robot cells, AMR, palletiser)](../../gallery/manufacturing.md), [Robot test line (test rooms, temperature machines, mobile cobots)](../../gallery/manufacturing.md) and 1 more.
 
 Guides: [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Time units and transfer delays](../../modelling-guide/time-units.md), [A plant as a timeline](../../plant-timeline.md).
 

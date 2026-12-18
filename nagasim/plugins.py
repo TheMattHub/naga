@@ -286,6 +286,10 @@ def main(argv=None) -> int:
         return 0
     report = load_plugins()
     print(f"loaded ({len(report.loaded)}): {', '.join(report.loaded) or 'nothing'}")
+    from nagasim.scene.provider import provider    # the 3D export's meshes and look (D2093)
+
+    kind = type(provider())
+    print(f"scene provider: {kind.__module__}.{kind.__qualname__}")
     for source, error in report.failed:
         print(f"failed: {source}: {error}")
     for path in report.changed:

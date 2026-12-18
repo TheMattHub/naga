@@ -12,7 +12,7 @@ _MATH = ("min", "max", "abs", "round", "int", "float", "sqrt", "exp", "log", "lo
 
 
 def test_derived_sets_match_the_snapshot():
-    assert levels._SAMPLER_CALLS == {"RAND", "EXPO", "UNIF", "NORM", "TRIA", "DISC"}
+    assert levels._SAMPLER_CALLS == {"RAND", "EXPO", "UNIF", "NORM", "TRIA", "DISC", "PICKROUTE"}
     assert levels._BUS_CALLS == {"FLOW", "FLOWSUM"}
     assert levels._DYNAMIC_CALLS == {"LEVEL", "FRACTION", "RAMP", "DELAY", "TS", "COUNT", "SUM",
                                      "MEAN", *_NEAR, "KNN_SUM", "KNN_MEAN"}

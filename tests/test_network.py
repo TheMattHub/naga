@@ -622,15 +622,18 @@ def test_an_agent_lays_out_a_network_and_queries_a_distance(tmp_path):
     T.use_workspace(T.Workspace(tmp_path))
     assert "error" not in T.call("new_model", name="wh")
     for name, x, y in (("dock", 0, 0), ("store", 30, 40), ("far", 0, 80)):
-        assert "error" not in T.call("upsert_node", model="wh", name=name, x=x, y=y)
-    T.call("upsert_segment", model="wh", source="dock", target="store")
-    T.call("upsert_segment", model="wh", source="dock", target="far")
+        assert "error" not in T.call("upsert_record", model="wh", section="network.nodes",
+                                     record={"name": name, "x": x, "y": y})
+    for target in ("store", "far"):
+        T.call("upsert_record", model="wh", section="network.segments", record={"from": "dock", "to": target})
     T.call("upsert_record", model="wh", section="fleets",
            record={"name": "Forklifts", "count": 2, "speed": 2.0, "home": "dock"})
 
-    answer = T.call("get_distance", model="wh", source="dock", target="store")
+    answer = T.call("get_network", model="wh", source="dock", target="store")
     assert answer["distance"] == pytest.approx(50.0)
     assert answer["path"] == ["dock", "store"]
+    one_end = T.call("get_network", model="wh", source="dock")["error"]      # not "unknown place 'None'"
+    assert one_end["code"] == "E_BAD_ARGUMENT" and "both source and target" in one_end["message"]
 
     net = T.call("get_network", model="wh")
     assert [n["name"] for n in net["nodes"]] == ["dock", "store", "far"]
@@ -638,9 +641,9 @@ def test_an_agent_lays_out_a_network_and_queries_a_distance(tmp_path):
     assert T.call("list_records", model="wh", section="fleets")["records"][0]["count"] == 2
 
     # Cutting the model in two is visible before anything is run.
-    T.call("remove_segment", model="wh", source="dock", target="far")
+    T.call("remove_record", model="wh", section="network.segments", key="dock->far")
     assert ["far", "dock"] in T.call("get_network", model="wh")["unreachable"]
-    T.call("remove_node", model="wh", name="far")
+    T.call("remove_record", model="wh", section="network.nodes", key="far")
     assert T.call("get_network", model="wh")["unreachable"] == []
 
 
@@ -649,7 +652,7 @@ def test_the_warehouse_example_shows_the_geometry_driving_the_KPIs():
 
     The basics -- that it produces statistics under its own settings -- are
     already guarded for every example by
-    `test_every_example_produces_statistics_under_its_own_settings`. What is
+    `test_a_bundled_model_runs_under_its_own_settings` (test_bundled_contract.py). What is
     checked here is the thing this model exists to show: KPIs that move because
     the BUILDING changed, in the direction hand reasoning gives.
     """

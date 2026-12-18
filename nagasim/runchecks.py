@@ -25,10 +25,14 @@ class RunChecks:
     note : str
         Why there are no checks, when there are none ("no layout", or "checks
         failed: ..."); empty otherwise.
+    not_run : tuple of dict
+        The laws that apply but could not be computed, each with ``name``,
+        ``why`` and ``law`` (D2111); never warnings.
     """
 
     found: tuple[dict, ...]
     note: str = ""
+    not_run: tuple[dict, ...] = ()
 
     @property
     def passed(self) -> int:
@@ -44,9 +48,19 @@ class RunChecks:
         """One ``"<name>: <why>"`` line per warning."""
         return [f"{c['name']}: {c['why']}" for c in self.partial]
 
+    def not_run_line(self) -> str:
+        """One line naming the checks that could not run, or "" for none (D2111)."""
+        if not self.not_run:
+            return ""
+        names = [c["name"] for c in self.not_run]
+        shown = "; ".join(names[:5]) + (f"; and {len(names) - 5} more" if len(names) > 5 else "")
+        return f"{len(names)} check(s) not run: {shown}"
+
     def as_dict(self) -> dict:
-        """`nagasim.laws.summary` shape (``passed``, ``partial``) plus ``note``."""
-        return {"passed": self.passed, "partial": list(self.partial), "note": self.note}
+        """`nagasim.laws.summary` shape (``passed``, ``partial``, ``not_run``) plus ``note``."""
+        from nagasim.laws import not_run_digest
+        return {"passed": self.passed, "partial": list(self.partial),
+                "not_run": not_run_digest(self.not_run), "note": self.note}
 
     def _repr_html_(self) -> str:
         """Jupyter display: the warnings as a list, or a one-line all-clear."""

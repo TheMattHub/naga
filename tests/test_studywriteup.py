@@ -9,7 +9,7 @@ import pytest
 from nagasim import agent_tools as T
 import nagasim.agent_tools.study_sensitivity  # noqa: F401  registers the tool
 import nagasim.agent_tools.study_writeup  # noqa: F401  registers the tools
-from nagasim import study as study_mod, studywriteup
+from nagasim import study as study_mod, studybase, studywriteup
 
 # D1244: every successful tool answer here is checked against its tool's output schema.
 pytestmark = [pytest.mark.usefixtures("answers_match_schemas"), pytest.mark.xdist_group("test_studywriteup")]
@@ -163,10 +163,9 @@ def test_hand_edited_sensitivity_cannot_inject(built, sid):
 
 
 def test_documents_and_the_control_room_print_the_same_numbers():
-    from nagasim import studypage
-    assert studypage._num(2.315e-05) == studywriteup._n(2.315e-05) == "0.00002315"
-    assert studypage._num(1234567.0) == "1234567" and studypage._num(None) == ""
-    assert studypage._num(0.2215, "X/Share waiting") == "22.1%"
+    assert studybase._num(2.315e-05) == studywriteup._n(2.315e-05) == "0.00002315"
+    assert studybase._num(1234567.0) == "1234567" and studybase._num(None) == ""
+    assert studybase._num(0.2215, "X/Share waiting") == "22.1%"
 
 
 @pytest.mark.slow
@@ -210,13 +209,13 @@ def test_deck_says_reported_not_checked(nurse_study):
     check: the deck, the write-up and both package pages say "reported, not checked" and do not
     count it in the validation level; the engine's and the person's do count; an entry without a
     source (a file from before D1234) is reported, not checked, as study.checked has it (P10)."""
-    from nagasim import studypackage, studypage
+    from nagasim import studypackage
 
     folder, st = nurse_study
     st["validation"] = [{"level": "known_answer", "passed": True, "text": "my arithmetic", "source": "assistant"}]
     html = studywriteup.slides(folder, st).read_text(encoding="utf-8")
     assert "reported, not checked" in html and "Validation: known answer" not in html
-    assert studypage._validation_level(st) == "none recorded"
+    assert studybase._validation_level(st) == "none recorded"
     studypackage.package(folder, st)
     for page in ("client.html", "control-room.html"):
         text = (folder / "package" / page).read_text(encoding="utf-8")
@@ -226,10 +225,10 @@ def test_deck_says_reported_not_checked(nurse_study):
         if source:
             entry["source"] = source
         st["validation"] = [entry]
-        assert studypage._validation_level(st) == "known answer", source
+        assert studybase._validation_level(st) == "known answer", source
         assert "reported, not checked" not in studywriteup.slides(folder, st).read_text(encoding="utf-8")
     st["validation"] = [{"level": "known_answer", "passed": True, "text": "formula"}]
-    assert studypage._validation_level(st) == "none recorded"
+    assert studybase._validation_level(st) == "none recorded"
 
 
 def test_run_noise_row_speaks_the_pages_wording(nurse_study):
@@ -237,8 +236,8 @@ def test_run_noise_row_speaks_the_pages_wording(nurse_study):
     where the client page says percentage points; every surface uses the one wording (D1236)."""
     from nagasim import studypage
     folder, st = nurse_study
-    steps = {v["id"]: studypage._read(folder / "versions" / v["id"] / "step.json") or {} for v in st["versions"]}
-    noise = dict(studypage.trust_rows(folder, st, steps))["Run noise"]
+    steps = {v["id"]: studybase._read(folder / "versions" / v["id"] / "step.json") or {} for v in st["versions"]}
+    noise = dict(studybase.trust_rows(folder, st, steps))["Run noise"]
     assert "3.6 points (target 2 points)" in noise and "0.036" not in noise
     assert "3.6 points (target 2 points)" in studypage._precision_line(st, steps)
     deck = studywriteup.slides(folder, st).read_text(encoding="utf-8")
@@ -269,7 +268,7 @@ def test_old_validation_is_reported_with_a_revalidate_offer(nurse_study):
     for state, entry in (("checked", {"source": "engine"}), ("failed", {"passed": False}), ("none", None)):
         st["validation"] = [] if entry is None else [{"level": "data", "passed": True, **entry}]
         assert study_mod.validation_state(st) == state and not study_mod.can_revalidate(st, folder)
-    assert studypage.validation_result is study_mod.validation_result      # one rule, not a copy
+    assert studybase.validation_result is study_mod.validation_result      # one rule, not a copy
 
 
 CENSORED = {"name": "censoring", "verdict": "partial", "law": "censoring",

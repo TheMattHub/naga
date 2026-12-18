@@ -714,20 +714,42 @@ def validate_network_structured(layout: dict) -> tuple[list, set]:
                 f"{at}/two_way", hint="true (both directions) or false (from -> to only)",
                 fields={"case": "twoway", "index": index}))
 
+    problems.extend(_spacing_capacity_problems(section))
     problems.extend(_attachment_problems(layout, names, known))
     from nagasim.core.spacing import lane_problems     # spacing reads the network, not back
     problems.extend(lane_problems(layout))
     return problems, names
 
 
+def _spacing_capacity_problems(section: dict) -> list:
+    """#2285: `traffic.spacing` and a segment `capacity` are two traffic rules; the run
+    refused the pair only when it built the fleets (D1731)."""
+    traffic = section.get("traffic")
+    if not (isinstance(traffic, dict) and traffic.get("spacing")):
+        return []
+    capped = [i for i, s in enumerate(section.get("segments") or [])
+              if isinstance(s, dict) and s.get("capacity")]
+    if not capped:
+        return []
+    listed = ("segment " if len(capped) == 1 else "segments ") + ", ".join(map(str, capped))
+    return [problem(
+        "E_NETWORK_SPACING_CAPACITY",
+        f"network: traffic.spacing and a segment capacity are two traffic rules "
+        f"({listed} set capacity)", f"/network/segments/{capped[0]}/capacity",
+        hint="remove the segments' capacity (spacing keeps vehicles apart) or set "
+             "traffic.spacing to false",
+        fields={"case": "both", "segments": listed})]
+
+
 def _units(layout: dict) -> int:
     """Vehicles ON THE NETWORK, over every fleet (`units` replaces `count`).
 
-    A gantry fleet (W3-M7, D118) never touches a segment, so it never
+    A gantry or crane fleet (D118, D2117) never touches a segment, so it never
     contributes to the head-on risk this count feeds."""
     total = 0
     for spec in layout.get("fleets") or []:
-        if isinstance(spec, dict) and str(spec.get("motion", "network") or "network") != "gantry":
+        if isinstance(spec, dict) and str(spec.get("motion", "network") or "network") not in ("gantry",
+                                                                                          "crane"):
             units = spec.get("units")
             count = len(units) if isinstance(units, list) and units else spec.get("count", 1)
             total += count if isinstance(count, int) and not isinstance(count, bool) else 1

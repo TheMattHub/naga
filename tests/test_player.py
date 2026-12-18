@@ -697,7 +697,7 @@ def test_trust_card_folds_the_warning_text_and_words_a_poor_precision(monkeypatc
     found = [{"name": "initial bias", "verdict": "partial", "why": "MSER-5 ...", "law": "initial bias"},
              {"name": "little (resource): Server", "verdict": "partial", "why": "...", "law": "little (resource)"},
              {"name": "censoring", "verdict": "passed", "why": "", "law": "censoring"}]
-    monkeypatch.setattr(laws, "checks", lambda model, frames: found)
+    monkeypatch.setattr(laws, "checks", lambda model, frames, **_kw: found)
     rows = {BASELINE: [{"yours": {"mean": 10.0, "lo": 1.0, "hi": 19.0}}]}
     card = player.trust_card({"blocks": []}, object(), None, [BASELINE], {}, rows, {BASELINE: (0, 5)})[BASELINE]
     assert card["laws_warn"] == 2 and card["rough"] is True

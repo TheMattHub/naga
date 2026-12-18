@@ -18,7 +18,7 @@ With a plant, record what it sends instead of the mock, or follow it as it arriv
 <!-- no-run: needs a plant and your connections file -->
 ```console
 naga watch model.json --connections my.json --record plant.jsonl
-naga plant watch line.plantmap.json model.json --connections my.json --state now.json
+naga watch model.json --connections my.json --map line.plantmap.json --state now.json
 ```
 
 Everything here is **read-only**.
@@ -51,7 +51,7 @@ what each key asserts about the model. It is data: no path, no address, no code,
 | `busy`, `blocked` | how many units are busy, or blocked | that many units held, by nobody in particular |
 | `job` | which item the resource works on, or none; `*` in the key is a position of a station with several | that entity in service |
 | `queue` | how many items are in a block | that many anonymous entities |
-| `at` | where item `{id}` is: `blocks` maps the plant's value to a block; a value of `gone` (or no value) ends it, one of `merged` takes it into a batch | the entity created where it is first seen, moved when seen elsewhere, gone |
+| `at` | where item `{id}` is: `blocks` maps the plant's value to a block; a value of `gone` (or no value) ends it, one of `merged` takes it into a batch, one of `away` puts it in no block for now (a case between two activities of an event log) | the entity created where it is first seen, moved when seen elsewhere, gone |
 | `seen` | the item named by the value is in `block`, or with `"leaves": true` has left | the same |
 | `vehicle` | where vehicle `unit` (from 0) of `fleet` is: `nodes` maps the plant's value to the network node it last reported | the vehicle at that node |
 | `load` | which item vehicle `unit` of `fleet` carries, or none | nothing by itself: the state of now puts the item on that vehicle |

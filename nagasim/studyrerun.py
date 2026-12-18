@@ -251,7 +251,7 @@ def _confirm(folder: Path, args) -> int:
     """`naga study confirm` (D1259): the person's own check, run by the person. A study held by a
     running room or chat is refused (E_STUDY_BUSY): use its I checked this form instead."""
     from .studypage import render
-    from .twin import write_text
+    from .fileio import write_text
     try:
         entry = study_mod.confirm(folder, args.text, args.against, args.by, not args.failed)
         study = study_mod.load(folder)

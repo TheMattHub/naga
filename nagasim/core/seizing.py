@@ -13,12 +13,13 @@ semantics are in ARCHITECTURE D54/D55.
 """
 from __future__ import annotations
 
+import itertools
 import logging
 
 from nagasim.core import blocking
 from nagasim.core.expressions import ExpressionError, compile_expression
 from nagasim.core.resource_manager import LoggedSimpyResource, ResourceSet, _Resource
-from nagasim.core.stats import Tally
+from nagasim.core.stats import StationStats, Tally
 from nagasim.core.block_spec import QUEUE_PARAMS
 from nagasim.core.quantities import field_factor, param, scaled
 from nagasim.core.timeunits import base_factor
@@ -26,7 +27,7 @@ from nagasim.core.utils import timeout_at
 
 log = logging.getLogger(__name__)
 
-__all__ = ["acquire", "acquire_plain", "plain_target", "acquire_worker", "release", "QueueBehaviour", "balks", "patience_of", "leave",
+__all__ = ["acquire", "acquire_plain", "plain_target", "acquire_worker", "acquire_together", "release", "QueueBehaviour", "balks", "patience_of", "leave",
            "preempt_release", "ON_PREEMPT_MODES", "LEAVE_OUTPUT", "QUEUEING_BLOCK_TYPES"]
 
 # The blocks that queue for a resource, and so carry the queue behaviours.
@@ -286,6 +287,8 @@ def acquire(block, entity, target_name, quantity=1, priority=0, *,
         # is free -- the zero-buffer case of blocking after service (D78).
         blocking.accept(entity)
 
+    if block.ctx.station_kpis is not None:
+        _operator_granted(block.ctx, entity, block.env.now)
     if not hasattr(entity, "req_params"):
         entity.req_params = {}
     entity.req_params[target_name] = {
@@ -321,6 +324,7 @@ def plain_target(block):
     if (type(target) is not LoggedSimpyResource
             or type(target._core) is not _Resource or target.discipline != "FIFO"
             or block.quantity != 1 or block.renege_after or block.preempt or block.space_aware
+            or block.with_resources
             or (system is not None and system.reads_power)):
         return None
     return target
@@ -344,6 +348,8 @@ def acquire_plain(block, entity, target_name, resource, priority):
     now = env._now
     if ctx.entity_waits:      # D1232
         entity._total_wait = getattr(entity, "_total_wait", 0.0) + now - asked
+    if ctx.station_kpis is not None:
+        _operator_granted(ctx, entity, now)
     if not hasattr(entity, "req_params"):
         entity.req_params = {}
     entity.req_params[target_name] = {"resource": resource, "requests": [request], "set": None,
@@ -355,6 +361,186 @@ def acquire_plain(block, entity, target_name, resource, priority):
     if ctx.bus._subscribers:
         block.emit("entity_seized", entity=entity, resource=resource.name, value=1)
     return True
+
+
+def acquire_together(block, entity, names, priority=0, *, patience=None, forced=None,
+                     give_up=None):
+    """Generator: one unit of every resource or set in *names*, all in the same instant, or
+    none while it waits (D1965). The first name is the main resource: a RELEASE naming it gives
+    the whole group back.
+
+    The entity waits in the queue of every unit of its main resource, in (priority, arrival)
+    order with the seizes of one resource there: one queue per unit (D1967). Its placeholder at
+    the head of a queue with a unit free keeps that unit for the group and wakes this process.
+    Only once the main resource is kept for it does it join the queues of the other names, as
+    of its arrival; until then their units go to whoever asks, a later group included (ruling
+    on h10 point 1). It takes the whole group once every name has such a unit. Everything is requested, chosen and
+    granted here, in the entity's own process (R1). A placeholder holds no unit; a set's rule
+    is asked only at the grant, and the placeholders not chosen are then withdrawn (R2: no
+    unit is granted and given back). *forced*: {set name: member name}, that member only, the
+    set's rule not asked (as D262). *give_up*: an event on which the wait ends unserved, as
+    when *patience* runs out (a lot whose machine fails, #2265). Returns True once held, False
+    when *patience* ran out or *give_up* fired first."""
+    ctx = block.ctx
+    env = block.env
+    held = getattr(entity, "req_params", {})
+    resolved = []
+    for name in names:
+        target = ctx.resource_manager.resolve(name)
+        if target is None:
+            raise RuntimeError(f"Block '{block.name}': unknown resource '{name}'.")
+        if name in held:
+            raise RuntimeError(f"Entity {entity.id} already requested resource '{name}'.")
+        members = None
+        if isinstance(target, ResourceSet):
+            member = (forced or {}).get(name)
+            members = (target.members if member is None
+                       else [m for m in target.members if m.name == member])
+        resolved.append((name, target, members))
+    entity._since = None        # a warm-started wait starts again here
+    asked = env.now
+    if ctx.bus._subscribers:
+        entity._queued = next(ctx.queue_seq)     # #349
+        entity._asked = asked                    # D383
+    waiter = _Waiter(env)
+    places = [_join(resolved[0], priority, waiter, None)]
+    deadline = None if patience is None else asked + patience
+    while True:
+        if len(places) < len(resolved) and _all_grantable(places):
+            places += [_join(r, priority, waiter, asked) for r in resolved[1:]]
+        if len(places) == len(resolved) and _all_grantable(places):
+            break
+        waiter.event = env.event()
+        if give_up is not None:
+            yield waiter.event | give_up
+            if waiter.event.triggered or not give_up.triggered:
+                continue
+            _withdraw(places)
+            if ctx.entity_waits:
+                entity._total_wait = getattr(entity, "_total_wait", 0.0) + env.now - asked
+            return False
+        if deadline is None:
+            yield waiter.event
+            continue
+        yield waiter.event | timeout_at(env, deadline)
+        if waiter.event.triggered:
+            continue
+        yield env.timeout(0)        # a unit freed in the expiry instant still wins (D54)
+        if len(places) < len(resolved) or not _all_grantable(places):
+            _withdraw(places)
+            if ctx.entity_waits:
+                entity._total_wait = getattr(entity, "_total_wait", 0.0) + env.now - asked
+            return False
+    picks = _grant(block, places)
+    yield env.all_of([request for *_, request in picks])
+    now = env.now
+    if ctx.entity_waits:      # D1232
+        entity._total_wait = getattr(entity, "_total_wait", 0.0) + now - asked
+    if block.space_aware:
+        blocking.accept(entity)         # the station has the part now (D78)
+    if not hasattr(entity, "req_params"):
+        entity.req_params = {}
+    for name, target, member, request in picks:
+        entity.req_params[name] = {"resource": member, "requests": [request],
+                                   "set": target if isinstance(target, ResourceSet) else None,
+                                   "seized_at": now}
+        if getattr(member, "cost_per_use", 0.0):
+            _accrue_usage_cost(block, entity, member, 1)
+        if ctx.bus._subscribers:
+            block.emit("entity_seized", entity=entity, resource=member.name, value=1)
+    entity.req_params[picks[0][0]]["together"] = [name for name, *_ in picks[1:]]
+    stations = ctx.station_kpis
+    if stations is not None:        # D1983, D1984: the main unit is a station
+        main = picks[0][2].name
+        if main not in stations:
+            stations[main] = StationStats(now)
+        entity.req_params[picks[0][0]]["group_at"] = now
+    if ctx.debug:
+        log.debug("Entity %s acquired %s together at time %s.", entity.id,
+                  [p[2].name for p in picks], now)
+    if block.space_aware:
+        yield from blocking.placed(entity)      # D169
+    return True
+
+
+# One number per seize together, the last part of every placeholder's key: two groups that
+# arrive in the same instant then have the same order in every queue (second review critical 1).
+_GROUP_NUMBERS = itertools.count()
+
+
+class _Waiter:
+    """What a seize together's placeholders wake: `event` is replaced at every new wait."""
+    __slots__ = ("event", "number")
+
+    def __init__(self, env):
+        self.event = env.event()
+        self.number = next(_GROUP_NUMBERS)
+
+
+def _join(resolved, priority, waiter, since):
+    """Placeholders on every unit *resolved* (name, target, its set members or None) may give. Rank 0 on every resource:
+    one order for every group in every queue, so two groups never each keep a unit the other
+    waits for. *since*: the group's arrival, for names joined once its main resource is kept,
+    so they wait in arrival order (D1967)."""
+    name, target, members = resolved
+    if members is not None:
+        mark = target.enqueue(since)    # the set owns its queue statistics, as in a set seize
+        units = [(m, m.request(priority=priority, counted=False, waiter=waiter, since=since))
+                 for m in members]
+    else:
+        mark = None
+        units = [(target, target.request(priority=priority, waiter=waiter, since=since))]
+    for unit, request in units:
+        # (priority, arrival, not preempt, group number): a single, with no number, goes first
+        # on an exact tie; groups go by number
+        request.time = request.time if since is None else since
+        request.key = (request.priority, request.time, not request.preempt, waiter.number)
+        queue = unit._core.put_queue
+        if request in queue:
+            queue.remove(request)
+            queue.append(request)
+    return name, target, units, mark
+
+
+def _all_grantable(places) -> bool:
+    return all(any(unit.grantable(request) for unit, request in units)
+               for _name, _target, units, _mark in places)
+
+
+def _grant(block, places) -> list:
+    """Choose a unit per name (a set by its rule, among its grantable members), grant it,
+    withdraw the other placeholders and offer every queue touched to its next request."""
+    picks = []
+    for name, target, units, mark in places:
+        if isinstance(target, ResourceSet):
+            # One placeholder (a forced member, a set of one): nothing for the rule to choose
+            member = (units[0][0] if len(units) == 1
+                      else target.choose([u for u, r in units if u.grantable(r)], block.rng))
+            target.granted(mark, 1)
+        else:
+            member = target
+        for unit, request in units:
+            if unit is member:
+                unit.grant_waiting(request)
+                picks.append((name, target, member, request))
+            else:
+                unit.cancel(request)
+    for _name, _target, units, _mark in places:
+        for unit, _request in units:
+            unit.reoffer()
+    return picks
+
+
+def _withdraw(places) -> None:
+    """Patience ran out: every placeholder leaves its queue, which may free a head for the
+    request behind it."""
+    for _name, target, units, mark in places:
+        for unit, request in units:
+            unit.cancel(request)
+        for unit, _request in units:
+            unit.reoffer()
+        if mark is not None:
+            target.left(mark)
 
 
 def _as_of(resource, requests, since) -> None:
@@ -406,11 +592,22 @@ def acquire_worker(block, entity, priority=0):
     _accrue_usage_cost(block, entity, fleet.resource, 1)
     yield from fleet.drive(mover, block.node, loaded=False, block=block)
     mover.enter("handling", block.env.now)
+    if block.ctx.station_kpis is not None:
+        _operator_granted(block.ctx, entity, seized_at)
     if not hasattr(entity, "req_params"):
         entity.req_params = {}
     entity.req_params[fleet.name] = {"resource": fleet.resource, "requests": [request],
                                      "set": None, "seized_at": seized_at,
                                      "mover": mover, "fleet": fleet}
+
+
+def _operator_granted(ctx, entity, now) -> None:
+    """The job's first seize after its group's grant ends the group's wait for the operator
+    (D1984); a later seize, the operator again for the unload, is not counted."""
+    for info in (entity.__dict__.get("req_params") or {}).values():
+        since = info.pop("group_at", None)
+        if since is not None:
+            ctx.station_kpis[info["resource"].name].waits.add(now - since)
 
 
 def _wait(block, resource, requests, patience, until=None):
@@ -550,10 +747,22 @@ def _accrue_busy_cost(block, entity, member, quantity, seized_at):
 
 
 def release(block, entity, target_name):
-    """Release everything the entity holds under *target_name*."""
+    """Release everything the entity holds under *target_name*, and, for the main resource of a
+    seize together, every unit of the group it still holds."""
     info = getattr(entity, "req_params", {}).get(target_name)
     if info is None:
         raise ValueError(f"Entity {entity.id} has no resource '{target_name}' to be released.")
+    together = info.get("together")
+    if together:
+        _release_one(block, entity, target_name, info)
+        for name in together:
+            if name in getattr(entity, "req_params", {}):
+                _release_one(block, entity, name, entity.req_params[name])
+        return
+    _release_one(block, entity, target_name, info)
+
+
+def _release_one(block, entity, target_name, info):
     if info.get("vehicle"):
         # D839: a vehicle a TRANSPORT kept (D835) is not a seize: no busy cost, no
         # schedule-log row, as for every TRANSPORT; freed where it stands.
@@ -563,6 +772,16 @@ def release(block, entity, target_name):
         info["fleet"].release_held(info, block, entity)
         return
 
+    plate = info.get("plate")
+    if plate is not None:       # a LOT_DISPATCH's plate (D1986): its count drops
+        plate[0].unplated(plate[1])
+        if not info["requests"]:
+            # No limit: it held no unit, so no seize to close: no cost, no released event, no
+            # schedule row (review h17 N1).
+            del entity.req_params[target_name]
+            if not entity.req_params:
+                del entity.req_params
+            return
     member = info["resource"]
     if getattr(member, "cost_busy", 0.0):       # tested here, not called to find out (review A)
         _accrue_busy_cost(block, entity, member, len(info["requests"]),

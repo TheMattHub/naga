@@ -182,7 +182,7 @@ observation, info = env.reset(seed=0)
 observation, reward, terminated, truncated, info = env.step(5)   # order 5 units
 ```
 
-`naga policy-eval` offers only the built-in rewards, which count entities and do not fit this model; `nagasim.rl.evaluate_policy` takes the same `reward` expression.
+A trainer reads that `reward` expression at each step; to compare finished policies, run them as scenarios, below, on the model's own cost KPI.
 
 ## Compare policies
 

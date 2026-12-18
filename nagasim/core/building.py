@@ -15,6 +15,7 @@ import math
 import re
 
 from nagasim.core.problems import problem
+from nagasim.core.utils import is_finite_number
 
 __all__ = ["validate_building", "wall_runs", "wall_pieces", "wall_crossings", "outline",
            "wall_points", "opening_ends", "opening_problem", "attach_opening", "marking_colour",
@@ -49,20 +50,16 @@ _OPENING_FIELDS = {"a", "b", "wall", "at", "width", "kind", "plan"}
 _FIXTURE_FIELDS = {"rect", "line", "fill", "stroke", "stroke_width", "radius", "dash"}
 
 
-def _num(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-
-
 def _index(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
 
 def _point(v) -> bool:
-    return isinstance(v, (list, tuple)) and len(v) == 2 and all(_num(c) for c in v)
+    return isinstance(v, (list, tuple)) and len(v) == 2 and all(is_finite_number(c) for c in v)
 
 
 def _rect(v) -> bool:
-    return (isinstance(v, (list, tuple)) and len(v) == 4 and all(_num(c) for c in v)
+    return (isinstance(v, (list, tuple)) and len(v) == 4 and all(is_finite_number(c) for c in v)
             and v[0] < v[2] and v[1] < v[3])
 
 
@@ -101,7 +98,7 @@ def validate_building(layout: dict, problems: list) -> None:
                 + (" or a palette name" if tokens else ""), path)
 
     def positive(value, path):
-        if not (_num(value) and value > 0):
+        if not (is_finite_number(value) and value > 0):
             bad(f"{path.rsplit('/', 1)[-1]} must be a number > 0", path)
 
     def style(record, path):
@@ -222,10 +219,10 @@ def validate_building(layout: dict, problems: list) -> None:
                 bad("an opening's wall must be {\"room\": name, \"edge\": k} or "
                     "{\"line\": index, \"edge\": k}", f"{path}/wall",
                     hint='"wall": {"room": "Store", "edge": 1}: edge k runs from point k to k + 1')
-            if not (_num(opening.get("at")) and 0 <= opening["at"] <= 1):
+            if not (is_finite_number(opening.get("at")) and 0 <= opening["at"] <= 1):
                 bad("an opening's at must be a number 0..1 (its centre along the edge)",
                     f"{path}/at")
-            if not (_num(opening.get("width")) and opening["width"] > 0):
+            if not (is_finite_number(opening.get("width")) and opening["width"] > 0):
                 bad("an opening's width must be a number > 0 (metres)", f"{path}/width")
         else:
             a, b = opening.get("a"), opening.get("b")
@@ -289,7 +286,7 @@ def validate_building(layout: dict, problems: list) -> None:
             if field in fixture and fixture[field] != "none":
                 colour(fixture[field], f"{path}/{field}")
         for field in ("stroke_width", "radius"):
-            if field in fixture and not (_num(fixture[field]) and fixture[field] >= 0):
+            if field in fixture and not (is_finite_number(fixture[field]) and fixture[field] >= 0):
                 bad(f"a fixture's {field} must be a number >= 0", f"{path}/{field}")
         if "dash" in fixture and not (_point(fixture["dash"]) and min(fixture["dash"]) > 0):
             bad("a fixture's dash must be [on, off] lengths > 0", f"{path}/dash")
@@ -545,7 +542,7 @@ def wall_crossings(building: dict, network: dict | None) -> list[tuple[int, str,
     every route."""
     nodes = {}
     for node in (network or {}).get("nodes") or []:
-        if isinstance(node, dict) and _num(node.get("x", 0.0)) and _num(node.get("y", 0.0)):
+        if isinstance(node, dict) and is_finite_number(node.get("x", 0.0)) and is_finite_number(node.get("y", 0.0)):
             nodes[node.get("name")] = (float(node.get("x", 0.0)), float(node.get("y", 0.0)))
     segments = (network or {}).get("segments") or []
     if not nodes or not segments:

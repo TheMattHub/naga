@@ -1,6 +1,6 @@
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
-  "schema_version": 33,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
+  "schema_version": 34,
   "blocks": [
     {
       "name": "products",
@@ -358,6 +358,16 @@
         {"path": "blocks.infeed.params.speed", "value": 0.3},
         {"path": "blocks.tray_belt.params.speed", "value": 0.41}
       ]
+    },
+    {
+      "name": "Plan first",
+      "goal": "What does waiting for a free pocket before each pick cost?",
+      "overrides": [
+        {"path": "blocks.delta_1.params.strategy", "value": "plan_first"},
+        {"path": "blocks.delta_2.params.strategy", "value": "plan_first"},
+        {"path": "blocks.delta_3.params.strategy", "value": "plan_first"},
+        {"path": "blocks.delta_4.params.strategy", "value": "plan_first"}
+      ]
     }
   ],
   "entities": [
@@ -409,7 +419,7 @@
   "info": {
     "title": "Pick-and-place line with delta robots",
     "category": "Manufacturing",
-    "description": "Products ride an infeed flow belt in three lanes across it, each lane on its own uneven cycle with one product in ten missing at random (about 4.5 products a second in all), under two pairs of delta robots. Each delta picks three products one after another with a tool of three cups (each meeting tracked on the moving belt, the cup within 20 mm of its product, a short lift between picks), then turns the tool along the tray belt beside the infeed and places all three in one move into one row of a tray of 2 x 3 pockets, again following the moving tray. The trays never stop. The first pair lays the first row of each tray and the second pair completes it, so all four deltas share the work; there are slightly more pockets than products. Trays are drawn by their fill (part-filled amber, full green); a product no delta takes is counted as missed at the end of the infeed. Each cell checks every meeting against the delta's reach from its base. Scenario \"Single-cup tools\" gives each delta one cup; \"Concurrent picks\" brings the products in whole rows of three (about 6 a second, faster belts) and picks a row in one move. Generic, illustrative figures; the timing table is synthetic."
+    "description": "Products ride an infeed flow belt in three lanes across it, each lane on its own uneven cycle with one product in ten missing at random (about 4.5 products a second in all), under two pairs of delta robots. Each delta picks three products one after another with a tool of three cups (each meeting tracked on the moving belt, the cup within 20 mm of its product, a short lift between picks), then turns the tool along the tray belt beside the infeed and places all three in one move into one row of a tray of 2 x 3 pockets, again following the moving tray. The trays never stop. The first pair lays the first row of each tray and the second pair completes it, so all four deltas share the work; there are slightly more pockets than products. Trays are drawn by their fill (part-filled amber, full green); a product no delta takes is counted as missed at the end of the infeed. Each cell checks every meeting against the delta's reach from its base. Scenario \"Single-cup tools\" gives each delta one cup; \"Concurrent picks\" brings the products in whole rows of three (about 6 a second, faster belts) and picks a row in one move; \"Plan first\" makes each delta wait for a free pocket before it picks. Generic, illustrative figures; the timing table is synthetic."
   },
   "simulation": {"time_limit": 600, "warmup": 0, "replications": 1, "time_unit": "seconds"},
   "outputs": {},

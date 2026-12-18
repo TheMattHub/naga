@@ -310,6 +310,8 @@ NO_BATTERY_ROW = {
     "Distance Loaded": 50.0, "Distance Empty": 50.0, "Travel Loaded %": 30.12048192771084,
     "Travel Empty %": 30.12048192771085, "Load/Unload %": 9.036144578313252, "Held %": 0.0,
     "Idle %": 30.722891566265066, "Avg Request Wait": 0.0, "Max Request Wait": 0.0}
+# D2110: columns added after the row above was recorded, blank on a network with no traffic.
+TRAFFIC_COLUMNS = ("Traffic Wait %", "Passing Wait %")
 NO_BATTERY_ENERGY = {
     "Run": 0, "Resource": "AMR", "Busy kWh": 13.0, "Idle kWh": 5.05, "Blocked kWh": 0.0,
     "Down kWh": 0.0, "Off Shift kWh": 0.0, "Total kWh": 18.05, "Avg kW": 2.1747,
@@ -321,6 +323,7 @@ def test_a_fleet_without_a_battery_reports_what_it_always_did():
     results = api.run_model(model(dict(NO_BATTERY), [], jobs=5, every=1.5, run=20.0),
                             replications=1)
     row = results["fleet_summary"].iloc[0].to_dict()
+    assert all(math.isnan(row.pop(c)) for c in TRAFFIC_COLUMNS)
     assert row == NO_BATTERY_ROW
     energy = results["energy_summary"]
     assert energy[energy["Resource"] == "AMR"].iloc[0].to_dict() == NO_BATTERY_ENERGY
@@ -336,7 +339,9 @@ def test_capacity_zero_is_no_battery(capacity):
     doc = model(fleet, [], jobs=5, every=1.5, run=20.0)
     assert not {c for c in codes(doc) if c.startswith(("E_BATTERY", "W_NO_CHARGER"))}
     results = api.run_model(doc, replications=1)
-    assert results["fleet_summary"].iloc[0].to_dict() == NO_BATTERY_ROW
+    row = results["fleet_summary"].iloc[0].to_dict()
+    assert all(math.isnan(row.pop(c)) for c in TRAFFIC_COLUMNS)
+    assert row == NO_BATTERY_ROW
     energy = results["energy_summary"]
     assert energy[energy["Resource"] == "AMR"].iloc[0].to_dict() == NO_BATTERY_ENERGY
     assert "battery_summary" not in results and "charging_summary" not in results   # no rows (D1321)

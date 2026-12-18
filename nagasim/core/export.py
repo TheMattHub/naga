@@ -14,8 +14,7 @@ import pandas as pd
 
 from nagasim.core.calendar import CalendarError, model_calendar
 from nagasim.core.graphics import COUNTER_PREFIX
-from nagasim.core.outputs import ci95_by_object_long, timeseries_mean
-from nagasim.core.stats import ci95
+from nagasim.core.outputs import ci95_by_object_long, system_summary, timeseries_mean
 from nagasim.core.timeunits import factor
 
 log = logging.getLogger(__name__)
@@ -290,15 +289,14 @@ def export_workbook(results: dict[str, pd.DataFrame], out_path, layout: dict | N
     ]
     run_wide = run_wide.reindex(columns=desired)
 
-    # Student-t CI from the shared helper: ddof=1, t-quantile, LB <= UB (DEVLOG #19)
-    num_cols = run_wide.select_dtypes("number").columns.drop("Run", errors="ignore")
-    ci_rows = []
-    for metric in num_cols:
-        st = ci95(run_wide[metric])
-        ci_rows.append({"Metric": metric, "mean": st["mean"], "std": st["sd"],
-                        "std_error": st["sem"], "95ci_LB": st["lb"], "95ci_UB": st["ub"]})
-    ci_transposed = pd.DataFrame(ci_rows,
-                                 columns=["Metric", "mean", "std", "std_error", "95ci_LB", "95ci_UB"])
+    # The engine's one system summary (#2280): the same clamped lower bound the editor shows.
+    # "Simulation Time" is a column here, so only the replication id and the unit are left out.
+    metrics = [m for m in desired if m not in ("Run", "Bottleneck Resources")]
+    summary = (system_summary(sys_df, exclude=("Run", "Time Unit")).set_index("Metric")
+               .reindex(metrics).rename_axis("Metric").reset_index())
+    ci_transposed = summary.rename(columns={"SD": "std", "SEM": "std_error", "Mean": "mean",
+                                            "LB": "95ci_LB", "UB": "95ci_UB"}
+                                   )[["Metric", "mean", "std", "std_error", "95ci_LB", "95ci_UB"]]
 
     top_bn_row = res_ci[res_ci["KPI"] == "Bottleneck %"].sort_values("Mean", ascending=False).head(1)
     if not top_bn_row.empty:
@@ -376,6 +374,11 @@ def export_workbook(results: dict[str, pd.DataFrame], out_path, layout: dict | N
                            # E7, E8: present only when a queue row gives slots or a
                            # plugin recorded a KPI, so other workbooks are unchanged.
                            ("slot_summary", "Queue slots"),
+                           # D1982-D1985: present only with the feature
+                           ("wip_summary", "WIP by type"),
+                           ("station_summary", "Stations"),
+                           ("release_summary", "Release targets"),
+                           ("plate_summary", "Plates"),
                            ("plugin_kpis", "Plugin KPIs")):
             frame = results.get(key)
             if key == "dashboard":

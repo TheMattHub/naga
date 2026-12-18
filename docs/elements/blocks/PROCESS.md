@@ -8,6 +8,6 @@ An entity that finds no free unit joins the queue. The lower `priority` number i
 
 With `balk_if` or `renege_after`, entities can leave without service by a second outgoing link, and the block needs that link. With `preempt` on, an entity can take a unit from the lowest-priority job in service when its own priority is strictly better. Preemption works only with `Seize Delay Release` and not on a resource set. The preempted block's `on_preempt` decides whether the job resumes or restarts.
 
-A failure or a shift end never interrupts a job in service. The unit goes out of service when the job frees it. A `setup` time is charged after the seize when the setup key differs from the previous job's at this block. The first job pays none unless `initial_key` is set.
+A shift end never interrupts a job in service, and a failure only when its `interrupt` is `leave` or `hold`. Otherwise the unit goes out of service when the job frees it. A `setup` time is charged before the service when the setup key differs from the previous job's at this block. It follows the seize, if any: a `Delay` charges it too. The first job pays none unless `initial_key` is set.
 
 A finite `queue_capacity` or a full downstream space makes a finished part keep its machine until it is accepted. The `resource_summary` frame reports utilization and queue length. The `queue_summary` frame has a row for the block when it declares balking, reneging or preemption.

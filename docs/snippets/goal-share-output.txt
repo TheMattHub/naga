@@ -1,6 +1,6 @@
 $ naga run model.json --player queue.html
 player: 1,522 events recorded, the whole run; page 0.4 MB
-exit code 0; queue.html is 433 KB
+exit code 0; queue.html is 436 KB
 loads a script from elsewhere: False
 has a content-security-policy: True
 shows the resource name: True

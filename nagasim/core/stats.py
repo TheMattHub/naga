@@ -9,6 +9,7 @@ from __future__ import annotations
 from array import array
 from dataclasses import dataclass, field
 from functools import lru_cache
+import math
 
 import numpy as np
 # scipy.stats is imported where it is used: it costs about 1.5 s and most commands never need it (D1228).
@@ -17,7 +18,8 @@ from nagasim.core.sim_classes import Entity, EntityRecord
 
 __all__ = ["TimeWeighted", "Tally", "Counter", "UserStat", "USER_STAT_KINDS", "RECORD_KINDS", "ci95",
            "paired_diff_ci", "welch_diff_ci", "wilson_interval", "quantile_interval", "EntityTypeStats",
-           "DueDateStats", "FloatSeries", "account_and_retain", "account_due_date", "created_in_window"]
+           "DueDateStats", "FloatSeries", "StationStats", "account_and_retain", "account_due_date",
+           "created_in_window"]
 
 
 def created_in_window(entity, warmup: float) -> bool:
@@ -258,6 +260,23 @@ class FloatSeries:
         return f"FloatSeries({list(self._data)!r})"
 
 
+class StationStats:
+    """The main unit of a seize together, a test station (D1983, D1984): `working` is its
+    units in a PROCESS service of the job holding the group (time-weighted; occupied is the
+    resource's own `busy`), `waits` the time from the group's grant to the job's first seize
+    after it, the wait for the operator."""
+
+    __slots__ = ("working", "waits")
+
+    def __init__(self, t: float):
+        self.working = TimeWeighted(t)
+        self.waits = Tally()
+
+    def reset(self, t: float) -> None:
+        self.working.reset(t)
+        self.waits.reset()
+
+
 @dataclass
 class EntityTypeStats:
     """Streaming per-entity-type accumulator (ROADMAP 2.5, DEVLOG #62).
@@ -418,6 +437,17 @@ def _t_quantile(confidence: float, dof: int) -> float:
     """
     from scipy import stats as _sp_stats
     return float(_sp_stats.t.ppf(0.5 + confidence / 2.0, dof))
+
+
+def replications_for(half_width: float, n: int, target: float) -> int:
+    """Replications for a half-width of *target*, given *half_width* from *n* replications.
+
+    ``n * (h / target)**2`` is exactly ``(t * s / target)**2`` with t at n - 1 degrees of
+    freedom (Law's two-pass rule, ch. 9): the one rule behind the `naga run` hint, the
+    comparison's "Replications Needed", `run_until_precision` and the study's top-up (D2083).
+    Each caller keeps its own target, floor, cap and zero rule, and guards ``target > 0``.
+    """
+    return math.ceil(n * (half_width / target) ** 2)
 
 
 def ci95(values, confidence: float = 0.95, *, nonneg: bool = False) -> dict[str, float]:

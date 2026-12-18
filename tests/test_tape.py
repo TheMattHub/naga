@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from nagasim import api
-from nagasim.core import tape, trace as trace_module
+from nagasim.core import cranes as cranes_module, tape, trace as trace_module
 from nagasim.core.network import GRID_CELL_M, build_network, near_neighbours, point_on_path
 from nagasim.core.playback import Timeline
 from nagasim.core.schema import load_layout
@@ -49,12 +49,22 @@ def assert_tape_equals_timeline(layout: dict, events, run: dict, picks: int = 40
     floor = scene["view"] == "layout"
     network = build_network(layout.get("network"))
     reference = Timeline(events)
+    # #2339: on the floor a crane lift is drawn as the editor draws it (`TapeWriter._lifted`): the
+    # load sits in its source row until the grab, on the hook, then in its target row. The Timeline
+    # holds it in transit with no path, so the lifted entities are judged by that rule, not the line.
+    cranes = [c for c in layout.get("cranes") or [] if c.get("serves")] if floor else []
+    lifts = [lift for found in cranes_module.lifts(events, cranes).values() for lift in found] if cranes else []
+    crane_index = {crane["name"]: i for i, crane in enumerate(cranes)}     # `cr` lists the hooks in this order
     indices = random.Random(0).sample(range(len(times)), min(picks, len(times)))
     assert indices != sorted(indices) or len(indices) < 3
     for k in indices:
         t, frame = times[k], frames[k]
         state = reference.state_at(t)
         where = f"sample {k} (t = {t})"
+        lifted = {lift.entity_id: lift for lift in lifts if min(lift.t0, lift.s0) <= t < max(lift.t1, lift.s1)}
+        touched = {name for lift in lifted.values() for name in (lift.src, lift.dst)}
+        seen = {entity: [] for entity in lifted}     # where each lifted load is drawn
+        shown = {}                                   # block: the ids its waiting row draws
         assert frame["n"] == [state["counts"].get(name, 0) for name in names], where
         assert frame["s"] == [state["in_service"].get(name, 0) for name in names], where
         assert frame["k"] == [reference.created_until(t), reference.disposed_until(t)], where
@@ -67,7 +77,17 @@ def assert_tape_equals_timeline(layout: dict, events, run: dict, picks: int = 40
             assert frame["n"][index] - frame["s"][index] == len(waiting), (where, name)
             row = frame.get("q", {}).get(str(index), [[], []])
             types = [scene["types"][i]["name"] for i in row[0]]
-            assert types == [state["entities"][e][1].upper() for e in waiting[:tape.ROW]], where
+            if name in touched:     # the other loads keep their order; a lifted one only in its lift's rows
+                drawn = shown[name] = frame.get("qi", {}).get(str(index), [[], []])[0]
+                for entity in drawn:
+                    if entity in lifted:
+                        seen[entity].append(name)
+                        assert name in (lifted[entity].src, lifted[entity].dst), (where, name, entity)
+                others = [e for e in drawn if e not in lifted]
+                assert others == [e for e in waiting if e not in lifted][:len(others)], (where, name)
+                assert len(drawn) >= min(len(waiting), tape.ROW) - len(lifted), (where, name)
+            else:
+                assert types == [state["entities"][e][1].upper() for e in waiting[:tape.ROW]], where
             assert len(row[1]) == min(frame["s"][index], tape.ROW), (where, name)
         levels = {scene["levels"][int(index)]["name"]: value
                   for index, value in frame.get("lv", {}).items()}
@@ -77,6 +97,12 @@ def assert_tape_equals_timeline(layout: dict, events, run: dict, picks: int = 40
         if not floor:
             assert tokens == len(state["in_transit"]), where
         for entity, kind, x, y in frame.get("tok", []):
+            if entity in lifted:        # on a hook, the hook of the crane carrying it
+                seen[entity].append("hook")
+                hook = frame["cr"][crane_index[lifted[entity].crane]]
+                assert scene["types"][kind]["name"] == lifted[entity].e_type.upper(), where
+                assert [x, y] == hook[2:4] and hook[4] == 1, (where, entity)
+                continue
             source, target, progress, e_type, path, _branch = state["in_transit"][entity]
             assert scene["types"][kind]["name"] == e_type.upper(), where
             path = [node for node in path if network.has(node)]
@@ -88,6 +114,19 @@ def assert_tape_equals_timeline(layout: dict, events, run: dict, picks: int = 40
                 share = min(max(progress, 0.0), 1.0)
                 want = (x0 + (x1 - x0) * share, y0 + (y1 - y0) * share)
             assert [x, y] == pytest.approx(want, abs=2e-3), (where, entity)
+        for entity, lift in lifted.items():     # the phase decides where the load is drawn, once
+            u = (t - lift.s0) / max(lift.s1 - lift.s0, 1e-12)
+            if u < cranes_module.GRAB:          # in its source row (none: it rode a carrier in)
+                place = lift.src if lift.src_slot is not None else None
+            elif u >= cranes_module.LAND:
+                place = lift.dst
+            else:
+                place = "hook"
+            # Absent only where a cap hides it: a full row (ROW), or tokens over the frame's cap (tokx).
+            hidden = (place is None or (place == "hook" and frame.get("tokx", 0) > 0)
+                      or (place in shown and len(shown[place]) >= tape.ROW))
+            assert seen[entity] == ([place] if place is not None else []) or (hidden and not seen[entity]), \
+                (where, entity, u, seen[entity])
         if k > 0 and "mvx" not in frame:        # the moves of the step, as the scene names them
             want = [[e_type.upper(), source, target, when]
                     for entity, e_type, source, target, when, _branch

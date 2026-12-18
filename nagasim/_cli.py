@@ -13,8 +13,8 @@ from nagasim.examples import model_path
 
 __all__ = ["setup_cli", "add_model_argument", "add_logic_argument", "logic_import_error",
            "add_controllers_argument", "load_controllers", "CONTROLLERS_NAME", "load_policies", "POLICIES_NAME",
-           "add_max_events_argument", "recording_line", "add_window_arguments", "window_of",
-           "player_recorder", "cap_before_window"]
+           "add_max_events_argument", "recording_line", "add_window_arguments", "window_of", "player_options",
+           "player_recorder", "cap_before_window", "cap_line"]
 
 
 def setup_cli(level=logging.WARNING) -> None:
@@ -150,15 +150,16 @@ def _max_events(value: str) -> int:
     return number
 
 
-def add_max_events_argument(parser) -> None:
+def add_max_events_argument(parser, goes_with: str = "--player") -> None:
     """`--max-events N` for a command that writes a player (D1888): the recording's cap, in the
-    film's range (`trace.MAX_EVENTS_RANGE`); argparse refuses a number outside it (exit code 2)."""
+    film's range (`trace.MAX_EVENTS_RANGE`); argparse refuses a number outside it (exit code 2).
+    *goes_with* names the flags it needs in the help (`naga run` also takes `--export gltf`)."""
     from nagasim.core import trace
 
     low, high = trace.MAX_EVENTS_RANGE
     parser.add_argument("--max-events", type=_max_events, default=None, metavar="N",
-                        help=f"with --player: record up to N events ({low:,} to {high:,}, default "
-                             f"{low:,}); a longer recording makes a larger page")
+                        help=f"with {goes_with}: record up to N events ({low:,} to {high:,}, default "
+                             f"{low:,}); a longer recording makes a larger {_written(goes_with)}")
 
 
 def recording_line(recordings: dict, path, unit: str | None = None) -> str:
@@ -183,14 +184,21 @@ def recording_line(recordings: dict, path, unit: str | None = None) -> str:
     return f"player: {events:,} events recorded, {held}; page {size:.1f} MB"
 
 
-def add_window_arguments(parser) -> None:
+def add_window_arguments(parser, goes_with: str = "--player") -> None:
     """`--from T --to T2` for a command that writes a player (D1900): the page shows only that part
-    of the run, every sample inside it; the run and its results are whole."""
+    of the run, every sample inside it; the run and its results are whole. *goes_with* names the
+    flags they need in the help (`naga run` also takes `--export gltf`)."""
     parser.add_argument("--from", dest="window_from", type=float, default=None, metavar="T",
-                        help="with --player: the page starts at model time T (in the model's base "
-                             "time unit); the run and its results are the whole run's")
+                        help=f"with {goes_with}: the {_written(goes_with)} starts at model time T (in the "
+                             "model's base time unit); the run and its results are the whole run's")
     parser.add_argument("--to", dest="window_to", type=float, default=None, metavar="T2",
-                        help="with --player: the page ends at model time T2 (default: the run's end)")
+                        help=f"with {goes_with}: the {_written(goes_with)} ends at model time T2 (default: "
+                             "the run's end)")
+
+
+def _written(goes_with: str) -> str:
+    # The help's noun: a player alone writes a page, `--export gltf` a file too.
+    return "page" if goes_with == "--player" else "page or file"
 
 
 def window_of(args, run_end: float | None) -> tuple[float, float | None] | None:
@@ -209,6 +217,39 @@ def window_of(args, run_end: float | None) -> tuple[float, float | None] | None:
     if run_end and end is not None and end > run_end:
         raise ValueError(f"--to: {end:g} is past the run's end at {run_end:g}")
     return start, end
+
+
+def cap_line(recorder, unit: str | None = None, command: bool = True) -> str | None:
+    """The sentence for a file written from a recording that reached its cap, else None (final
+    review M2): the cap, the time of its last kept event and, for a *command*, the `--max-events`
+    that raises it (an agent tool has no such flag)."""
+    if not getattr(recorder, "truncated", False):
+        return None
+    from nagasim.core.trace import MAX_EVENTS_RANGE
+
+    events = getattr(recorder, "events", None)
+    at = f" at t = {events[-1].t:g}{f' {unit}' if unit else ''}" if events else ""
+    raise_it = f"; raise --max-events (up to {MAX_EVENTS_RANGE[1]:,}) to record more" if command else ""
+    return f"The recording reached its cap of {recorder.max_events:,} events{at}{raise_it}."
+
+
+def player_options(args, has_player: bool, run_end, has_gltf: bool = False) -> tuple[tuple[float, float | None] | None, str | None]:
+    """`(window, problem)`: what `--max-events`, `--from`, `--to` and `--asked` need of
+    `--player`, checked before any run. *problem* is the line to print (exit code 2), else None;
+    *run_end* is called, only when a window was asked for, and gives the run's end or None."""
+    for flag, value in (("--max-events", args.max_events), ("--from", args.window_from),
+                        ("--to", args.window_to)):
+        if value is not None and not (has_player or has_gltf):
+            return None, f"{flag}: it sets the player's recording: pass --player PATH (or --export gltf:PATH) too"
+    window = None
+    if args.window_from is not None or args.window_to is not None:
+        try:
+            window = window_of(args, run_end())
+        except ValueError as exc:
+            return None, str(exc)
+    if args.asked and not has_player:
+        return None, "--asked: it feeds a player's trust card: pass --player PATH too"
+    return window, None
 
 
 def player_recorder(layout, max_events: int | None, window):

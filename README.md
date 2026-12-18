@@ -67,7 +67,7 @@ same file gives the same answer from the command line, Python or an agent.
   `naga export --python` to turn any model into that code.
 - **Outputs**: pandas frames, Excel, CSV, JSON, a self-contained HTML report, a recorded run to
   replay, and a viewer in which the engine itself runs in a browser.
-- **Agent tools**: 108 tools over MCP to build, validate, run, debug and analyse a model.
+- **Agent tools**: 97 tools over MCP to build, validate, run, debug and analyse a model.
 
 ## Quick start
 
@@ -117,8 +117,8 @@ hand; the `$schema` line gives completion in an editor that reads JSON Schema:
 
 ```json
 {
-  "$schema": "https://thematthub.github.io/naga/schema/model-v33.json",
-  "schema_version": 33,
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
+  "schema_version": 34,
   "blocks": [
     {
       "name": "create_1",
@@ -180,7 +180,7 @@ runs the submodels, the product's artwork is not included here.
 
 ## Use with an agent
 
-The engine ships 108 tools an agent can call to build, validate, run, debug and analyse a model, and two
+The engine ships 97 tools an agent can call to build, validate, run, debug and analyse a model, and two
 ways to offer them. An assistant's first step is the same on both: `naga skill` prints where the
 study guide is, and the guide's protocol starts with `study_start`.
 
@@ -268,7 +268,8 @@ pip install -e ".[plan,ml,sql,plot]" -r requirements-dev.txt
 python -m pytest -q -n auto
 ```
 
-Python 3.11 or later. The engine depends on SimPy, NumPy, pandas, SciPy and openpyxl; everything
+Python 3.11 or later. The engine depends on SimPy, NumPy, pandas, SciPy, openpyxl and analytic-models (the closed forms
+its known-answer checks use); everything
 else is optional and imported only where it is used. The documentation's sources are in `docs/`
 (`pip install -r requirements-docs.txt`, then `python -m mkdocs serve`).
 

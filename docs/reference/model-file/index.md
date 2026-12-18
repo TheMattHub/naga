@@ -30,6 +30,7 @@ One page per top-level key of the model file, from the published JSON Schema (`n
 | [`pallet_patterns`](pallet_patterns.md) | a list of `pallet_pattern` entries | Pallet patterns: the pallet, the item, layer layouts and how they stack, and the limits that close a pallet; named by a carrier BATCH's `pattern`. |
 | [`zones`](zones.md) | a list of `zone` entries | Safety zones: a network node and a radius that a MOTION block's or a tending group's `zone.name` binds to; a worker inside slows the robot to its collaborative speed. |
 | [`chargers`](chargers.md) | a list of `charger` entries | Chargers and battery-swap stations at network nodes, used by fleets that declare a `battery`. |
+| [`storage`](storage.md) | a list of `aisle` entries | Storage aisles: a rack of bays, levels and slots served by one crane fleet between an input/output node and the rack node, with the storage rule that picks a slot. |
 | [`auxiliaries`](auxiliaries.md) | a list of `auxiliary` entries | Named expressions read by AUX("name"), evaluated on read. |
 | [`delays`](delays.md) | a list of `delay` entries | Delays read by DELAY("name"): input, delay time, kind and order. |
 | [`subscripts`](subscripts.md) | a list of `subscript` entries | Dimensions: a record with "dims" is flattened into one record per element. |

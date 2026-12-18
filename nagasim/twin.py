@@ -39,12 +39,8 @@ import hashlib
 import json
 import logging
 import math
-import os
-import re
-import sys
 import threading
 import time
-import uuid
 from pathlib import Path
 
 from nagasim import netguard, pagetext, plant, readers, score
@@ -52,8 +48,11 @@ from nagasim import refit as refits
 from nagasim.core import initial_state
 from nagasim.core.playback import Timeline, resource_rows
 from nagasim.core.problems import Problem, problem
+from nagasim.fileio import parse_interval, write_json, write_text
 from nagasim.live import SKEW_SECONDS, Changes, iso
 from nagasim.sources import ReadError
+from nagasim.twinio import (FORMAT, HISTORY_FILE, KIND, LIMITS, RESULT_FILE, make_record,
+                            num, read_doc, reading, sound)
 
 __all__ = ["FORMAT", "KIND", "LIMITS", "RESULT_FILE", "HISTORY_FILE", "Cycle", "PlantSource",
            "LogFeed", "loop", "parse_interval", "read_result", "write_json", "write_text",
@@ -61,96 +60,8 @@ __all__ = ["FORMAT", "KIND", "LIMITS", "RESULT_FILE", "HISTORY_FILE", "Cycle", "
 
 log = logging.getLogger(__name__)
 
-FORMAT = 1
-KIND = "naga-twin"
-RESULT_FILE = "twin.json"
-HISTORY_FILE = "twin_history.json"
-# Ceilings (D274). The caller's flags move a value under its ceiling; a model, a mapping,
-# a log or a tool moves none.
-LIMITS = {
-    "replications": 1000,           # of one forecast
-    "every": 1.0,                   # seconds: the shortest cadence
-    "forecasts": 50,                # records kept in the history
-    "times": 6,                     # stated times of one forecast
-    "series": 50,                   # compared series of one forecast
-    "kpis": 200,                    # end-of-horizon rows of one forecast
-    "comparison": 100,              # rows of one result
-    "problems": 100,                # of one result
-    "names": 2000,                  # entries of one table of the view
-    "pulls": 50,                    # of one source in one step, 1000 events each
-    "result_bytes": 2 * 2 ** 20,    # one result file
-    "history_bytes": 8 * 2 ** 20,   # the history file: 50 records of 300 points and 200 KPIs
-}
-# What 7.11 observes without inference (D269), and what a plant counter counts (D290): the
-# series a forecast is compared on.
-_COMPARED = re.compile(r"^(system/WIP|resource/.+/in_service|level/.+|block/.+/out)$")
 _PULL = 1000                        # events of one pull of a source
 _HELD = 100_000                     # mapped events kept for `PlantSource.take`
-_INTERVAL = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([smhd])?\s*$")
-
-
-def parse_interval(text) -> float:
-    """"15m" / "2h" / "90" (seconds) -> seconds."""
-    match = _INTERVAL.match(str(text))
-    if not match:
-        raise ValueError(f"'{text}' is not an interval; write 30s, 15m, 2h or 1d")
-    return float(match.group(1)) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[match.group(2) or "s"]
-
-
-def _num(value):
-    """A finite number, or None: a result is valid JSON whatever a forecast holds."""
-    ok = isinstance(value, (int, float)) and abs(value) <= sys.float_info.max  # an int may be
-    return float(value) if ok else None                     # too large for a float (#373)
-
-
-# ---------------------------------------------------------------- files
-def write_json(path, data) -> None:
-    """*data* as the whole content of *path*, or the file as it was (`write_text`)."""
-    try:
-        text = json.dumps(data, allow_nan=False)
-    except (ValueError, TypeError) as exc:
-        log.warning("twin: %s could not be written: %r", Path(path).name, exc)
-        raise OSError(type(exc).__name__) from None
-    write_text(path, text)
-
-
-def write_text(path, text: str, *, level: int = logging.WARNING) -> None:
-    """*text* as the whole content of *path*, or the file as it was: written beside it and
-    moved over it, so a reader never sees a part (D267). Raises OSError naming the class
-    of what went wrong (it may end in a result, D216); the exception itself is logged, at
-    *level* (a caller that has said a refusal already logs its repeats lower)."""
-    path = Path(path)
-    # A name of this write's own, opened only if new: a second writer on the directory, or
-    # what a crashed one left, is never opened. Default permissions (not `mkstemp`'s 600):
-    # the reader may be another account's monitor.
-    temporary = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        # The same bytes on every system (a page pins its script by hash).
-        with open(temporary, "x", encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, path)
-    except (OSError, ValueError) as exc:
-        log.log(level, "twin: %s could not be written: %r", path.name, exc)
-        try:
-            temporary.unlink()
-        except OSError:
-            pass
-        raise OSError(type(exc).__name__) from None
-
-
-def _read(path, kind: str, ceiling: int):
-    """The document in *path* when it is one of ours and under its bound, else None."""
-    # The one checked reader (D790): a plain file judged on the opened handle, so a FIFO,
-    # device or link is not read, and bounded by the bytes read (#522).
-    try:
-        doc = json.loads(netguard.read_caller_file(path, max_bytes=ceiling))
-    except (netguard.FileRefused, ValueError, RecursionError):
-        return None
-    return doc if isinstance(doc, dict) and doc.get("format") == FORMAT \
-        and doc.get("kind") == kind else None
 
 
 def read_result(directory) -> tuple:
@@ -186,7 +97,8 @@ def read_result(directory) -> tuple:
     'E_TWIN_RESULT'
     """
     # A network path is a connection (`FileSink` refuses it the same way, #523).
-    doc = None if netguard.is_unc_path(str(directory)) else         _read(Path(directory) / RESULT_FILE, KIND, LIMITS["result_bytes"])
+    doc = None if netguard.is_unc_path(str(directory)) else \
+        read_doc(Path(directory) / RESULT_FILE, KIND, LIMITS["result_bytes"])
     if doc is None:
         return None, [problem("E_TWIN_RESULT", "no twin result of format 1 can be read there "
                               "(none yet, over the size bound, or another file)", "/",
@@ -247,69 +159,6 @@ def forecast_from_state(model, *, horizon, replications, seed, workers, should_s
                              bind_data=False, base_dir=base_dir, should_stop=should_stop)
 
 
-def _record(pending: dict, result) -> tuple:
-    """(the stored record of a finished forecast, whether something was cut). The frames
-    are read through `to_dict` only, so this module needs no pandas."""
-    rows = result.kpis.to_dict(orient="records")
-    # What a person reads first, first: the cut then falls on the long tail.
-    rows.sort(key=lambda r: not str(r["KPI"]).startswith(("system/", "user/")))
-    kpis = [{"kpi": str(r["KPI"]), "mean": _num(r["Mean"]), "lb": _num(r["LB"]),
-             "ub": _num(r["UB"]), "q05": _num(r["Q05"]), "q95": _num(r["Q95"]),
-             "n": int(r["N"])} for r in rows[:LIMITS["kpis"]]]
-    series: dict[str, list] = {}
-    for row in result.bands.to_dict(orient="records"):
-        if _COMPARED.match(str(row["Series"])):
-            series.setdefault(str(row["Series"]), []).append(row)
-    start, points = pending["from"], []
-    for name in sorted(series)[:LIMITS["series"]]:
-        taken = set()
-        for index in range(1, LIMITS["times"] + 1):
-            wanted = start + pending["horizon"] * index / LIMITS["times"]
-            row = min(series[name], key=lambda r: abs(r["Time"] - wanted))
-            if row["Time"] > start and row["Time"] not in taken:
-                taken.add(row["Time"])
-                points.append({"series": name, "at": float(row["Time"]), "mean": _num(row["Mean"]),
-                               "q05": _num(row["Q05"]), "q95": _num(row["Q95"]),
-                               "observed": None, "observed_at": None})
-    cut = len(rows) > LIMITS["kpis"] or len(series) > LIMITS["series"]
-    return {**pending, "kpis": kpis, "points": points}, cut
-
-
-def _sound(record) -> bool:
-    """Whether a record read back from the history file is one `_compare` can walk: the
-    file is this module's own, and still only known to be format 1."""
-    def number_or_none(value) -> bool:
-        return value is None or _num(value) is not None
-    return (isinstance(record, dict) and _num(record.get("horizon")) is not None
-            and isinstance(record.get("state"), str) and isinstance(record.get("points"), list)
-            and all(isinstance(p, dict) and _num(p.get("at")) is not None
-                    and isinstance(p.get("series"), str)
-                    # Every key the walkers index: a point with one missing is not walked.
-                    and all(k in p and number_or_none(p[k])
-                            for k in ("observed", "observed_at", "q05", "q95", "mean"))
-                    for p in record["points"]))
-
-
-def _reading(record: dict, series: str, seen: dict):
-    """What *seen* gives a stated point of *series* of *record*: the value; None when the
-    series is not observed now; False for a running total that cannot be compared (D290:
-    it lost count since the forecast started, was first seen after it, or is another
-    mapper's count: a twin started again with no last reading to go on from counts from 0
-    again, D378). A total is read as its
-    increase since the forecast's start, and only under the marker that start was taken
-    under, whole: when the count began and how often it was lost."""
-    value = _num((seen.get("observed") or {}).get(series))
-    cumulative = seen.get("cumulative") or {}
-    if value is None or series not in cumulative:
-        return value
-    base = record.get("base") if isinstance(record.get("base"), dict) else {}
-    start = base.get(series)
-    if not (isinstance(start, list) and len(start) == 2 and _num(start[0]) is not None
-            and start[1] == cumulative[series]):
-        return False
-    return value - start[0]
-
-
 def _stored(found: Problem) -> dict:
     """A problem as a result stores it: its dict, and the fields its plain line is filled
     from when it has any (D1332), so a screen reading the file words it as the editor does."""
@@ -328,7 +177,7 @@ class Cycle:
         if not (isinstance(horizon, (int, float)) and math.isfinite(horizon) and horizon > 0):
             raise ValueError("a twin needs a positive forecast horizon")
         # The alerts' limits are the caller's (D721): a model, a mapping or a file sets none.
-        if not (_num(alert_k) is not None and alert_k >= 0 and _num(alert_h) is not None
+        if not (num(alert_k) is not None and alert_k >= 0 and num(alert_h) is not None
                 and alert_h > 0):
             raise ValueError("an alert needs k >= 0 and h > 0")
         if refit is not None and (advisor is None or not alert_k > 0):
@@ -367,11 +216,11 @@ class Cycle:
         # What recommends (7.15): candidates compared after each forecast, never in the
         # history or the rolling score (D301). None: this twin recommends nothing.
         self._advisor = advisor
-        history = None if self.out_dir is None else _read(
+        history = None if self.out_dir is None else read_doc(
             self.out_dir / HISTORY_FILE, KIND + "-history", LIMITS["history_bytes"])
         found = history.get("forecasts") if history else None
         found = found if isinstance(found, list) else []
-        self._history: list = [r for r in found if _sound(r)][-LIMITS["forecasts"]:]
+        self._history: list = [r for r in found if sound(r)][-LIMITS["forecasts"]:]
         # The refit (D740) and the layer a reply adopted (D741): judged whole, as the score.
         self._refit, self._layer = refit, None
         self._refused: set = set()          # ids of taken refits the file does not allow
@@ -425,7 +274,7 @@ class Cycle:
         # is continued is one horizon old: no increase is read over more than that. The
         # file is data: the source judges each entry, and one it refuses is no reading.
         carry = getattr(source, "carry", None)
-        last = None if carry is None or self.out_dir is None else _read(
+        last = None if carry is None or self.out_dir is None else read_doc(
             self.out_dir / RESULT_FILE, KIND, LIMITS["result_bytes"])
         if (last is not None and isinstance(last.get("model"), dict)
                 and last["model"].get("hash") == getattr(source, "model_hash", None)):
@@ -562,7 +411,7 @@ class Cycle:
         # showed now, and how often it had lost count by now.
         base = {series: [float(seen["observed"][series]), marker]
                 for series, marker in (seen.get("cumulative") or {}).items()
-                if _num((seen.get("observed") or {}).get(series)) is not None}
+                if num((seen.get("observed") or {}).get(series)) is not None}
         if base:
             pending["base"] = base
         if self._layer is not None:
@@ -640,7 +489,7 @@ class Cycle:
             self._no_set()
             return []
         try:
-            record, cut = _record(pending, result)
+            record, cut = make_record(pending, result)
             record["score"] = score.of(record)      # nothing yet: its points lie ahead
             advise = getattr(self.source, "advise", None)
             self._advice = advise(result, model) if advise is not None else None
@@ -754,7 +603,7 @@ class Cycle:
                 if point["observed"] is not None or point.get("missed") or point["at"] > now:
                     continue
                 overdue = now - point["at"] > late
-                value = None if overdue else _reading(record, point["series"], seen)
+                value = None if overdue else reading(record, point["series"], seen)
                 if overdue:
                     point["missed"] = True
                 elif value is None:
@@ -905,7 +754,7 @@ class LogFeed:
         for index, line in enumerate(o for o in observations if isinstance(o, dict)):
             stamps = [line.get(k) for k in ("source_time", "received")] if "key" in line else []
             # A hole keeps its place: it has the time of what came before it.
-            last = next((float(v) for v in stamps if _num(v) is not None), last)
+            last = next((float(v) for v in stamps if num(v) is not None), last)
             timed.append((last, index, line))
         timed.sort(key=lambda entry: entry[:2])
         self._times = [entry[0] for entry in timed]
@@ -927,7 +776,7 @@ class LogFeed:
         mine = [line for line in self._lines[since:until] if line.get("source") == source]
         events = tuple(line for line in mine if "key" in line)
         holes = [line for line in mine if "key" not in line]
-        lost = sum(int(h["lost"]) for h in holes if _num(h.get("lost")) is not None)
+        lost = sum(int(h["lost"]) for h in holes if num(h.get("lost")) is not None)
         gap = any(h.get("gap") for h in holes)
         # #1906: a break with no word of the source after it (up to the playback, whatever this
         # pull's cursor) is a connection that was lost there: down from that instant, as a live

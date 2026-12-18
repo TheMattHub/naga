@@ -10,6 +10,7 @@ import pytest
 
 from nagasim import api, experiments
 from nagasim.core import schema, submodels
+from nagasim.core.submodels import SubmodelError
 from nagasim.core.document import ModelDocument
 from nagasim.core.playback import Timeline, visible_name
 from nagasim.core.quantities import fill_units
@@ -1269,3 +1270,36 @@ def test_a_blockless_definition_owns_resources_and_fleets_named_under_scoped():
     assert {f["name"]: f["count"] for f in flat["fleets"]} == {"a/Tugs": 2, "b/Tugs": 5}
     assert {f["name"]: f["resources"] for f in flat["failures"]} == {
         "sick": ["Crew"], "a/sick": ["a/Crew"], "b/sick": ["b/Crew"]}
+
+
+def _timed_cell():
+    return definition([block("in", "SUB_ENTRY", port="in"),
+                       block("work", "DELAY", distribution="CustomExpression",
+                             dist_params={"expression": "per_line * 2"}),
+                       block("out", "SUB_EXIT", port="out")],
+                      [link("in", "work"), link("work", "out")],
+                      [{"name": "per_line", "type": "time", "default": 0.5}])
+
+
+@pytest.mark.parametrize("argument, minutes", [(0.25, 0.5), ('TABLE("labour", "pick") / 60', 0.5)])
+def test_an_argument_may_read_the_models_tables(argument, minutes):
+    """D2112 (roadmap item D): an asset's time argument may be a labour element out of the model's
+    lookup table, which is fixed data: 15 s / 60 x 2 lines is half a minute, as the number is."""
+    doc = layout([block("create_1", "CREATE", distribution="Constant", dist_params={"value": 10},
+                        max_arrivals=3),
+                  block("cell", "SUBMODEL", definition="Cell", arguments={"per_line": argument}),
+                  block("dispose_1", "DISPOSE")],
+                 [link("create_1", "cell"), link("cell", "dispose_1")], {"Cell": _timed_cell()},
+                 tables=[{"name": "labour", "keys": ["pick"], "values": [15]}])
+    doc["simulation"]["time_limit"] = 100
+    results = api.run_model(doc, replications=1)
+    assert results["entity_summary"]["Avg Time"].iloc[0] == pytest.approx(minutes)
+
+
+def test_an_argument_that_needs_a_run_is_still_refused_by_name():
+    doc = layout([block("create_1", "CREATE"),
+                  block("cell", "SUBMODEL", definition="Cell", arguments={"per_line": 'LEVEL("tank")'}),
+                  block("dispose_1", "DISPOSE")],
+                 [link("create_1", "cell"), link("cell", "dispose_1")], {"Cell": _timed_cell()})
+    with pytest.raises(SubmodelError, match="no simulation context"):
+        submodels.flatten(doc)

@@ -28,19 +28,18 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy import stats as sp_stats
 
 from nagasim import api
 from nagasim._cli import (add_controllers_argument, add_max_events_argument, add_model_argument,
                           add_window_arguments, cap_before_window, load_controllers, load_policies,
                           player_recorder,
-                          recording_line, setup_cli, window_of)
+                          recording_line, setup_cli, player_options)
 from nagasim.core import layout_checks, schema
 from nagasim.core import loglevels
 from nagasim.core.control import is_factory
 from nagasim.core.export import CONTROLLER_STATE_KEY, PROBLEMS_KEY, concat_runs
 from nagasim.core.schema import ModelValidationError
-from nagasim.core.stats import ci95, paired_diff_ci, welch_diff_ci
+from nagasim.core.stats import ci95, paired_diff_ci, replications_for, welch_diff_ci
 from nagasim.results import Results
 from nagasim.runchecks import RunChecks
 
@@ -48,7 +47,7 @@ __all__ = ["BASELINE", "apply_overrides", "value_at", "list_override_paths", "ov
            "scenarios_of", "flatten_kpis", "needs_event_logs", "KPI_PREFIXES", "ExperimentResult",
            "run_scenarios", "what_if", "paired_until_clear", "statistic", "bootstrap_ci",
            "size_capacity", "SizingResult", "SIZING_COLS",
-           "record_scenarios",
+           "record_scenarios", "record_run",
            "run_until_precision", "suggest_warmup", "WarmupSuggestion", "COMPARISON_COLS", "main"]
 
 BASELINE = "Baseline"
@@ -160,7 +159,15 @@ _OBJECT_FRAMES = (("resource_summary", "Resource", "resource"),
                   ("agent_attributes", "Agent Attribute", "agent"),
                   # E7 (D1126): `slot/<block>/Overflows` and `.../Entered` -- nothing
                   # unless a block's queue_row gives slots.
-                  ("slot_summary", "Block", "slot"))
+                  ("slot_summary", "Block", "slot"),
+                  # The test plant (D1982-D1985): `wip/<type>/Avg Items` ("(all)" the total),
+                  # `station/<resource>/Working %`, `release/<create>/<type>/Target Met Day`;
+                  # each only for a model with the feature.
+                  ("wip_summary", "Entity Type", "wip"),
+                  ("station_summary", "Resource", "station"),
+                  ("release_summary", ("Source", "Entity Type"), "release"),
+                  # Plates (D1988): `plate/<dispatcher>/<area>/Peak Plates`.
+                  ("plate_summary", ("Dispatcher", "Area"), "plate"))
 # The first part of every `flatten_kpis` key.
 KPI_PREFIXES = ("system", "user", "plugin",
                 *dict.fromkeys(prefix for _f, _c, prefix in _OBJECT_FRAMES))
@@ -253,6 +260,20 @@ def flatten_kpis(results: dict) -> pd.DataFrame:
                 rows.append((run, f"plugin/{name}", float(value)))
 
     return pd.DataFrame(rows, columns=["Run", "KPI", "Value"])
+
+
+def kpi_table(results: dict, flat: pd.DataFrame | None = None) -> list[dict]:
+    """One row per KPI of *results*, the 95% interval over the runs written once: ``key``,
+    ``values`` (the runs' values), ``mean``, ``sd``, ``ci95`` (the half-width, NaN below two
+    finite values) and ``n`` (the finite values). `Results.kpis`, `Results.interval`,
+    `api.summary_rows` and `digest.digest` read it; *flat* is a `flatten_kpis` the caller has."""
+    flat = flatten_kpis(results) if flat is None else flat
+    rows = []
+    for key, grp in flat.groupby("KPI", sort=False):
+        st = ci95(grp["Value"].to_numpy(dtype=float))
+        rows.append({"key": key, "values": grp["Value"], "mean": st["mean"], "sd": st["sd"],
+                     "ci95": st["ub"] - st["mean"], "n": int(grp["Value"].map(math.isfinite).sum())})
+    return rows
 
 
 def headline_keys(means: dict) -> list[str]:
@@ -460,11 +481,10 @@ class ExperimentResult:
                 if scenario != baseline and np.isfinite(diff["lb"]) and np.isfinite(diff["ub"]):
                     half = (diff["ub"] - diff["lb"]) / 2
                     if not significant:
-                        # n x (half-width / |diff|)^2: the half-width shrinks as 1/sqrt(n)
-                        # (an estimate: the variance is the one seen so far).
+                        # target |diff|: a significance count, not a precision one (D2083)
                         needed = (MAX_REPLICATIONS_NEEDED if diff["mean"] == 0 else
                                   min(MAX_REPLICATIONS_NEEDED,
-                                      math.ceil(len(values) * (half / abs(diff["mean"])) ** 2)))
+                                      replications_for(half, len(values), abs(diff["mean"]))))
                     if self.crn and half > 0:
                         # Welch (what independent runs would have given) over paired.
                         welch = welch_diff_ci(values, base_values, confidence)
@@ -1110,6 +1130,32 @@ def record_scenarios(layout, result: ExperimentResult, *, run_length: float | No
     return recordings
 
 
+def record_run(model, *, seed: int = 0, logic=None, controllers: dict | None = None,
+               max_events: int | None = None, capped: bool = False,
+               series_floor: int | None = None):
+    """`(TraceRecorder, Results)`: replication 0 of one *model* (a path or a layout, as `run_model`
+    takes it) recorded; the one rule the product's film, hero, publish and client-package
+    recordings share.
+
+    *logic* and *controllers* are the caller's policies, as `run_model` takes them. Plain: the
+    standard recorder. *capped*: its cap is `trace.cap_for(model, max_events)` (twice the standard
+    with vehicle spacing; a layout, not a path). *series_floor*: the run samples at least that many
+    time-series points and keeps no per-event log (`log_level="series"`, D1395), for a reader of
+    the trace and the dashboard samples only."""
+    from nagasim.core.trace import TraceRecorder, cap_for
+
+    recorder = TraceRecorder(cap_for(model, max_events)) if capped else TraceRecorder()
+    run, kwargs = model, {}
+    if series_floor is not None:
+        sim = model.get("simulation") or {}
+        if int(sim.get("timeseries_points", 200) or 0) < series_floor:
+            run = {**model, "simulation": {**sim, "timeseries_points": series_floor}}
+        kwargs["log_level"] = "series"
+    results = api.run_model(run, replications=1, seed=seed, trace=recorder, logic=logic,
+                            controllers=controllers, **kwargs)
+    return recorder, results
+
+
 # ---------------------------------------------------------------- precision
 def _merge(a: dict, b: dict) -> Results:
     """*a*'s frames with *b*'s replications appended. A Results that keeps the level both ran at
@@ -1211,8 +1257,7 @@ def run_until_precision(layout, kpi: str, *, relative: float | None = 0.05,
         if should_stop is not None and should_stop():
             break
         # (t * s / h)^2, capped at doubling and at the replication budget
-        t = float(sp_stats.t.ppf(0.5 + confidence / 2.0, n - 1))
-        needed = int(math.ceil((t * stat["sd"] / target) ** 2))
+        needed = replications_for(half, n, target)
         nxt = min(max(needed, n + 1), 2 * n, max_replications)
         extra = api.run_model(base, replications=nxt - n, seed=seed + n, run_length=run_length,
                               warmup=warmup, workers=workers, on_progress=on_progress,
@@ -1415,28 +1460,19 @@ def main(argv=None) -> int:
     except ValueError as exc:
         print(f"--policies: {exc}")
         return 2
-    for flag, value in (("--max-events", args.max_events), ("--from", args.window_from),
-                        ("--to", args.window_to)):
-        if value is not None and not args.player:
-            print(f"{flag}: it sets the player's recording: pass --player PATH too")
-            return 2
-    window = None
-    if args.window_from is not None or args.window_to is not None:
+    def run_end():
         try:
             base = schema.load_layout(args.model)
-            run_end = float(_window(base, None, args.run_length, args.warmup)[1] or 0) or None
+            return float(_window(base, None, args.run_length, args.warmup)[1] or 0) or None
         except (ValueError, ModelValidationError):
-            run_end = None          # the study itself refuses it, in its own words
-        try:
-            window = window_of(args, run_end)
-        except ValueError as exc:
-            print(exc)
-            return 2
+            return None         # the study itself refuses it, in its own words
+
+    window, problem = player_options(args, bool(args.player), run_end)
+    if problem:
+        print(problem)
+        return 2
     asked = None
     if args.asked:
-        if not args.player:
-            print("--asked: it feeds a player's trust card: pass --player PATH too")
-            return 2
         try:            # read before the runs, so a refused file costs none
             asked = read_asked(args.asked)
         except netguard.GuardError as exc:

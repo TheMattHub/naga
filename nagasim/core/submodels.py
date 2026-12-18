@@ -57,7 +57,8 @@ Flattening rules, as built
    `BaseProcess.expression_scope` feeds to the expression engine. An argument
    given as a string is an EXPRESSION, evaluated ONCE here in the scope of the
    enclosing instance's own locals (so at the top level only numeric expressions
-   work -- there is no entity, no clock and no context at flatten time).
+   and the model's top-level tables work, `TABLE("labour", "pick")`, D2112 --
+   there is no entity, no clock and no other context at flatten time).
 
 6. `$` SCOPING. Resources, resource sets, schedules, levels, stores, signals
    and user statistics named inside a definition are GLOBAL by default: every instance
@@ -185,6 +186,13 @@ Flattening rules, as built
     template is consumed like a fleet's; `"node": "$bay"` binds it to the
     instance's own geometry node.
 
+    A STORAGE AISLE (D2116) clones like a charger, under `scoped.storage`; its `$` crane fleet
+    and stock level clone with it and its `$` nodes are the instance's. It is made, after the
+    instance's blocks, only for a crane the instance cloned (D2119): an aisle named `X {i}` once
+    per copy `k` of its `{i}` crane, with that copy's stock level, and none for a crane nothing
+    uses. A `{i}` entry in a section no `$` reaches (flows, fixed costs, conversions, chargers)
+    is refused (#2349).
+
     A MOTION PROFILE (D174) clones like a resource, its template left in
     place: reached by a block's `"profile": "$Arm"` or a template fleet's
     `"arm": "$Arm"`, with `scoped.motion_profiles` for its speeds.
@@ -218,7 +226,9 @@ Flattening rules, as built
     with no `{i}` in its names is OPTIONAL, its count 0 or 1. An instance's
     ports therefore depend on its arguments (`instance_ports`). A `$name` with
     no template of its own clones the template whose name holds `{i}` (`$Lane
-    7` clones `Lane {i}` with i = 7, D841); such a template is never live.
+    7` clones `Lane {i}` with i = 7, D841); such a template is never live. A
+    `scoped` entry whose name holds `{i}` overrides every copy, `{i}` in its
+    values read as the copy's number; it is never cloned on its own (#2347).
 """
 from __future__ import annotations
 
@@ -284,7 +294,7 @@ _BY_REFERENCE = ("populations", "agent_types", "resource_sets", "resources", "sc
                  "levels", "fleets", "variables", "auxiliaries", "delays", "motion_profiles",
                  "zones")
 # The sections a definition's `scoped` entry clones, in this order: the flattened record order.
-_SCOPED_ORDER = ("levels", "flows", "fixed_costs", "conversions", "chargers", "zones",
+_SCOPED_ORDER = ("levels", "flows", "fixed_costs", "conversions", "chargers", "zones", "storage",
                  "variables", "auxiliaries", "delays", "agent_types", "populations")
 # Records whose expressions read the instance's parameters by name: a clone carries them as
 # `locals` (a level only when its `initial` is an expression). The published schema declares
@@ -560,7 +570,43 @@ def stamp(definition: dict, locals_: dict, problems: list | None = None) -> tupl
     stamped = [dict(b, params=_splice(b["params"], locals_, problems))
                if isinstance(b, dict) and has_repeat_item(b.get("params")) else b
                for b in stamped]
-    return stamped, emit(links, link_group)
+    stamped_links = emit(links, link_group)
+    _check_dropped_outlets(stamped, links, stamped_links, member, counts, problems)
+    return stamped, stamped_links
+
+
+def _check_dropped_outlets(blocks, links, stamped_links, member, counts, problems) -> None:
+    """W_REPEAT_DECIDE_OUTLETS, count half (#2323, D2085): a group dropped here (count 0) took
+    an outlet of a Condition DECIDE, and what is left is not one outlet per condition plus the
+    ELSE, so the outlets after it changed branch. The contiguity half is definition time
+    (`schema.submodels._check_repeat_decides`). A DECIDE inside a repeat group is skipped:
+    its copies are renamed and their outlets move with them."""
+    dropped = {name for name, group in member.items() if counts[group] == 0}
+    if not dropped:
+        return
+    for block in blocks:
+        if not isinstance(block, dict) or str(block.get("type", "")).upper() != "DECIDE":
+            continue
+        params = block.get("params") or {}
+        name = block.get("name")
+        if params.get("mode", "Chance") != "Condition" or name in member:
+            continue
+        conditions = params.get("conditions")
+        if not isinstance(conditions, list):
+            continue
+        lost = [str(k.get("target")) for k in links
+                if isinstance(k, dict) and k.get("source") == name and k.get("target") in dropped]
+        left = sum(1 for k in stamped_links if isinstance(k, dict) and k.get("source") == name
+                   and not k.get("source_port"))
+        if lost and left != len(conditions) + 1:
+            problems.append(problem(
+                "W_REPEAT_DECIDE_OUTLETS",
+                f"DECIDE '{name}' lost outlet {', '.join(lost)} with its repeat group and keeps "
+                f"{left} for {len(conditions)} conditions, so its later branches moved",
+                block=name,
+                hint="give the dropped outlet an alternative group listed beside it",
+                fields={"case": "dropped", "block": name, "lost": ", ".join(lost),
+                        "left": left, "conditions": len(conditions)}))
 
 
 def instance_locals(definition: dict, arguments: dict | None,
@@ -726,9 +772,26 @@ def flatten(layout: dict) -> dict:
     return _Flattener(layout).run()
 
 
+class _FlattenContext:
+    """What an argument may read while the model is flattened (D2112): the model's top-level
+    lookup tables, which are fixed data, so a labour-time argument can be `TABLE("labour", "pick")`.
+    Anything that needs a run (a clock, a level, a series) is still refused by name."""
+
+    def __init__(self, layout: dict):
+        from nagasim.core.tables import build_tables
+        try:
+            self.tables = build_tables(layout.get("tables"))
+        except (TypeError, ValueError, KeyError):     # a faulty table has its own validation error
+            self.tables = {}
+
+    def __getattr__(self, name):
+        raise ExpressionError("no simulation context available in this context")
+
+
 class _Flattener:
     def __init__(self, layout: dict):
         self.layout = layout
+        self._context = None
         self.definitions, extends_problems = resolve_extends(layout.get("submodels") or {})
         # Every clonable section's template records, by name: what a `$name`
         # or a `scoped` entry clones per instance (item 7, D72).
@@ -905,8 +968,8 @@ class _Flattener:
         inner_locals = self._arguments(definition, block, name, scope_locals)
         faults: list = []
         blocks, links = stamp(definition, inner_locals, faults)
-        self.problems.extend(problem(p.code, f"{name}: {p.message}", block=name, hint=p.hint)
-                             for p in faults)
+        self.problems.extend(problem(p.code, f"{name}: {p.message}", block=name, hint=p.hint,
+                                     fields=p.fields) for p in faults)
         self._prepared[name] = (definition, inner_locals, blocks, links)
 
     def _expand_instance(self, block, name, prefix, scope_locals, stack) -> None:
@@ -949,6 +1012,7 @@ class _Flattener:
         try:
             self._expand(blocks, links, prefix=f"{name}/", scope_locals=inner_locals,
                          stack=stack + (definition_name,))
+            self._clone_scoped_storage(name)
         finally:
             self._place, self._item = outer, outer_item
 
@@ -991,6 +1055,64 @@ class _Flattener:
         return f"{prefix}{raw}/{inner}"
 
     # -- phase 2: contract the port blocks ----------------------------------
+    def _check_unwired_branches(self, ports: set, out_edges: dict, resolve) -> None:
+        """#2348: a Condition DECIDE whose CONDITION outlet goes to an exit port nobody linked.
+        Contraction drops that link, so the later outlets would shift up a branch. A condition
+        the instance's arguments alone make false (`trucks_leave == 'by trucks_out'` with the
+        trucks leaving at the door) can never send an entity there: it is dropped with its link,
+        so the outlets stay in step. Any other is refused once a link feeds the instance: it
+        reads the entity or the run, or is true, so it would send entities down the wrong branch
+        or stop the run. An unlinked ELSE outlet is already reported (W_DECIDE_NO_ELSE)."""
+        decides = {b["name"]: b for b in self.blocks if _type(b) == "DECIDE"}
+        # An instance no link feeds (one just placed) sends nothing to its DECIDEs: not refused.
+        entries = {b["name"] for b in self.blocks if _type(b) == SUB_ENTRY}
+        fed = {link["target"].rsplit("/", 1)[0] for link in self.links
+               if link["target"] in entries}
+        for source, block in decides.items():
+            params = block.get("params") or {}
+            conditions = params.get("conditions")
+            if params.get("mode") != "Condition" or not isinstance(conditions, list):
+                continue
+            outs = out_edges.get(source, [])
+            lost = [link["target"] in ports
+                    and not resolve(link["target"], None, ({}, None), frozenset())
+                    for link in outs]
+            # Left with fewer links than conditions, the flattened DECIDE is reported by
+            # E_DECIDE_BRANCHES's "conditions" case: only a shift nothing else sees is handled.
+            if len(outs) - sum(lost) < len(conditions):
+                continue
+            dropped = set()
+            for k, link in enumerate(outs[:len(conditions)]):
+                if not lost[k]:
+                    continue
+                if self._false_by_arguments(conditions[k], block.get("locals") or {}):
+                    dropped.add(k)
+                    continue
+                target = link["target"]
+                if target.rsplit("/", 1)[0] not in fed:
+                    continue
+                port = (next((b for b in self.blocks if b["name"] == target), {})
+                        .get("params") or {}).get("port", target.rsplit("/", 1)[-1])
+                self.problems.append(problem(
+                    "E_DECIDE_BRANCHES",
+                    f"{source}: condition {k + 1} ({conditions[k]}) leads to exit port "
+                    f"'{port}', which is not linked", "", block=source,
+                    hint=f"link the instance's '{port}' port, or change its arguments so "
+                         f"the condition is not there",
+                    fields={"case": "unwired", "block": source, "port": port, "k": k + 1}))
+            if dropped:
+                params["conditions"] = [c for k, c in enumerate(conditions) if k not in dropped]
+
+    def _false_by_arguments(self, condition, locals_: dict) -> bool:
+        """True when *condition* is false from the instance's arguments alone; a condition that
+        reads the entity or the run cannot be worked out here and is not."""
+        if not isinstance(condition, str):
+            return False
+        try:
+            return not compile_expression(condition).evaluate(self._scope(locals_))
+        except Exception:   # noqa: BLE001 -- any failure means "not known before the run"
+            return False
+
     def _contract(self) -> list[dict]:
         ports = {b["name"] for b in self.blocks if _type(b) in (SUB_ENTRY, SUB_EXIT)}
         if not ports:
@@ -1023,6 +1145,7 @@ class _Flattener:
                 found.extend(resolve(hop["target"], *pick(delay, area, hop), seen | {node}))
             return found
 
+        self._check_unwired_branches(ports, out_edges, resolve)
         final, copies = [], {}
         for link in self.links:
             if link["source"] in ports:
@@ -1068,6 +1191,12 @@ class _Flattener:
         return final
 
     # -- parameters ---------------------------------------------------------
+    def _scope(self, locals_: dict) -> ExpressionScope:
+        """The scope an argument is evaluated in: *locals_* and the model's tables (D2112)."""
+        if self._context is None:
+            self._context = _FlattenContext(self.layout)
+        return ExpressionScope(locals=locals_, ctx=self._context)
+
     def _arguments(self, definition: dict, block: dict, label: str, outer: dict) -> dict:
         """The instance's arguments merged over the definition's defaults.
 
@@ -1088,7 +1217,7 @@ class _Flattener:
             literal = str(spec.get("type", "")) in LITERAL_TYPES
             if isinstance(raw, str) and not literal:
                 try:
-                    raw = compile_expression(raw).evaluate(ExpressionScope(locals=outer))
+                    raw = compile_expression(raw).evaluate(self._scope(outer))
                 except ExpressionError as exc:
                     self.problems.append(f"{label}: argument '{name}': {exc}")
                     raw = 0
@@ -1290,6 +1419,10 @@ class _Flattener:
         if schedule and schedule in self.templates["schedules"] \
                 and "capacity_schedule" not in bound:
             record["capacity_schedule"] = self._clone_record("schedules", schedule, scope)
+        home = record.get("home")
+        if isinstance(home, str) and home.startswith("$") and "home" not in bound:
+            # D2117: `"home": "$io"` is the instance's own geometry node, as a charger's node.
+            record["home"] = f"{scope}/{home[1:]}"
         arm = record.get("arm")
         if isinstance(arm, str) and arm.startswith("$") \
                 and arm[1:] in self.templates["motion_profiles"]:
@@ -1306,6 +1439,23 @@ class _Flattener:
         node = record.get("node")
         if isinstance(node, str) and node.startswith("$"):
             record["node"] = f"{scope}/{node[1:]}"
+
+    def _after_storage(self, record, name, scope, bound) -> None:
+        """An aisle (D2116) is the instance's own: its `$` crane fleet and stock level clone
+        with it and its `$` nodes are the instance's geometry nodes, so two aisles from one
+        asset share nothing. A field from an argument is a binding, kept as given."""
+        for field, section in (("fleet", "fleets"), ("stock_level", "levels")):
+            value = record.get(field)
+            if field in bound or not isinstance(value, str) or not value.startswith("$"):
+                continue
+            if value[1:] in self.templates[section]:
+                record[field] = self._clone_record(section, value[1:], scope)
+            else:
+                record[field] = f"{scope}/{value[1:]}"
+        for field in ("io_node", "node"):
+            value = record.get(field)
+            if field not in bound and isinstance(value, str) and value.startswith("$"):
+                record[field] = f"{scope}/{value[1:]}"
 
     def _after_level(self, record, name, scope, bound) -> None:
         """Only an expression `initial` reads the parameters (PHASE5 SD-2); a
@@ -1347,6 +1497,7 @@ class _Flattener:
 
     _AFTER = {"resources": _after_resource, "fleets": _after_resource,
               "resource_sets": _after_set, "chargers": _after_charger, "zones": _after_charger,
+              "storage": _after_storage,
               "levels": _after_level,
               "flows": _after_flow, "populations": _after_population,
               "agent_types": _after_agent_type}
@@ -1386,13 +1537,15 @@ class _Flattener:
         if not overrides:
             return bound
         for field, value in overrides.items():
+            if self._index is not None and INDEX in name:
+                value = _substitute(value, self._index)     # #2347: this copy's number
             if isinstance(value, dict) and len(value) == 1 and ARG_KEY in value:
                 value = self._argument(str(value[ARG_KEY]), locals_, scope, field,
                                        int if self._int_field(section, field) else None)
                 bound.add(field)
             elif isinstance(value, str):
                 try:
-                    value = compile_expression(value).evaluate(ExpressionScope(locals=locals_))
+                    value = compile_expression(value).evaluate(self._scope(locals_))
                 except ExpressionError as exc:
                     self.problems.append(f"{scope}: scoped {section}.{name}.{field}: {exc}")
                     continue
@@ -1437,8 +1590,44 @@ class _Flattener:
         scoped_defs, _locals = self._scoped.get(scope, ({}, {}))
         for section in _SCOPED_ORDER + (("resources", "fleets") if blockless else ()):
             for name in scoped_defs.get(section) or {}:
-                if name in self.templates[section]:
+                if name not in self.templates[section] or section == "storage":
+                    continue    # storage: `_clone_scoped_storage`, once the blocks are expanded
+                if INDEX not in str(name):
                     self._clone_record(section, name, scope)
+                elif section not in _BY_REFERENCE:
+                    # #2349: no `$` reference reaches this section, so no copy would ever take
+                    # the entry: refused, not dropped without a word.
+                    self.problems.append(problem(
+                        "E_SUBMODEL_REPEAT",
+                        f"{scope}: scoped {section} entry '{name}' has {INDEX} in its name, but "
+                        f"{section} records are not copied per repeat", block=scope,
+                        hint=f"name it without {INDEX}, one record for the instance",
+                        fields={"case": "scoped", "section": section, "name": name}))
+                # #2347: otherwise a `{i}` entry is the override of each copy a `$` reference makes.
+
+    def _clone_scoped_storage(self, scope: str) -> None:
+        """D2119: an aisle under `scoped.storage` is cloned once the instance's blocks are
+        expanded, for each clone of its crane they made -- so an asset with a crane mode and a
+        shuttle mode leaves no idle aisle behind. Read from the cloned fleets, not from the block
+        params, so a crane named inside an expression or in a blockless definition counts too."""
+        scoped_defs = self._scoped.get(scope, ({}, {}))[0]
+        for name, overrides in (scoped_defs.get("storage") or {}).items():
+            if name not in self.templates["storage"]:
+                continue
+            fleet = self.templates["storage"][name].get("fleet")
+            if "fleet" in (overrides or {}) or not isinstance(fleet, str) \
+                    or not fleet.startswith("$"):
+                indices = [] if INDEX in str(name) else [None]   # a shared or argument crane
+            elif (INDEX in fleet) != (INDEX in str(name)):
+                indices = []
+            else:
+                pattern = re.compile(re.escape(f"{scope}/{fleet[1:]}").replace(
+                    re.escape(INDEX), "([1-9][0-9]*)") + "$")
+                found = [m for m in map(pattern.match, self.clones["fleets"]) if m]
+                indices = sorted({int(m.group(1)) for m in found}) if INDEX in fleet \
+                    else [None] * bool(found)
+            for index in indices:
+                self._clone_record("storage", name, scope, index)
 
     def _clone_failures_for(self, name: str, new_name: str, scope: str) -> None:
         """Every top-level failure naming the template resource just cloned as
@@ -1459,3 +1648,5 @@ class _Flattener:
                 clone = self.clones["failures"][self._clone_record("failures", failure_name,
                                                                    scope)]
                 clone["resources"] = [new_name if r == name else r for r in clone["resources"]]
+                if clone.get("repair_by") == name:
+                    clone["repair_by"] = new_name

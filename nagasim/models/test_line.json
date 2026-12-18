@@ -1,0 +1,4176 @@
+{
+  "$schema": "https://thematthub.github.io/naga/schema/model-v34.json",
+  "schema_version": 34,
+  "blocks": [
+    {
+      "name": "mobile_cobot_fleet_1",
+      "type": "SUBMODEL",
+      "description": "Mobile cobot fleet",
+      "position": [1620.0, 0.0],
+      "layout_position": [56.5, 13.6],
+      "params": {
+        "definition": "Mobile cobot fleet",
+        "arguments": {
+          "vehicles": 3,
+          "home_node": "mobile_cobot_fleet_1/base",
+          "park": "home",
+          "charge_points": 3,
+          "loads": 4,
+          "load_time": 0.1,
+          "unload_time": 0.1
+        }
+      }
+    },
+    {
+      "name": "vehicle_fleet_1",
+      "type": "SUBMODEL",
+      "description": "Vehicle fleet",
+      "position": [520.0, 1460.0],
+      "layout_position": [1.6, 27.8],
+      "queue_row": {"direction": 0.0},
+      "params": {
+        "definition": "Vehicle fleet",
+        "arguments": {
+          "speed_loaded": 50.0,
+          "speed_empty": 60.0,
+          "load_time": 0.2,
+          "unload_time": 0.2,
+          "cost_busy": 30.0,
+          "battery_kwh": 1.0,
+          "drive_kw": 0.0,
+          "charger_kw": 1.0,
+          "vehicles": 1,
+          "home_node": "door"
+        },
+        "preset": "Hand cart"
+      }
+    },
+    {
+      "name": "Door",
+      "type": "STATION",
+      "position": [300.0, 1460.0],
+      "params": {"station": "Door", "node": "door"}
+    },
+    {
+      "name": "roller_rack_1",
+      "type": "SUBMODEL",
+      "description": "Roller rack",
+      "position": [-180.0, 0.0],
+      "layout_position": [6.5, 24.900000000000002],
+      "layout_rotation": 180.0,
+      "params": {
+        "definition": "Roller rack",
+        "arguments": {
+          "station": "IN rack",
+          "fleet": "mobile_cobot_fleet_1/Auto Mobile cobots",
+          "wait_until": "1"
+        }
+      }
+    },
+    {
+      "name": "IN",
+      "type": "STATION",
+      "position": [-400.0, 0.0],
+      "params": {"station": "IN", "node": "in_drop"}
+    },
+    {
+      "name": "roller_rack_2",
+      "type": "SUBMODEL",
+      "description": "Roller rack",
+      "position": [300.0, 1560.0],
+      "layout_position": [12.0, 24.900000000000002],
+      "params": {
+        "definition": "Roller rack",
+        "arguments": {
+          "station": "OUT OK rack",
+          "fleet": "vehicle_fleet_1/Log Forklifts",
+          "wait_until": "1"
+        }
+      }
+    },
+    {
+      "name": "roller_rack_3",
+      "type": "SUBMODEL",
+      "description": "Roller rack",
+      "position": [300.0, 1660.0],
+      "layout_position": [17.5, 24.900000000000002],
+      "params": {
+        "definition": "Roller rack",
+        "arguments": {
+          "station": "OUT reject rack",
+          "fleet": "vehicle_fleet_1/Log Forklifts",
+          "wait_until": "1"
+        }
+      }
+    },
+    {
+      "name": "Exit",
+      "type": "STATION",
+      "position": [-400.0, 2820.0],
+      "params": {"station": "Exit", "node": "door"}
+    },
+    {
+      "name": "Leave",
+      "type": "DISPOSE",
+      "description": "Parts leave through the door",
+      "position": [-200.0, 2820.0],
+      "layout_position": [0.6, 26.900000000000002]
+    },
+    {
+      "name": "AMR done",
+      "type": "DISPOSE",
+      "description": "The fleet's own exit: every trip ends at a station",
+      "position": [1880.0, 0.0],
+      "layout_position": [0.6, 26.900000000000002]
+    },
+    {
+      "name": "Cart done",
+      "type": "DISPOSE",
+      "description": "The fleet's own exit: every trip ends at a station",
+      "position": [740.0, 1460.0],
+      "layout_position": [0.6, 26.900000000000002]
+    },
+    {
+      "name": "rotary_test_cell_1",
+      "type": "SUBMODEL",
+      "description": "Rotary test cell",
+      "position": [340.0, 0.0],
+      "layout_position": [6.0, 3.0],
+      "layout_rotation": 270.0,
+      "params": {
+        "definition": "Rotary test cell",
+        "arguments": {"test_time": 450.0, "fail_share": 0.15}
+      }
+    },
+    {
+      "name": "temperature_1",
+      "type": "SUBMODEL",
+      "description": "Temperature machine",
+      "position": [60.0, 100.0],
+      "layout_position": [10.275, 17.8],
+      "layout_rotation": 180.0,
+      "queue_row": {"direction": 90.0},
+      "params": {
+        "definition": "Temperature machine",
+        "arguments": {
+          "station": "Chamber 1",
+          "soak_time": 240.0,
+          "chambers": 4,
+          "cobot": "leave",
+          "fleet": "mobile_cobot_fleet_1/Auto Mobile cobots"
+        }
+      }
+    },
+    {
+      "name": "roller_rack_4",
+      "type": "SUBMODEL",
+      "description": "Roller rack",
+      "position": [-400.0, 100.0],
+      "layout_position": [23.0, 24.900000000000002],
+      "layout_rotation": 180.0,
+      "params": {
+        "definition": "Roller rack",
+        "arguments": {
+          "station": "Temp 1",
+          "fleet": "mobile_cobot_fleet_1/Auto Mobile cobots",
+          "wait_until": "1"
+        }
+      }
+    },
+    {
+      "name": "Infeed 1",
+      "type": "CONVEYOR",
+      "position": [-180.0, 100.0],
+      "layout_position": [5.25, 9.6],
+      "layout_rotation": 270.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.85, "width": 0.5}
+      }
+    },
+    {
+      "name": "In 1",
+      "type": "CONVEYOR",
+      "position": [60.0, 0.0],
+      "layout_position": [5.25, 8.4],
+      "layout_rotation": 270.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "rotary_test_cell_1/Auto Test robot",
+        "path": [{"straight": 4.8}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.85, "width": 0.5}
+      }
+    },
+    {
+      "name": "OK 1",
+      "type": "CONVEYOR",
+      "position": [580.0, 0.0],
+      "layout_position": [6.0, 4.2],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "Pick OK 1",
+        "path": [{"straight": 4.199999999999999}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 1.0, "width": 0.65}
+      }
+    },
+    {
+      "name": "OK nest 1",
+      "type": "CONVEYOR",
+      "position": [780.0, 0.0],
+      "layout_position": [6.0, 8.4],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 1.0, "width": 0.65}
+      }
+    },
+    {
+      "name": "Reject 1",
+      "type": "CONVEYOR",
+      "position": [580.0, 400.0],
+      "layout_position": [6.0, 3.95],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "Pick reject 1",
+        "path": [{"straight": 4.449999999999999}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.6, "width": 0.45}
+      }
+    },
+    {
+      "name": "Reject nest 1",
+      "type": "CONVEYOR",
+      "position": [780.0, 400.0],
+      "layout_position": [6.0, 8.4],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.6, "width": 0.45}
+      }
+    },
+    {
+      "name": "Deck 1",
+      "type": "STATION",
+      "position": [-400.0, 500.0],
+      "params": {"station": "Deck 1", "node": "deck_1"}
+    },
+    {
+      "name": "OK end 1",
+      "type": "STATION",
+      "position": [1000.0, 0.0],
+      "params": {"station": "OK end 1", "node": "deck_1"}
+    },
+    {
+      "name": "Reject end 1",
+      "type": "STATION",
+      "position": [1000.0, 400.0],
+      "params": {"station": "Reject end 1", "node": "deck_1"}
+    },
+    {
+      "name": "Parts 1",
+      "type": "CREATE",
+      "description": "A lot of parts for lane 1",
+      "position": [-400.0, 1460.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {
+        "e_type": "Item",
+        "dist_params": {"value": 2400.0},
+        "entities_per_arrival": 4,
+        "start_time": 750,
+        "sequence": "Lane 1"
+      }
+    },
+    {
+      "name": "Lot 1",
+      "type": "SEIZE",
+      "description": "Lane 1 takes four parts at a time",
+      "position": [60.0, 1460.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {"resource_name": "Lane 1"}
+    },
+    {
+      "name": "New 1",
+      "type": "ASSIGN",
+      "position": [-180.0, 1460.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {"assignments": [{"target": "entity.tries", "expr": "0"}]}
+    },
+    {
+      "name": "To OK 1",
+      "type": "ASSIGN",
+      "position": [1220.0, 0.0],
+      "layout_position": [6.0, 10.6],
+      "params": {"assignments": [{"target": "entity.sequence", "expr": "'Out OK 1'"}]}
+    },
+    {
+      "name": "Tried 1",
+      "type": "DECIDE",
+      "position": [1220.0, 400.0],
+      "layout_position": [6.0, 10.6],
+      "params": {"mode": "Condition", "conditions": ["entity.tries < 1"]}
+    },
+    {
+      "name": "Retest 1",
+      "type": "ASSIGN",
+      "position": [1420.0, 0.0],
+      "layout_position": [6.0, 10.6],
+      "params": {
+        "assignments": [
+          {"target": "entity.tries", "expr": "entity.tries + 1"},
+          {"target": "entity.sequence", "expr": "'Retest 1'"},
+          {"target": "entity.e_type", "expr": "'Item'"}
+        ]
+      }
+    },
+    {
+      "name": "To reject 1",
+      "type": "ASSIGN",
+      "position": [1420.0, 100.0],
+      "layout_position": [6.0, 10.6],
+      "params": {"assignments": [{"target": "entity.sequence", "expr": "'Out reject 1'"}]}
+    },
+    {
+      "name": "OUT OK 1",
+      "type": "STATION",
+      "position": [-400.0, 1860.0],
+      "params": {"station": "OUT OK 1", "node": "ok_drop"}
+    },
+    {
+      "name": "OUT reject 1",
+      "type": "STATION",
+      "position": [-400.0, 2260.0],
+      "params": {"station": "OUT reject 1", "node": "reject_drop"}
+    },
+    {
+      "name": "Re-soak 1",
+      "type": "STATION",
+      "position": [-400.0, 600.0],
+      "params": {"station": "Re-soak 1", "node": "temperature_1/chamber"}
+    },
+    {
+      "name": "OK frees nest 1",
+      "type": "RELEASE",
+      "position": [-180.0, 1860.0],
+      "layout_position": [12.0, 23.8],
+      "params": {"resource_name": "Pick OK 1"}
+    },
+    {
+      "name": "OK frees lane 1",
+      "type": "RELEASE",
+      "position": [60.0, 1860.0],
+      "layout_position": [12.0, 23.8],
+      "params": {"resource_name": "Lane 1"}
+    },
+    {
+      "name": "Rej frees nest 1",
+      "type": "RELEASE",
+      "position": [-180.0, 2260.0],
+      "layout_position": [17.5, 23.8],
+      "params": {"resource_name": "Pick reject 1"}
+    },
+    {
+      "name": "Rej frees lane 1",
+      "type": "RELEASE",
+      "position": [60.0, 2260.0],
+      "layout_position": [17.5, 23.8],
+      "params": {"resource_name": "Lane 1"}
+    },
+    {
+      "name": "Re frees nest 1",
+      "type": "RELEASE",
+      "position": [-180.0, 200.0],
+      "layout_position": [10.275, 17.8],
+      "params": {"resource_name": "Pick reject 1"}
+    },
+    {
+      "name": "rotary_test_cell_2",
+      "type": "SUBMODEL",
+      "description": "Rotary test cell",
+      "position": [340.0, 100.0],
+      "layout_position": [17.0, 3.0],
+      "layout_rotation": 270.0,
+      "params": {
+        "definition": "Rotary test cell",
+        "arguments": {"test_time": 450.0, "fail_share": 0.15}
+      }
+    },
+    {
+      "name": "temperature_2",
+      "type": "SUBMODEL",
+      "description": "Temperature machine",
+      "position": [60.0, 200.0],
+      "layout_position": [21.275, 17.8],
+      "layout_rotation": 180.0,
+      "queue_row": {"direction": 90.0},
+      "params": {
+        "definition": "Temperature machine",
+        "arguments": {
+          "station": "Chamber 2",
+          "soak_time": 240.0,
+          "chambers": 4,
+          "cobot": "leave",
+          "fleet": "mobile_cobot_fleet_1/Auto Mobile cobots"
+        }
+      }
+    },
+    {
+      "name": "roller_rack_5",
+      "type": "SUBMODEL",
+      "description": "Roller rack",
+      "position": [-400.0, 200.0],
+      "layout_position": [28.5, 24.900000000000002],
+      "layout_rotation": 180.0,
+      "params": {
+        "definition": "Roller rack",
+        "arguments": {
+          "station": "Temp 2",
+          "fleet": "mobile_cobot_fleet_1/Auto Mobile cobots",
+          "wait_until": "1"
+        }
+      }
+    },
+    {
+      "name": "Infeed 2",
+      "type": "CONVEYOR",
+      "position": [-180.0, 600.0],
+      "layout_position": [16.25, 9.6],
+      "layout_rotation": 270.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.85, "width": 0.5}
+      }
+    },
+    {
+      "name": "In 2",
+      "type": "CONVEYOR",
+      "position": [60.0, 500.0],
+      "layout_position": [16.25, 8.4],
+      "layout_rotation": 270.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "rotary_test_cell_2/Auto Test robot",
+        "path": [{"straight": 4.8}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.85, "width": 0.5}
+      }
+    },
+    {
+      "name": "OK 2",
+      "type": "CONVEYOR",
+      "position": [580.0, 100.0],
+      "layout_position": [17.0, 4.2],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "Pick OK 2",
+        "path": [{"straight": 4.199999999999999}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 1.0, "width": 0.65}
+      }
+    },
+    {
+      "name": "OK nest 2",
+      "type": "CONVEYOR",
+      "position": [780.0, 100.0],
+      "layout_position": [17.0, 8.4],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 1.0, "width": 0.65}
+      }
+    },
+    {
+      "name": "Reject 2",
+      "type": "CONVEYOR",
+      "position": [580.0, 500.0],
+      "layout_position": [17.0, 3.95],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "Pick reject 2",
+        "path": [{"straight": 4.449999999999999}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.6, "width": 0.45}
+      }
+    },
+    {
+      "name": "Reject nest 2",
+      "type": "CONVEYOR",
+      "position": [780.0, 500.0],
+      "layout_position": [17.0, 8.4],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.6, "width": 0.45}
+      }
+    },
+    {
+      "name": "Deck 2",
+      "type": "STATION",
+      "position": [-400.0, 1000.0],
+      "params": {"station": "Deck 2", "node": "deck_2"}
+    },
+    {
+      "name": "OK end 2",
+      "type": "STATION",
+      "position": [1000.0, 100.0],
+      "params": {"station": "OK end 2", "node": "deck_2"}
+    },
+    {
+      "name": "Reject end 2",
+      "type": "STATION",
+      "position": [1000.0, 500.0],
+      "params": {"station": "Reject end 2", "node": "deck_2"}
+    },
+    {
+      "name": "Parts 2",
+      "type": "CREATE",
+      "description": "A lot of parts for lane 2",
+      "position": [-400.0, 1560.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {
+        "e_type": "Item",
+        "dist_params": {"value": 2400.0},
+        "entities_per_arrival": 4,
+        "start_time": 1350,
+        "sequence": "Lane 2"
+      }
+    },
+    {
+      "name": "Lot 2",
+      "type": "SEIZE",
+      "description": "Lane 2 takes four parts at a time",
+      "position": [60.0, 1560.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {"resource_name": "Lane 2"}
+    },
+    {
+      "name": "New 2",
+      "type": "ASSIGN",
+      "position": [-180.0, 1560.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {"assignments": [{"target": "entity.tries", "expr": "0"}]}
+    },
+    {
+      "name": "To OK 2",
+      "type": "ASSIGN",
+      "position": [1220.0, 100.0],
+      "layout_position": [17.0, 10.6],
+      "params": {"assignments": [{"target": "entity.sequence", "expr": "'Out OK 2'"}]}
+    },
+    {
+      "name": "Tried 2",
+      "type": "DECIDE",
+      "position": [1220.0, 500.0],
+      "layout_position": [17.0, 10.6],
+      "params": {"mode": "Condition", "conditions": ["entity.tries < 1"]}
+    },
+    {
+      "name": "Retest 2",
+      "type": "ASSIGN",
+      "position": [1420.0, 200.0],
+      "layout_position": [17.0, 10.6],
+      "params": {
+        "assignments": [
+          {"target": "entity.tries", "expr": "entity.tries + 1"},
+          {"target": "entity.sequence", "expr": "'Retest 2'"},
+          {"target": "entity.e_type", "expr": "'Item'"}
+        ]
+      }
+    },
+    {
+      "name": "To reject 2",
+      "type": "ASSIGN",
+      "position": [1420.0, 300.0],
+      "layout_position": [17.0, 10.6],
+      "params": {"assignments": [{"target": "entity.sequence", "expr": "'Out reject 2'"}]}
+    },
+    {
+      "name": "OUT OK 2",
+      "type": "STATION",
+      "position": [-400.0, 1960.0],
+      "params": {"station": "OUT OK 2", "node": "ok_drop"}
+    },
+    {
+      "name": "OUT reject 2",
+      "type": "STATION",
+      "position": [-400.0, 2360.0],
+      "params": {"station": "OUT reject 2", "node": "reject_drop"}
+    },
+    {
+      "name": "Re-soak 2",
+      "type": "STATION",
+      "position": [-400.0, 700.0],
+      "params": {"station": "Re-soak 2", "node": "temperature_2/chamber"}
+    },
+    {
+      "name": "OK frees nest 2",
+      "type": "RELEASE",
+      "position": [-180.0, 1960.0],
+      "layout_position": [12.0, 23.8],
+      "params": {"resource_name": "Pick OK 2"}
+    },
+    {
+      "name": "OK frees lane 2",
+      "type": "RELEASE",
+      "position": [60.0, 1960.0],
+      "layout_position": [12.0, 23.8],
+      "params": {"resource_name": "Lane 2"}
+    },
+    {
+      "name": "Rej frees nest 2",
+      "type": "RELEASE",
+      "position": [-180.0, 2360.0],
+      "layout_position": [17.5, 23.8],
+      "params": {"resource_name": "Pick reject 2"}
+    },
+    {
+      "name": "Rej frees lane 2",
+      "type": "RELEASE",
+      "position": [60.0, 2360.0],
+      "layout_position": [17.5, 23.8],
+      "params": {"resource_name": "Lane 2"}
+    },
+    {
+      "name": "Re frees nest 2",
+      "type": "RELEASE",
+      "position": [-180.0, 300.0],
+      "layout_position": [21.275, 17.8],
+      "params": {"resource_name": "Pick reject 2"}
+    },
+    {
+      "name": "rotary_test_cell_3",
+      "type": "SUBMODEL",
+      "description": "Rotary test cell",
+      "position": [340.0, 200.0],
+      "layout_position": [28.0, 3.0],
+      "layout_rotation": 270.0,
+      "params": {
+        "definition": "Rotary test cell",
+        "arguments": {"test_time": 450.0, "fail_share": 0.15}
+      }
+    },
+    {
+      "name": "temperature_3",
+      "type": "SUBMODEL",
+      "description": "Temperature machine",
+      "position": [60.0, 300.0],
+      "layout_position": [32.275, 17.8],
+      "layout_rotation": 180.0,
+      "queue_row": {"direction": 90.0},
+      "params": {
+        "definition": "Temperature machine",
+        "arguments": {
+          "station": "Chamber 3",
+          "soak_time": 240.0,
+          "chambers": 4,
+          "cobot": "leave",
+          "fleet": "mobile_cobot_fleet_1/Auto Mobile cobots"
+        }
+      }
+    },
+    {
+      "name": "roller_rack_6",
+      "type": "SUBMODEL",
+      "description": "Roller rack",
+      "position": [-400.0, 300.0],
+      "layout_position": [34.0, 24.900000000000002],
+      "layout_rotation": 180.0,
+      "params": {
+        "definition": "Roller rack",
+        "arguments": {
+          "station": "Temp 3",
+          "fleet": "mobile_cobot_fleet_1/Auto Mobile cobots",
+          "wait_until": "1"
+        }
+      }
+    },
+    {
+      "name": "Infeed 3",
+      "type": "CONVEYOR",
+      "position": [-180.0, 700.0],
+      "layout_position": [27.25, 9.6],
+      "layout_rotation": 270.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.85, "width": 0.5}
+      }
+    },
+    {
+      "name": "In 3",
+      "type": "CONVEYOR",
+      "position": [60.0, 600.0],
+      "layout_position": [27.25, 8.4],
+      "layout_rotation": 270.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "rotary_test_cell_3/Auto Test robot",
+        "path": [{"straight": 4.8}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.85, "width": 0.5}
+      }
+    },
+    {
+      "name": "OK 3",
+      "type": "CONVEYOR",
+      "position": [580.0, 200.0],
+      "layout_position": [28.0, 4.2],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "Pick OK 3",
+        "path": [{"straight": 4.199999999999999}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 1.0, "width": 0.65}
+      }
+    },
+    {
+      "name": "OK nest 3",
+      "type": "CONVEYOR",
+      "position": [780.0, 200.0],
+      "layout_position": [28.0, 8.4],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 1.0, "width": 0.65}
+      }
+    },
+    {
+      "name": "Reject 3",
+      "type": "CONVEYOR",
+      "position": [580.0, 600.0],
+      "layout_position": [28.0, 3.95],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "Pick reject 3",
+        "path": [{"straight": 4.449999999999999}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.6, "width": 0.45}
+      }
+    },
+    {
+      "name": "Reject nest 3",
+      "type": "CONVEYOR",
+      "position": [780.0, 600.0],
+      "layout_position": [28.0, 8.4],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.6, "width": 0.45}
+      }
+    },
+    {
+      "name": "Deck 3",
+      "type": "STATION",
+      "position": [-400.0, 1100.0],
+      "params": {"station": "Deck 3", "node": "deck_3"}
+    },
+    {
+      "name": "OK end 3",
+      "type": "STATION",
+      "position": [1000.0, 200.0],
+      "params": {"station": "OK end 3", "node": "deck_3"}
+    },
+    {
+      "name": "Reject end 3",
+      "type": "STATION",
+      "position": [1000.0, 600.0],
+      "params": {"station": "Reject end 3", "node": "deck_3"}
+    },
+    {
+      "name": "Parts 3",
+      "type": "CREATE",
+      "description": "A lot of parts for lane 3",
+      "position": [-400.0, 1660.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {
+        "e_type": "Item",
+        "dist_params": {"value": 2400.0},
+        "entities_per_arrival": 4,
+        "start_time": 1950,
+        "sequence": "Lane 3"
+      }
+    },
+    {
+      "name": "Lot 3",
+      "type": "SEIZE",
+      "description": "Lane 3 takes four parts at a time",
+      "position": [60.0, 1660.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {"resource_name": "Lane 3"}
+    },
+    {
+      "name": "New 3",
+      "type": "ASSIGN",
+      "position": [-180.0, 1660.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {"assignments": [{"target": "entity.tries", "expr": "0"}]}
+    },
+    {
+      "name": "To OK 3",
+      "type": "ASSIGN",
+      "position": [1220.0, 200.0],
+      "layout_position": [28.0, 10.6],
+      "params": {"assignments": [{"target": "entity.sequence", "expr": "'Out OK 3'"}]}
+    },
+    {
+      "name": "Tried 3",
+      "type": "DECIDE",
+      "position": [1220.0, 600.0],
+      "layout_position": [28.0, 10.6],
+      "params": {"mode": "Condition", "conditions": ["entity.tries < 1"]}
+    },
+    {
+      "name": "Retest 3",
+      "type": "ASSIGN",
+      "position": [1420.0, 400.0],
+      "layout_position": [28.0, 10.6],
+      "params": {
+        "assignments": [
+          {"target": "entity.tries", "expr": "entity.tries + 1"},
+          {"target": "entity.sequence", "expr": "'Retest 3'"},
+          {"target": "entity.e_type", "expr": "'Item'"}
+        ]
+      }
+    },
+    {
+      "name": "To reject 3",
+      "type": "ASSIGN",
+      "position": [1420.0, 500.0],
+      "layout_position": [28.0, 10.6],
+      "params": {"assignments": [{"target": "entity.sequence", "expr": "'Out reject 3'"}]}
+    },
+    {
+      "name": "OUT OK 3",
+      "type": "STATION",
+      "position": [-400.0, 2060.0],
+      "params": {"station": "OUT OK 3", "node": "ok_drop"}
+    },
+    {
+      "name": "OUT reject 3",
+      "type": "STATION",
+      "position": [-400.0, 2460.0],
+      "params": {"station": "OUT reject 3", "node": "reject_drop"}
+    },
+    {
+      "name": "Re-soak 3",
+      "type": "STATION",
+      "position": [-400.0, 800.0],
+      "params": {"station": "Re-soak 3", "node": "temperature_3/chamber"}
+    },
+    {
+      "name": "OK frees nest 3",
+      "type": "RELEASE",
+      "position": [-180.0, 2060.0],
+      "layout_position": [12.0, 23.8],
+      "params": {"resource_name": "Pick OK 3"}
+    },
+    {
+      "name": "OK frees lane 3",
+      "type": "RELEASE",
+      "position": [60.0, 2060.0],
+      "layout_position": [12.0, 23.8],
+      "params": {"resource_name": "Lane 3"}
+    },
+    {
+      "name": "Rej frees nest 3",
+      "type": "RELEASE",
+      "position": [-180.0, 2460.0],
+      "layout_position": [17.5, 23.8],
+      "params": {"resource_name": "Pick reject 3"}
+    },
+    {
+      "name": "Rej frees lane 3",
+      "type": "RELEASE",
+      "position": [60.0, 2460.0],
+      "layout_position": [17.5, 23.8],
+      "params": {"resource_name": "Lane 3"}
+    },
+    {
+      "name": "Re frees nest 3",
+      "type": "RELEASE",
+      "position": [-180.0, 400.0],
+      "layout_position": [32.275, 17.8],
+      "params": {"resource_name": "Pick reject 3"}
+    },
+    {
+      "name": "rotary_test_cell_4",
+      "type": "SUBMODEL",
+      "description": "Rotary test cell",
+      "position": [340.0, 300.0],
+      "layout_position": [39.0, 3.0],
+      "layout_rotation": 270.0,
+      "params": {
+        "definition": "Rotary test cell",
+        "arguments": {"test_time": 450.0, "fail_share": 0.15}
+      }
+    },
+    {
+      "name": "temperature_4",
+      "type": "SUBMODEL",
+      "description": "Temperature machine",
+      "position": [60.0, 400.0],
+      "layout_position": [43.275, 17.8],
+      "layout_rotation": 180.0,
+      "queue_row": {"direction": 90.0},
+      "params": {
+        "definition": "Temperature machine",
+        "arguments": {
+          "station": "Chamber 4",
+          "soak_time": 240.0,
+          "chambers": 4,
+          "cobot": "leave",
+          "fleet": "mobile_cobot_fleet_1/Auto Mobile cobots"
+        }
+      }
+    },
+    {
+      "name": "roller_rack_7",
+      "type": "SUBMODEL",
+      "description": "Roller rack",
+      "position": [-400.0, 400.0],
+      "layout_position": [39.5, 24.900000000000002],
+      "layout_rotation": 180.0,
+      "params": {
+        "definition": "Roller rack",
+        "arguments": {
+          "station": "Temp 4",
+          "fleet": "mobile_cobot_fleet_1/Auto Mobile cobots",
+          "wait_until": "1"
+        }
+      }
+    },
+    {
+      "name": "Infeed 4",
+      "type": "CONVEYOR",
+      "position": [-180.0, 800.0],
+      "layout_position": [38.25, 9.6],
+      "layout_rotation": 270.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.85, "width": 0.5}
+      }
+    },
+    {
+      "name": "In 4",
+      "type": "CONVEYOR",
+      "position": [60.0, 700.0],
+      "layout_position": [38.25, 8.4],
+      "layout_rotation": 270.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "rotary_test_cell_4/Auto Test robot",
+        "path": [{"straight": 4.8}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.85, "width": 0.5}
+      }
+    },
+    {
+      "name": "OK 4",
+      "type": "CONVEYOR",
+      "position": [580.0, 300.0],
+      "layout_position": [39.0, 4.2],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "Pick OK 4",
+        "path": [{"straight": 4.199999999999999}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 1.0, "width": 0.65}
+      }
+    },
+    {
+      "name": "OK nest 4",
+      "type": "CONVEYOR",
+      "position": [780.0, 300.0],
+      "layout_position": [39.0, 8.4],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 1.0, "width": 0.65}
+      }
+    },
+    {
+      "name": "Reject 4",
+      "type": "CONVEYOR",
+      "position": [580.0, 700.0],
+      "layout_position": [39.0, 3.95],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "exit_resource": "Pick reject 4",
+        "path": [{"straight": 4.449999999999999}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.6, "width": 0.45}
+      }
+    },
+    {
+      "name": "Reject nest 4",
+      "type": "CONVEYOR",
+      "position": [780.0, 700.0],
+      "layout_position": [39.0, 8.4],
+      "layout_rotation": 90.0,
+      "params": {
+        "speed": 0.2,
+        "spacing": 0.42,
+        "path": [{"straight": 1.2}],
+        "type": "roller",
+        "cell": 0.42,
+        "look": {"height": 0.6, "width": 0.45}
+      }
+    },
+    {
+      "name": "Deck 4",
+      "type": "STATION",
+      "position": [-400.0, 1200.0],
+      "params": {"station": "Deck 4", "node": "deck_4"}
+    },
+    {
+      "name": "OK end 4",
+      "type": "STATION",
+      "position": [1000.0, 300.0],
+      "params": {"station": "OK end 4", "node": "deck_4"}
+    },
+    {
+      "name": "Reject end 4",
+      "type": "STATION",
+      "position": [1000.0, 700.0],
+      "params": {"station": "Reject end 4", "node": "deck_4"}
+    },
+    {
+      "name": "Parts 4",
+      "type": "CREATE",
+      "description": "A lot of parts for lane 4",
+      "position": [-400.0, 1760.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {
+        "e_type": "Item",
+        "dist_params": {"value": 2400.0},
+        "entities_per_arrival": 4,
+        "start_time": 2550,
+        "sequence": "Lane 4"
+      }
+    },
+    {
+      "name": "Lot 4",
+      "type": "SEIZE",
+      "description": "Lane 4 takes four parts at a time",
+      "position": [60.0, 1760.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {"resource_name": "Lane 4"}
+    },
+    {
+      "name": "New 4",
+      "type": "ASSIGN",
+      "position": [-180.0, 1760.0],
+      "layout_position": [-1.5, 26.900000000000002],
+      "params": {"assignments": [{"target": "entity.tries", "expr": "0"}]}
+    },
+    {
+      "name": "To OK 4",
+      "type": "ASSIGN",
+      "position": [1220.0, 300.0],
+      "layout_position": [39.0, 10.6],
+      "params": {"assignments": [{"target": "entity.sequence", "expr": "'Out OK 4'"}]}
+    },
+    {
+      "name": "Tried 4",
+      "type": "DECIDE",
+      "position": [1220.0, 700.0],
+      "layout_position": [39.0, 10.6],
+      "params": {"mode": "Condition", "conditions": ["entity.tries < 1"]}
+    },
+    {
+      "name": "Retest 4",
+      "type": "ASSIGN",
+      "position": [1420.0, 600.0],
+      "layout_position": [39.0, 10.6],
+      "params": {
+        "assignments": [
+          {"target": "entity.tries", "expr": "entity.tries + 1"},
+          {"target": "entity.sequence", "expr": "'Retest 4'"},
+          {"target": "entity.e_type", "expr": "'Item'"}
+        ]
+      }
+    },
+    {
+      "name": "To reject 4",
+      "type": "ASSIGN",
+      "position": [1420.0, 700.0],
+      "layout_position": [39.0, 10.6],
+      "params": {"assignments": [{"target": "entity.sequence", "expr": "'Out reject 4'"}]}
+    },
+    {
+      "name": "OUT OK 4",
+      "type": "STATION",
+      "position": [-400.0, 2160.0],
+      "params": {"station": "OUT OK 4", "node": "ok_drop"}
+    },
+    {
+      "name": "OUT reject 4",
+      "type": "STATION",
+      "position": [-400.0, 2560.0],
+      "params": {"station": "OUT reject 4", "node": "reject_drop"}
+    },
+    {
+      "name": "Re-soak 4",
+      "type": "STATION",
+      "position": [-400.0, 900.0],
+      "params": {"station": "Re-soak 4", "node": "temperature_4/chamber"}
+    },
+    {
+      "name": "OK frees nest 4",
+      "type": "RELEASE",
+      "position": [-180.0, 2160.0],
+      "layout_position": [12.0, 23.8],
+      "params": {"resource_name": "Pick OK 4"}
+    },
+    {
+      "name": "OK frees lane 4",
+      "type": "RELEASE",
+      "position": [60.0, 2160.0],
+      "layout_position": [12.0, 23.8],
+      "params": {"resource_name": "Lane 4"}
+    },
+    {
+      "name": "Rej frees nest 4",
+      "type": "RELEASE",
+      "position": [-180.0, 2560.0],
+      "layout_position": [17.5, 23.8],
+      "params": {"resource_name": "Pick reject 4"}
+    },
+    {
+      "name": "Rej frees lane 4",
+      "type": "RELEASE",
+      "position": [60.0, 2560.0],
+      "layout_position": [17.5, 23.8],
+      "params": {"resource_name": "Lane 4"}
+    },
+    {
+      "name": "Re frees nest 4",
+      "type": "RELEASE",
+      "position": [-180.0, 500.0],
+      "layout_position": [43.275, 17.8],
+      "params": {"resource_name": "Pick reject 4"}
+    }
+  ],
+  "links": [
+    {"source": "IN", "target": "roller_rack_1", "target_port": "in"},
+    {
+      "source": "roller_rack_2",
+      "target": "vehicle_fleet_1",
+      "source_port": "out",
+      "target_port": "in"
+    },
+    {
+      "source": "roller_rack_3",
+      "target": "vehicle_fleet_1",
+      "source_port": "out",
+      "target_port": "in"
+    },
+    {"source": "Exit", "target": "Leave"},
+    {"source": "Door", "target": "vehicle_fleet_1", "target_port": "in"},
+    {"source": "mobile_cobot_fleet_1", "target": "AMR done", "source_port": "done"},
+    {"source": "vehicle_fleet_1", "target": "Cart done", "source_port": "done"},
+    {
+      "source": "roller_rack_1",
+      "target": "mobile_cobot_fleet_1",
+      "source_port": "out",
+      "target_port": "in"
+    },
+    {"source": "Deck 1", "target": "Infeed 1"},
+    {"source": "Infeed 1", "target": "In 1"},
+    {"source": "OK 1", "target": "OK nest 1"},
+    {"source": "OK nest 1", "target": "OK end 1"},
+    {"source": "Reject 1", "target": "Reject nest 1"},
+    {"source": "Reject nest 1", "target": "Reject end 1"},
+    {"source": "In 1", "target": "rotary_test_cell_1", "target_port": "in"},
+    {"source": "rotary_test_cell_1", "target": "OK 1", "source_port": "passed"},
+    {"source": "rotary_test_cell_1", "target": "Reject 1", "source_port": "failed"},
+    {"source": "temperature_1", "target": "AMR done", "source_port": "out"},
+    {
+      "source": "roller_rack_4",
+      "target": "mobile_cobot_fleet_1",
+      "source_port": "out",
+      "target_port": "in"
+    },
+    {"source": "Parts 1", "target": "New 1"},
+    {"source": "New 1", "target": "Lot 1"},
+    {"source": "Lot 1", "target": "Door"},
+    {"source": "OK end 1", "target": "To OK 1"},
+    {"source": "Reject end 1", "target": "Tried 1"},
+    {"source": "Tried 1", "target": "Retest 1"},
+    {"source": "Tried 1", "target": "To reject 1"},
+    {"source": "To OK 1", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "Retest 1", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "To reject 1", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "OUT OK 1", "target": "OK frees nest 1"},
+    {"source": "OK frees nest 1", "target": "OK frees lane 1"},
+    {"source": "OK frees lane 1", "target": "roller_rack_2", "target_port": "in"},
+    {"source": "OUT reject 1", "target": "Rej frees nest 1"},
+    {"source": "Rej frees nest 1", "target": "Rej frees lane 1"},
+    {"source": "Rej frees lane 1", "target": "roller_rack_3", "target_port": "in"},
+    {"source": "Re-soak 1", "target": "Re frees nest 1"},
+    {"source": "Re frees nest 1", "target": "temperature_1", "target_port": "in"},
+    {"source": "Deck 2", "target": "Infeed 2"},
+    {"source": "Infeed 2", "target": "In 2"},
+    {"source": "OK 2", "target": "OK nest 2"},
+    {"source": "OK nest 2", "target": "OK end 2"},
+    {"source": "Reject 2", "target": "Reject nest 2"},
+    {"source": "Reject nest 2", "target": "Reject end 2"},
+    {"source": "In 2", "target": "rotary_test_cell_2", "target_port": "in"},
+    {"source": "rotary_test_cell_2", "target": "OK 2", "source_port": "passed"},
+    {"source": "rotary_test_cell_2", "target": "Reject 2", "source_port": "failed"},
+    {"source": "temperature_2", "target": "AMR done", "source_port": "out"},
+    {
+      "source": "roller_rack_5",
+      "target": "mobile_cobot_fleet_1",
+      "source_port": "out",
+      "target_port": "in"
+    },
+    {"source": "Parts 2", "target": "New 2"},
+    {"source": "New 2", "target": "Lot 2"},
+    {"source": "Lot 2", "target": "Door"},
+    {"source": "OK end 2", "target": "To OK 2"},
+    {"source": "Reject end 2", "target": "Tried 2"},
+    {"source": "Tried 2", "target": "Retest 2"},
+    {"source": "Tried 2", "target": "To reject 2"},
+    {"source": "To OK 2", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "Retest 2", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "To reject 2", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "OUT OK 2", "target": "OK frees nest 2"},
+    {"source": "OK frees nest 2", "target": "OK frees lane 2"},
+    {"source": "OK frees lane 2", "target": "roller_rack_2", "target_port": "in"},
+    {"source": "OUT reject 2", "target": "Rej frees nest 2"},
+    {"source": "Rej frees nest 2", "target": "Rej frees lane 2"},
+    {"source": "Rej frees lane 2", "target": "roller_rack_3", "target_port": "in"},
+    {"source": "Re-soak 2", "target": "Re frees nest 2"},
+    {"source": "Re frees nest 2", "target": "temperature_2", "target_port": "in"},
+    {"source": "Deck 3", "target": "Infeed 3"},
+    {"source": "Infeed 3", "target": "In 3"},
+    {"source": "OK 3", "target": "OK nest 3"},
+    {"source": "OK nest 3", "target": "OK end 3"},
+    {"source": "Reject 3", "target": "Reject nest 3"},
+    {"source": "Reject nest 3", "target": "Reject end 3"},
+    {"source": "In 3", "target": "rotary_test_cell_3", "target_port": "in"},
+    {"source": "rotary_test_cell_3", "target": "OK 3", "source_port": "passed"},
+    {"source": "rotary_test_cell_3", "target": "Reject 3", "source_port": "failed"},
+    {"source": "temperature_3", "target": "AMR done", "source_port": "out"},
+    {
+      "source": "roller_rack_6",
+      "target": "mobile_cobot_fleet_1",
+      "source_port": "out",
+      "target_port": "in"
+    },
+    {"source": "Parts 3", "target": "New 3"},
+    {"source": "New 3", "target": "Lot 3"},
+    {"source": "Lot 3", "target": "Door"},
+    {"source": "OK end 3", "target": "To OK 3"},
+    {"source": "Reject end 3", "target": "Tried 3"},
+    {"source": "Tried 3", "target": "Retest 3"},
+    {"source": "Tried 3", "target": "To reject 3"},
+    {"source": "To OK 3", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "Retest 3", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "To reject 3", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "OUT OK 3", "target": "OK frees nest 3"},
+    {"source": "OK frees nest 3", "target": "OK frees lane 3"},
+    {"source": "OK frees lane 3", "target": "roller_rack_2", "target_port": "in"},
+    {"source": "OUT reject 3", "target": "Rej frees nest 3"},
+    {"source": "Rej frees nest 3", "target": "Rej frees lane 3"},
+    {"source": "Rej frees lane 3", "target": "roller_rack_3", "target_port": "in"},
+    {"source": "Re-soak 3", "target": "Re frees nest 3"},
+    {"source": "Re frees nest 3", "target": "temperature_3", "target_port": "in"},
+    {"source": "Deck 4", "target": "Infeed 4"},
+    {"source": "Infeed 4", "target": "In 4"},
+    {"source": "OK 4", "target": "OK nest 4"},
+    {"source": "OK nest 4", "target": "OK end 4"},
+    {"source": "Reject 4", "target": "Reject nest 4"},
+    {"source": "Reject nest 4", "target": "Reject end 4"},
+    {"source": "In 4", "target": "rotary_test_cell_4", "target_port": "in"},
+    {"source": "rotary_test_cell_4", "target": "OK 4", "source_port": "passed"},
+    {"source": "rotary_test_cell_4", "target": "Reject 4", "source_port": "failed"},
+    {"source": "temperature_4", "target": "AMR done", "source_port": "out"},
+    {
+      "source": "roller_rack_7",
+      "target": "mobile_cobot_fleet_1",
+      "source_port": "out",
+      "target_port": "in"
+    },
+    {"source": "Parts 4", "target": "New 4"},
+    {"source": "New 4", "target": "Lot 4"},
+    {"source": "Lot 4", "target": "Door"},
+    {"source": "OK end 4", "target": "To OK 4"},
+    {"source": "Reject end 4", "target": "Tried 4"},
+    {"source": "Tried 4", "target": "Retest 4"},
+    {"source": "Tried 4", "target": "To reject 4"},
+    {"source": "To OK 4", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "Retest 4", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "To reject 4", "target": "mobile_cobot_fleet_1", "target_port": "in"},
+    {"source": "OUT OK 4", "target": "OK frees nest 4"},
+    {"source": "OK frees nest 4", "target": "OK frees lane 4"},
+    {"source": "OK frees lane 4", "target": "roller_rack_2", "target_port": "in"},
+    {"source": "OUT reject 4", "target": "Rej frees nest 4"},
+    {"source": "Rej frees nest 4", "target": "Rej frees lane 4"},
+    {"source": "Rej frees lane 4", "target": "roller_rack_3", "target_port": "in"},
+    {"source": "Re-soak 4", "target": "Re frees nest 4"},
+    {"source": "Re frees nest 4", "target": "temperature_4", "target_port": "in"}
+  ],
+  "scenarios": [
+    {
+      "name": "One mobile cobot",
+      "goal": "How busy are 1 mobile cobot at this demand, and how long do parts wait for one?",
+      "overrides": [{"path": "blocks.mobile_cobot_fleet_1.params.arguments.vehicles", "value": 1}]
+    },
+    {
+      "name": "Two mobile cobots",
+      "goal": "How busy are 2 mobile cobots at this demand, and how long do parts wait for one?",
+      "overrides": [{"path": "blocks.mobile_cobot_fleet_1.params.arguments.vehicles", "value": 2}]
+    }
+  ],
+  "resources": [
+    {
+      "name": "Auto Test cell",
+      "capacity": 1,
+      "discipline": "FIFO",
+      "cost_busy": 0.0,
+      "cost_idle": 0.0
+    },
+    {
+      "name": "Auto Test robot",
+      "capacity": 1,
+      "discipline": "FIFO",
+      "cost_busy": 0.0,
+      "cost_idle": 0.0
+    },
+    {
+      "name": "Auto Chamber",
+      "capacity": 1,
+      "discipline": "FIFO",
+      "cost_busy": 0.0,
+      "cost_idle": 0.0
+    },
+    {"name": "Lane 1", "capacity": 4},
+    {"name": "Pick OK 1", "capacity": 1},
+    {"name": "Pick reject 1", "capacity": 1},
+    {"name": "Lane 2", "capacity": 4},
+    {"name": "Pick OK 2", "capacity": 1},
+    {"name": "Pick reject 2", "capacity": 1},
+    {"name": "Lane 3", "capacity": 4},
+    {"name": "Pick OK 3", "capacity": 1},
+    {"name": "Pick reject 3", "capacity": 1},
+    {"name": "Lane 4", "capacity": 4},
+    {"name": "Pick OK 4", "capacity": 1},
+    {"name": "Pick reject 4", "capacity": 1}
+  ],
+  "sequences": [
+    {
+      "name": "Lane 1",
+      "steps": [
+        {"station": "IN"},
+        {"station": "Chamber 1"},
+        {"station": "Temp 1"},
+        {"station": "Deck 1"}
+      ]
+    },
+    {
+      "name": "Retest 1",
+      "steps": [{"station": "Re-soak 1"}, {"station": "Temp 1"}, {"station": "Deck 1"}]
+    },
+    {"name": "Out OK 1", "steps": [{"station": "OUT OK 1"}, {"station": "Exit"}]},
+    {"name": "Out reject 1", "steps": [{"station": "OUT reject 1"}, {"station": "Exit"}]},
+    {
+      "name": "Lane 2",
+      "steps": [
+        {"station": "IN"},
+        {"station": "Chamber 2"},
+        {"station": "Temp 2"},
+        {"station": "Deck 2"}
+      ]
+    },
+    {
+      "name": "Retest 2",
+      "steps": [{"station": "Re-soak 2"}, {"station": "Temp 2"}, {"station": "Deck 2"}]
+    },
+    {"name": "Out OK 2", "steps": [{"station": "OUT OK 2"}, {"station": "Exit"}]},
+    {"name": "Out reject 2", "steps": [{"station": "OUT reject 2"}, {"station": "Exit"}]},
+    {
+      "name": "Lane 3",
+      "steps": [
+        {"station": "IN"},
+        {"station": "Chamber 3"},
+        {"station": "Temp 3"},
+        {"station": "Deck 3"}
+      ]
+    },
+    {
+      "name": "Retest 3",
+      "steps": [{"station": "Re-soak 3"}, {"station": "Temp 3"}, {"station": "Deck 3"}]
+    },
+    {"name": "Out OK 3", "steps": [{"station": "OUT OK 3"}, {"station": "Exit"}]},
+    {"name": "Out reject 3", "steps": [{"station": "OUT reject 3"}, {"station": "Exit"}]},
+    {
+      "name": "Lane 4",
+      "steps": [
+        {"station": "IN"},
+        {"station": "Chamber 4"},
+        {"station": "Temp 4"},
+        {"station": "Deck 4"}
+      ]
+    },
+    {
+      "name": "Retest 4",
+      "steps": [{"station": "Re-soak 4"}, {"station": "Temp 4"}, {"station": "Deck 4"}]
+    },
+    {"name": "Out OK 4", "steps": [{"station": "OUT OK 4"}, {"station": "Exit"}]},
+    {"name": "Out reject 4", "steps": [{"station": "OUT reject 4"}, {"station": "Exit"}]}
+  ],
+  "entities": [
+    {
+      "name": "Item",
+      "shape": "box",
+      "color": "#D9DDE2",
+      "size": {"length": 0.18, "width": 0.18, "height": 0.14}
+    },
+    {
+      "name": "Auto Passed",
+      "shape": "box",
+      "color": "#3FA34D",
+      "size": {"length": 0.18, "width": 0.18, "height": 0.14}
+    },
+    {
+      "name": "Auto Failed",
+      "shape": "box",
+      "color": "#D0453A",
+      "size": {"length": 0.18, "width": 0.18, "height": 0.14}
+    }
+  ],
+  "fixed_costs": [
+    {
+      "name": "Auto Mobile cobot capex",
+      "category": "Capital",
+      "amount": "(base_price + arm_price) * vehicles",
+      "capex": true
+    },
+    {"name": "Auto Test cell capex", "category": "Capital", "amount": "price", "capex": true},
+    {
+      "name": "Auto Chamber capex",
+      "category": "Capital",
+      "amount": "price * chambers",
+      "capex": true
+    }
+  ],
+  "fleets": [
+    {
+      "name": "Auto Mobile cobots",
+      "count": 2,
+      "speed": 80.0,
+      "speed_empty": 90.0,
+      "load_time": "0.3",
+      "unload_time": "0.3",
+      "home": "",
+      "park": "stay",
+      "dispatch": "nearest",
+      "select": "nearest",
+      "cost_busy": 0.0,
+      "cost_idle": 0.0,
+      "cost_per_use": 0.0,
+      "power": {"busy": 0.4},
+      "battery": {
+        "capacity_kwh": 2.0,
+        "low": 0.25,
+        "target": 0.9,
+        "strategy": "opportunity",
+        "opportunity_below": 0.8
+      },
+      "arm": "$Auto Mobile arm",
+      "length_m": 1.1,
+      "width_m": 0.75,
+      "speed_unit": "m/min",
+      "time_unit": "minutes"
+    },
+    {
+      "name": "Log Forklifts",
+      "count": 3,
+      "speed": 50.0,
+      "speed_empty": 70.0,
+      "load_time": "0.4",
+      "unload_time": "0.4",
+      "home": "",
+      "park": "stay",
+      "dispatch": "nearest",
+      "select": "nearest",
+      "cost_busy": 0.0,
+      "cost_idle": 0.0,
+      "cost_per_use": 0.0,
+      "power": {"busy": 6.0},
+      "battery": {"capacity_kwh": 30.0, "low": 0.25, "target": 0.9, "strategy": "threshold"},
+      "length_m": 1.6,
+      "width_m": 0.62,
+      "speed_unit": "m/min",
+      "time_unit": "minutes"
+    }
+  ],
+  "motion_profiles": [
+    {
+      "name": "Auto Mobile arm",
+      "kind": "robot",
+      "speed": 1.0,
+      "accel": 2.0,
+      "payload_max": 10.0,
+      "payload_derate": 0.8,
+      "collaborative_speed": 0.25
+    },
+    {
+      "name": "Auto Test arm",
+      "kind": "robot",
+      "speed": 1.5,
+      "accel": 4.0,
+      "payload_max": 10.0,
+      "payload_derate": 0.7,
+      "collaborative_speed": 0.25
+    }
+  ],
+  "chargers": [
+    {
+      "name": "Auto Mobile cobot charger",
+      "node": "$base",
+      "kind": "charge",
+      "points": 1,
+      "power_kw": 1.0
+    },
+    {"name": "Log Fleet charger", "node": "$base", "kind": "charge", "points": 1, "power_kw": 10.0}
+  ],
+  "network": {
+    "nodes": [
+      {"name": "mobile_cobot_fleet_1/base", "x": 56.5, "y": 13.6},
+      {"name": "vehicle_fleet_1/base", "x": 1.6, "y": 27.8},
+      {"name": "roller_rack_1/rack", "x": 6.5, "y": 23.8},
+      {"name": "roller_rack_2/rack", "x": 12.0, "y": 26.0},
+      {"name": "roller_rack_3/rack", "x": 17.5, "y": 26.0},
+      {"name": "temperature_1/chamber", "x": 11.125, "y": 16.6},
+      {"name": "roller_rack_4/rack", "x": 23.0, "y": 23.8},
+      {"name": "temperature_2/chamber", "x": 22.125, "y": 16.6},
+      {"name": "roller_rack_5/rack", "x": 28.5, "y": 23.8},
+      {"name": "temperature_3/chamber", "x": 33.125, "y": 16.6},
+      {"name": "roller_rack_6/rack", "x": 34.0, "y": 23.8},
+      {"name": "temperature_4/chamber", "x": 44.125, "y": 16.6},
+      {"name": "roller_rack_7/rack", "x": 39.5, "y": 23.8},
+      {"name": "door", "x": 0.6, "y": 26.900000000000002},
+      {"name": "west_a", "x": 1.0, "y": 13.6},
+      {"name": "west_c", "x": 1.0, "y": 20.8},
+      {"name": "east_a", "x": 50.0, "y": 13.6},
+      {"name": "east_c", "x": 50.0, "y": 20.8},
+      {"name": "in_c", "x": 6.5, "y": 20.8},
+      {"name": "in_p", "x": 6.5, "y": 26.900000000000002},
+      {"name": "in_drop", "x": 6.5, "y": 26.000000000000004},
+      {"name": "ok_c", "x": 12.0, "y": 20.8},
+      {"name": "ok_p", "x": 12.0, "y": 26.900000000000002},
+      {"name": "ok_drop", "x": 12.0, "y": 23.8},
+      {"name": "reject_c", "x": 17.5, "y": 20.8},
+      {"name": "reject_p", "x": 17.5, "y": 26.900000000000002},
+      {"name": "reject_drop", "x": 17.5, "y": 23.8},
+      {"name": "temp_1_c", "x": 23.0, "y": 20.8},
+      {"name": "deck_1", "x": 5.625, "y": 10.6},
+      {"name": "chamber_1_a", "x": 11.125, "y": 13.6},
+      {"name": "deck_1_a", "x": 5.625, "y": 13.6},
+      {"name": "temp_2_c", "x": 28.5, "y": 20.8},
+      {"name": "deck_2", "x": 16.625, "y": 10.6},
+      {"name": "chamber_2_a", "x": 22.125, "y": 13.6},
+      {"name": "deck_2_a", "x": 16.625, "y": 13.6},
+      {"name": "temp_3_c", "x": 34.0, "y": 20.8},
+      {"name": "deck_3", "x": 27.625, "y": 10.6},
+      {"name": "chamber_3_a", "x": 33.125, "y": 13.6},
+      {"name": "deck_3_a", "x": 27.625, "y": 13.6},
+      {"name": "temp_4_c", "x": 39.5, "y": 20.8},
+      {"name": "deck_4", "x": 38.625, "y": 10.6},
+      {"name": "chamber_4_a", "x": 44.125, "y": 13.6},
+      {"name": "deck_4_a", "x": 38.625, "y": 13.6}
+    ],
+    "segments": [
+      {
+        "from": "door",
+        "to": "west_c",
+        "two_way": true,
+        "length": 500.0,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "west_a",
+        "to": "west_c",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "east_a",
+        "to": "east_c",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "east_a",
+        "to": "mobile_cobot_fleet_1/base",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "door",
+        "to": "vehicle_fleet_1/base",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "in_c",
+        "to": "roller_rack_1/rack",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "in_p",
+        "to": "in_drop",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "ok_p",
+        "to": "roller_rack_2/rack",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "ok_c",
+        "to": "ok_drop",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "reject_p",
+        "to": "roller_rack_3/rack",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "reject_c",
+        "to": "reject_drop",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "temp_1_c",
+        "to": "roller_rack_4/rack",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "chamber_1_a",
+        "to": "temperature_1/chamber",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "deck_1_a",
+        "to": "deck_1",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "temp_2_c",
+        "to": "roller_rack_5/rack",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "chamber_2_a",
+        "to": "temperature_2/chamber",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "deck_2_a",
+        "to": "deck_2",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "temp_3_c",
+        "to": "roller_rack_6/rack",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "chamber_3_a",
+        "to": "temperature_3/chamber",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "deck_3_a",
+        "to": "deck_3",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "temp_4_c",
+        "to": "roller_rack_7/rack",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "chamber_4_a",
+        "to": "temperature_4/chamber",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "deck_4_a",
+        "to": "deck_4",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "west_a",
+        "to": "deck_1_a",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "deck_1_a",
+        "to": "chamber_1_a",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "chamber_1_a",
+        "to": "deck_2_a",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "deck_2_a",
+        "to": "chamber_2_a",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "chamber_2_a",
+        "to": "deck_3_a",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "deck_3_a",
+        "to": "chamber_3_a",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "chamber_3_a",
+        "to": "deck_4_a",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "deck_4_a",
+        "to": "chamber_4_a",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "chamber_4_a",
+        "to": "east_a",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "west_c",
+        "to": "in_c",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {"from": "in_c", "to": "ok_c", "two_way": true, "length_unit": "meters", "speed_unit": "m/s"},
+      {
+        "from": "ok_c",
+        "to": "reject_c",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "reject_c",
+        "to": "temp_1_c",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "temp_1_c",
+        "to": "temp_2_c",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "temp_2_c",
+        "to": "temp_3_c",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "temp_3_c",
+        "to": "temp_4_c",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {
+        "from": "temp_4_c",
+        "to": "east_c",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      },
+      {"from": "door", "to": "in_p", "two_way": true, "length_unit": "meters", "speed_unit": "m/s"},
+      {"from": "in_p", "to": "ok_p", "two_way": true, "length_unit": "meters", "speed_unit": "m/s"},
+      {
+        "from": "ok_p",
+        "to": "reject_p",
+        "two_way": true,
+        "length_unit": "meters",
+        "speed_unit": "m/s"
+      }
+    ],
+    "traffic": {"spacing": true, "gap_m": 0.5}
+  },
+  "submodels": {
+    "Mobile cobot fleet": {
+      "info": {
+        "description": "AMRs that carry an arm: a mobile cobot brings a part to a Tended machine, puts it in, and takes the finished part out and on. Wire every station's exit into this asset's \"in\" port, as for an AMR fleet. With \"exchange\" the cobot has a second holding place and swaps a finished part for a new one in one visit; one cobot without it can stall at a single machine. With \"loads\" above 1 the cobot carries up to that many parts on its tray in one trip. Battery and charger are an AMR fleet's; the base defaults are the 300 kg AMR class. Capex is base plus arm.",
+        "library": {"library": "automation", "asset": "mobile_cobot_fleet", "version": "2.5.0"},
+        "parameters": [
+          {
+            "name": "vehicles",
+            "type": "int",
+            "default": 2,
+            "unit": "",
+            "label": "Mobile cobots",
+            "help": "How many vehicles are in the fleet.",
+            "group": "Vehicles",
+            "min": 1,
+            "max": 200,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "speed_loaded",
+            "type": "number",
+            "default": 80.0,
+            "unit": "metres per minute",
+            "label": "Speed carrying a load",
+            "help": "Driving speed while carrying a load.",
+            "group": "Vehicles",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "speed_empty",
+            "type": "number",
+            "default": 90.0,
+            "unit": "metres per minute",
+            "label": "Speed running empty",
+            "help": "Driving speed with no load.",
+            "group": "Vehicles",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "load_time",
+            "type": "time",
+            "default": 0.3,
+            "unit": "minutes",
+            "label": "Time to take a load",
+            "help": "Time to take a load on.",
+            "group": "Vehicles",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "unload_time",
+            "type": "time",
+            "default": 0.3,
+            "unit": "minutes",
+            "label": "Time to set a load down",
+            "help": "Time to put a load down.",
+            "group": "Vehicles",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "home_node",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Home node",
+            "help": "The network node the vehicles start at. An asset's own node is written <instance>/<node>; empty takes the first node in the model.",
+            "group": "Vehicles",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "park",
+            "type": "choice",
+            "default": "stay",
+            "unit": "",
+            "label": "When a job ends",
+            "help": "stay: the vehicle waits where it dropped off. home: it drives back, and is busy on the way.",
+            "group": "Dispatching",
+            "min": null,
+            "max": null,
+            "choices": ["stay", "home"],
+            "refers_to": ""
+          },
+          {
+            "name": "dispatch",
+            "type": "choice",
+            "default": "nearest",
+            "unit": "",
+            "label": "Which request is served first",
+            "help": "Whose request a freed vehicle serves: fifo is the longest waiting, nearest is the one whose pick-up is closest. Priority comes first under both.",
+            "group": "Dispatching",
+            "min": null,
+            "max": null,
+            "choices": ["fifo", "nearest"],
+            "refers_to": ""
+          },
+          {
+            "name": "select",
+            "type": "choice",
+            "default": "nearest",
+            "unit": "",
+            "label": "Which vehicle takes it",
+            "help": "Which idle vehicle serves a request: nearest to the pick-up, the one idle longest, or in turn.",
+            "group": "Dispatching",
+            "min": null,
+            "max": null,
+            "choices": ["nearest", "longest_idle", "cyclic"],
+            "refers_to": ""
+          },
+          {
+            "name": "destination",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Fixed destination station",
+            "help": "Leave empty to follow the part's routing. Name a STATION for a point-to-point shuttle.",
+            "group": "Dispatching",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "priority",
+            "type": "int",
+            "default": 0,
+            "unit": "",
+            "label": "Request priority",
+            "help": "Lower is served first, under either dispatching rule.",
+            "group": "Dispatching",
+            "min": -100,
+            "max": 100,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "battery_kwh",
+            "type": "number",
+            "default": 2.0,
+            "unit": "kWh",
+            "label": "Battery capacity",
+            "help": "Battery size of each vehicle, in kWh.",
+            "group": "Battery",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "drive_kw",
+            "type": "number",
+            "default": 0.4,
+            "unit": "kW",
+            "label": "Power drawn while working",
+            "help": "Power a vehicle draws while driving, in kW.",
+            "group": "Battery",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "charge_points",
+            "type": "int",
+            "default": 1,
+            "unit": "",
+            "label": "Charging points at the base",
+            "help": "How many vehicles can charge at the same time.",
+            "group": "Battery",
+            "min": 1,
+            "max": 200,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "charger_kw",
+            "type": "number",
+            "default": 1.0,
+            "unit": "kW",
+            "label": "Charger power",
+            "help": "Charging power of each point, in kW.",
+            "group": "Battery",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "exchange",
+            "type": "bool",
+            "default": false,
+            "unit": "",
+            "label": "Exchange (second holding place)",
+            "help": "A double gripper or a tray: pick the finished part and place the new one in one visit.",
+            "group": "Arm",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "loads",
+            "type": "int",
+            "default": 1,
+            "unit": "",
+            "label": "Parts on its tray",
+            "help": "How many parts a cobot carries on one trip, in the nests of its tray: with more than one, a freed cobot takes the requests that wait (up to this many) on one tour, picks each up and sets each down, using a station's pick and place cycles where it declares them. Not with exchange.",
+            "group": "Arm",
+            "min": 1,
+            "max": 4,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "arm_speed",
+            "type": "number",
+            "default": 1.0,
+            "unit": "m/s",
+            "label": "Arm speed",
+            "help": "Top speed of the arm on the vehicle, in m/s.",
+            "group": "Arm",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "arm_accel",
+            "type": "number",
+            "default": 2.0,
+            "unit": "m/s^2",
+            "label": "Arm acceleration",
+            "help": "Acceleration of the arm on the vehicle, in m/s^2.",
+            "group": "Arm",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "arm_payload_max",
+            "type": "number",
+            "default": 10.0,
+            "unit": "kg",
+            "label": "Rated payload",
+            "help": "Heaviest load the arm is rated for, in kg.",
+            "group": "Arm",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "arm_payload_derate",
+            "type": "number",
+            "default": 0.8,
+            "unit": "",
+            "label": "Speed fraction at rated payload",
+            "help": "Share of full speed the arm keeps at its rated payload; speed falls linearly from 1 at no load.",
+            "group": "Arm",
+            "min": 1e-09,
+            "max": 1.0,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "arm_collaborative_speed",
+            "type": "number",
+            "default": 0.25,
+            "unit": "m/s",
+            "label": "Collaborative speed",
+            "help": "The arm's speed when it shares its space with a person.",
+            "group": "Arm",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "base_price",
+            "type": "number",
+            "default": 35000.0,
+            "unit": "currency",
+            "label": "Purchase price per base",
+            "help": "The AMR base, its charger included.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "arm_price",
+            "type": "number",
+            "default": 38000.0,
+            "unit": "currency",
+            "label": "Purchase price per arm",
+            "help": "Capex for the investment case is base plus arm, times the number of cobots.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "maintenance_per_hour",
+            "type": "number",
+            "default": 2.0,
+            "unit": "currency per hour",
+            "label": "Maintenance per unit hour",
+            "help": "Charged for every scheduled hour, working or idle.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "geometry": {"nodes": [{"name": "base", "dx": 0.0, "dy": 0.0, "attach": true}]},
+        "catalogue": {
+          "catalogue": "Auto Robot and human profiles",
+          "label": "Arm",
+          "group": "Arm",
+          "map": {
+            "speed": "arm_speed",
+            "accel": "arm_accel",
+            "payload_max": "arm_payload_max",
+            "payload_derate": "arm_payload_derate",
+            "collaborative_speed": "arm_collaborative_speed",
+            "price": "arm_price"
+          },
+          "rows": [
+            "6-axis robot, small",
+            "6-axis robot, medium",
+            "6-axis robot, large",
+            "SCARA",
+            "Delta",
+            "Palletising robot",
+            "Cobot 5 kg",
+            "Cobot 10 kg",
+            "Cobot 16 kg",
+            "Human walk",
+            "Human reach"
+          ],
+          "units": {
+            "speed": "m/s",
+            "accel": "m/s^2",
+            "payload_max": "kg",
+            "payload_derate": "speed fraction at payload_max",
+            "collaborative_speed": "m/s",
+            "power_kw": "kW",
+            "price": "currency"
+          },
+          "values": {
+            "6-axis robot, small": {
+              "arm_speed": 2.0,
+              "arm_accel": 8.0,
+              "arm_payload_max": 7.0,
+              "arm_payload_derate": 0.7,
+              "arm_collaborative_speed": 0.25,
+              "arm_price": 25000.0
+            },
+            "6-axis robot, medium": {
+              "arm_speed": 2.0,
+              "arm_accel": 6.0,
+              "arm_payload_max": 20.0,
+              "arm_payload_derate": 0.7,
+              "arm_collaborative_speed": 0.25,
+              "arm_price": 40000.0
+            },
+            "6-axis robot, large": {
+              "arm_speed": 1.5,
+              "arm_accel": 4.0,
+              "arm_payload_max": 165.0,
+              "arm_payload_derate": 0.6,
+              "arm_collaborative_speed": 0.25,
+              "arm_price": 70000.0
+            },
+            "SCARA": {
+              "arm_speed": 3.0,
+              "arm_accel": 15.0,
+              "arm_payload_max": 6.0,
+              "arm_payload_derate": 0.6,
+              "arm_collaborative_speed": 0.25,
+              "arm_price": 15000.0
+            },
+            "Delta": {
+              "arm_speed": 5.0,
+              "arm_accel": 50.0,
+              "arm_payload_max": 3.0,
+              "arm_payload_derate": 0.5,
+              "arm_collaborative_speed": 0.25,
+              "arm_price": 30000.0
+            },
+            "Palletising robot": {
+              "arm_speed": 2.0,
+              "arm_accel": 4.0,
+              "arm_payload_max": 180.0,
+              "arm_payload_derate": 0.6,
+              "arm_collaborative_speed": 0.25,
+              "arm_price": 80000.0
+            },
+            "Cobot 5 kg": {
+              "arm_speed": 1.0,
+              "arm_accel": 2.0,
+              "arm_payload_max": 5.0,
+              "arm_payload_derate": 0.8,
+              "arm_collaborative_speed": 0.25,
+              "arm_price": 28000.0
+            },
+            "Cobot 10 kg": {
+              "arm_speed": 1.0,
+              "arm_accel": 2.0,
+              "arm_payload_max": 10.0,
+              "arm_payload_derate": 0.8,
+              "arm_collaborative_speed": 0.25,
+              "arm_price": 38000.0
+            },
+            "Cobot 16 kg": {
+              "arm_speed": 1.0,
+              "arm_accel": 2.0,
+              "arm_payload_max": 16.0,
+              "arm_payload_derate": 0.75,
+              "arm_collaborative_speed": 0.25,
+              "arm_price": 45000.0
+            },
+            "Human walk": {
+              "arm_speed": 1.2,
+              "arm_accel": 0.8,
+              "arm_payload_max": 15.0,
+              "arm_payload_derate": 0.7,
+              "arm_collaborative_speed": 1.2,
+              "arm_price": 0.0
+            },
+            "Human reach": {
+              "arm_speed": 0.8,
+              "arm_accel": 4.0,
+              "arm_payload_max": 10.0,
+              "arm_payload_derate": 0.7,
+              "arm_collaborative_speed": 0.8,
+              "arm_price": 0.0
+            }
+          },
+          "sources": {
+            "6-axis robot, small": "Illustrative: a 7 kg articulated arm. Collaborative speed is the 250 mm/s reduced speed.",
+            "6-axis robot, medium": "Illustrative: a 20 kg articulated arm.",
+            "6-axis robot, large": "Illustrative: a 165 kg articulated arm.",
+            "SCARA": "Illustrative: fast planar pick and place.",
+            "Delta": "Illustrative: a parallel picker for light parts.",
+            "Palletising robot": "Illustrative: a 4-axis palletiser.",
+            "Cobot 5 kg": "Illustrative: a 5 kg collaborative arm.",
+            "Cobot 10 kg": "Illustrative: a 10 kg collaborative arm.",
+            "Cobot 16 kg": "Illustrative: a 16 kg collaborative arm.",
+            "Human walk": "Illustrative: a person walking; no power and no purchase price.",
+            "Human reach": "Illustrative: a person's arm reach; no power and no purchase price."
+          }
+        },
+        "owns": {
+          "fleets": ["Auto Mobile cobots"],
+          "motion_profiles": ["Auto Mobile arm"],
+          "chargers": ["Auto Mobile cobot charger"],
+          "fixed_costs": ["Auto Mobile cobot capex"]
+        }
+      },
+      "parameters": [
+        {
+          "name": "vehicles",
+          "default": 2,
+          "type": "int",
+          "description": "How many vehicles are in the fleet."
+        },
+        {
+          "name": "speed_loaded",
+          "default": 80.0,
+          "type": "number",
+          "description": "Driving speed while carrying a load."
+        },
+        {
+          "name": "speed_empty",
+          "default": 90.0,
+          "type": "number",
+          "description": "Driving speed with no load."
+        },
+        {
+          "name": "load_time",
+          "default": 0.3,
+          "type": "time",
+          "description": "Time to take a load on."
+        },
+        {
+          "name": "unload_time",
+          "default": 0.3,
+          "type": "time",
+          "description": "Time to put a load down."
+        },
+        {
+          "name": "home_node",
+          "default": "",
+          "type": "name",
+          "description": "The network node the vehicles start at. An asset's own node is written <instance>/<node>; empty takes the first node in the model."
+        },
+        {
+          "name": "park",
+          "default": "stay",
+          "type": "choice",
+          "description": "stay: the vehicle waits where it dropped off. home: it drives back, and is busy on the way."
+        },
+        {
+          "name": "dispatch",
+          "default": "nearest",
+          "type": "choice",
+          "description": "Whose request a freed vehicle serves: fifo is the longest waiting, nearest is the one whose pick-up is closest. Priority comes first under both."
+        },
+        {
+          "name": "select",
+          "default": "nearest",
+          "type": "choice",
+          "description": "Which idle vehicle serves a request: nearest to the pick-up, the one idle longest, or in turn."
+        },
+        {
+          "name": "destination",
+          "default": "",
+          "type": "name",
+          "description": "Leave empty to follow the part's routing. Name a STATION for a point-to-point shuttle."
+        },
+        {
+          "name": "priority",
+          "default": 0,
+          "type": "int",
+          "description": "Lower is served first, under either dispatching rule."
+        },
+        {
+          "name": "battery_kwh",
+          "default": 2.0,
+          "type": "number",
+          "description": "Battery size of each vehicle, in kWh."
+        },
+        {
+          "name": "drive_kw",
+          "default": 0.4,
+          "type": "number",
+          "description": "Power a vehicle draws while driving, in kW."
+        },
+        {
+          "name": "charge_points",
+          "default": 1,
+          "type": "int",
+          "description": "How many vehicles can charge at the same time."
+        },
+        {
+          "name": "charger_kw",
+          "default": 1.0,
+          "type": "number",
+          "description": "Charging power of each point, in kW."
+        },
+        {
+          "name": "exchange",
+          "default": false,
+          "type": "bool",
+          "description": "A double gripper or a tray: pick the finished part and place the new one in one visit."
+        },
+        {
+          "name": "loads",
+          "default": 1,
+          "type": "int",
+          "description": "How many parts a cobot carries on one trip, in the nests of its tray: with more than one, a freed cobot takes the requests that wait (up to this many) on one tour, picks each up and sets each down, using a station's pick and place cycles where it declares them. Not with exchange."
+        },
+        {
+          "name": "arm_speed",
+          "default": 1.0,
+          "type": "number",
+          "description": "Top speed of the arm on the vehicle, in m/s."
+        },
+        {
+          "name": "arm_accel",
+          "default": 2.0,
+          "type": "number",
+          "description": "Acceleration of the arm on the vehicle, in m/s^2."
+        },
+        {
+          "name": "arm_payload_max",
+          "default": 10.0,
+          "type": "number",
+          "description": "Heaviest load the arm is rated for, in kg."
+        },
+        {
+          "name": "arm_payload_derate",
+          "default": 0.8,
+          "type": "number",
+          "description": "Share of full speed the arm keeps at its rated payload; speed falls linearly from 1 at no load."
+        },
+        {
+          "name": "arm_collaborative_speed",
+          "default": 0.25,
+          "type": "number",
+          "description": "The arm's speed when it shares its space with a person."
+        },
+        {
+          "name": "base_price",
+          "default": 35000.0,
+          "type": "number",
+          "description": "The AMR base, its charger included."
+        },
+        {
+          "name": "arm_price",
+          "default": 38000.0,
+          "type": "number",
+          "description": "Capex for the investment case is base plus arm, times the number of cobots."
+        },
+        {
+          "name": "maintenance_per_hour",
+          "default": 2.0,
+          "type": "number",
+          "description": "Charged for every scheduled hour, working or idle."
+        }
+      ],
+      "scoped": {
+        "fleets": {
+          "Auto Mobile cobots": {
+            "count": {"$arg": "vehicles"},
+            "speed": "speed_loaded",
+            "speed_empty": "speed_empty",
+            "load_time": "load_time",
+            "unload_time": "unload_time",
+            "home": {"$arg": "home_node"},
+            "park": {"$arg": "park"},
+            "dispatch": {"$arg": "dispatch"},
+            "select": {"$arg": "select"},
+            "cost_busy": "maintenance_per_hour",
+            "cost_idle": "maintenance_per_hour",
+            "power.busy": "drive_kw",
+            "battery.capacity_kwh": "battery_kwh",
+            "exchange": {"$arg": "exchange"},
+            "loads": {"$arg": "loads"}
+          }
+        },
+        "motion_profiles": {
+          "Auto Mobile arm": {
+            "speed": "arm_speed",
+            "accel": "arm_accel",
+            "payload_max": "arm_payload_max",
+            "payload_derate": "arm_payload_derate",
+            "collaborative_speed": "arm_collaborative_speed"
+          }
+        },
+        "chargers": {
+          "Auto Mobile cobot charger": {
+            "points": {"$arg": "charge_points"},
+            "power_kw": "charger_kw"
+          }
+        },
+        "fixed_costs": {"Auto Mobile cobot capex": {}}
+      },
+      "blocks": [
+        {"name": "in", "type": "SUB_ENTRY", "description": "Parts to move", "position": [0.0, 0.0]},
+        {
+          "name": "carry",
+          "type": "TRANSPORT",
+          "description": "Carry to the next station",
+          "position": [200.0, 0.0],
+          "params": {
+            "fleet": "$Auto Mobile cobots",
+            "destination": {"$arg": "destination"},
+            "priority": {"$arg": "priority"}
+          }
+        },
+        {
+          "name": "out",
+          "type": "SUB_EXIT",
+          "description": "Routing finished",
+          "position": [400.0, 0.0],
+          "params": {"port": "done"}
+        }
+      ],
+      "links": [{"source": "in", "target": "carry"}, {"source": "carry", "target": "out"}],
+      "annotations": []
+    },
+    "Vehicle fleet": {
+      "info": {
+        "description": "The vehicles that carry pallets between stations, and the ONE block that moves them. Wire every station's exit into this asset's \"in\" port: the vehicle drives empty to the pallet, loads it, drives it to the pallet's next routing step and unloads. A model needs one of these per fleet, not one per station -- a second instance is a second fleet (AGVs beside forklifts), not a second mover block. Distances come from the path network, so the answer to \"should the dock move\" is geometry rather than a guess. The vehicles are electric: a vehicle below a quarter of its battery drives to a charger and is not available until it is back at 90 %. The fleet brings one charger of its own at its \"base\" node -- join that node to the aisles -- and also uses every Charger asset in the model.",
+        "library": {"library": "logistics", "asset": "vehicle_fleet", "version": "3.5.0"},
+        "parameters": [
+          {
+            "name": "vehicles",
+            "type": "int",
+            "default": 3,
+            "unit": "",
+            "label": "Vehicles",
+            "help": "How many vehicles are in the fleet.",
+            "group": "Vehicles",
+            "min": 1,
+            "max": 200,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "speed_loaded",
+            "type": "number",
+            "default": 50.0,
+            "unit": "metres per minute",
+            "label": "Speed carrying a load",
+            "help": "Driving speed while carrying a load.",
+            "group": "Vehicles",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "speed_empty",
+            "type": "number",
+            "default": 70.0,
+            "unit": "metres per minute",
+            "label": "Speed running empty",
+            "help": "Driving speed with no load.",
+            "group": "Vehicles",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "load_time",
+            "type": "time",
+            "default": 0.4,
+            "unit": "minutes",
+            "label": "Time to pick a pallet up",
+            "help": "Time to take a load on.",
+            "group": "Vehicles",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "unload_time",
+            "type": "time",
+            "default": 0.4,
+            "unit": "minutes",
+            "label": "Time to set a pallet down",
+            "help": "Time to put a load down.",
+            "group": "Vehicles",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "home_node",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Home node",
+            "help": "The network node the vehicles start at, and park at under \"drive home\". An asset's own node is written <instance>/<node>, e.g. \"dock_1/door\"; empty takes the first node in the model.",
+            "group": "Vehicles",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "park",
+            "type": "choice",
+            "default": "stay",
+            "unit": "",
+            "label": "When a job ends",
+            "help": "stay: the vehicle waits where it dropped off. home: it drives back, and is busy on the way.",
+            "group": "Dispatching",
+            "min": null,
+            "max": null,
+            "choices": ["stay", "home"],
+            "refers_to": ""
+          },
+          {
+            "name": "dispatch",
+            "type": "choice",
+            "default": "nearest",
+            "unit": "",
+            "label": "Which request is served first",
+            "help": "nearest picks the request with the shortest empty drive, decided when a vehicle frees. fifo is longest waiting first.",
+            "group": "Dispatching",
+            "min": null,
+            "max": null,
+            "choices": ["fifo", "nearest"],
+            "refers_to": ""
+          },
+          {
+            "name": "select",
+            "type": "choice",
+            "default": "nearest",
+            "unit": "",
+            "label": "Which vehicle takes it",
+            "help": "Which idle vehicle serves a request: nearest to the pick-up, the one idle longest, or in turn.",
+            "group": "Dispatching",
+            "min": null,
+            "max": null,
+            "choices": ["nearest", "longest_idle", "cyclic"],
+            "refers_to": ""
+          },
+          {
+            "name": "destination",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Fixed destination station",
+            "help": "Leave empty to follow the pallet's routing, which is the usual case. Name a STATION for a point-to-point shuttle with no sequences at all.",
+            "group": "Dispatching",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "priority",
+            "type": "int",
+            "default": 0,
+            "unit": "",
+            "label": "Request priority",
+            "help": "Lower is served first, under either dispatching rule.",
+            "group": "Dispatching",
+            "min": -100,
+            "max": 100,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "shift_schedule",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Shift schedule",
+            "help": "A capacity-kind schedule taking vehicles off shift. They finish the job in hand first.",
+            "group": "Availability",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": "schedule"
+          },
+          {
+            "name": "cost_busy",
+            "type": "number",
+            "default": 0.0,
+            "unit": "currency per hour",
+            "label": "Cost per vehicle hour, working",
+            "help": "Cost of a vehicle for each hour it is carrying.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "cost_idle",
+            "type": "number",
+            "default": 0.0,
+            "unit": "currency per hour",
+            "label": "Cost per vehicle hour, idle",
+            "help": "Cost of a vehicle for each hour it is waiting.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "battery_kwh",
+            "type": "number",
+            "default": 30.0,
+            "unit": "kWh",
+            "label": "Battery capacity",
+            "help": "Battery size of each vehicle, in kWh.",
+            "group": "Battery",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "drive_kw",
+            "type": "number",
+            "default": 6.0,
+            "unit": "kW",
+            "label": "Power drawn while working",
+            "help": "Driving and handling. 0 never drains the battery, so the vehicles never charge.",
+            "group": "Battery",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "charging",
+            "type": "choice",
+            "default": "threshold",
+            "unit": "",
+            "label": "Charging",
+            "help": "threshold: charge at a charger from 25 % up to 90 %. swap: change the pack at a Battery swap station instead.",
+            "group": "Battery",
+            "min": null,
+            "max": null,
+            "choices": ["threshold", "swap"],
+            "refers_to": ""
+          },
+          {
+            "name": "charge_points",
+            "type": "int",
+            "default": 1,
+            "unit": "",
+            "label": "Charging points at the base",
+            "help": "How many vehicles can charge at the same time.",
+            "group": "Battery",
+            "min": 1,
+            "max": 200,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "charger_kw",
+            "type": "number",
+            "default": 10.0,
+            "unit": "kW",
+            "label": "Charger power",
+            "help": "Charging power of each point, in kW.",
+            "group": "Battery",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "geometry": {"nodes": [{"name": "base", "dx": 0.0, "dy": 0.0, "attach": true}]},
+        "catalogue": {
+          "catalogue": "Log Vehicle classes",
+          "label": "Vehicle class",
+          "group": "Vehicles",
+          "map": {
+            "speed_loaded": "speed_loaded",
+            "speed_empty": "speed_empty",
+            "load_time": "load_time",
+            "unload_time": "unload_time",
+            "cost_busy": "cost_busy",
+            "battery_kwh": "battery_kwh",
+            "drive_kw": "drive_kw",
+            "charger_kw": "charger_kw"
+          },
+          "rows": [
+            "Counterbalance forklift",
+            "Reach truck",
+            "Powered pallet truck",
+            "AGV tugger",
+            "Autonomous mobile robot",
+            "Hand cart"
+          ],
+          "units": {
+            "speed_loaded": "metres per minute",
+            "speed_empty": "metres per minute",
+            "load_time": "minutes",
+            "unload_time": "minutes",
+            "cost_busy": "currency per hour",
+            "battery_kwh": "kWh",
+            "drive_kw": "kW",
+            "charger_kw": "kW"
+          },
+          "values": {
+            "Counterbalance forklift": {
+              "speed_loaded": 50.0,
+              "speed_empty": 70.0,
+              "load_time": 0.4,
+              "unload_time": 0.4,
+              "cost_busy": 42.0,
+              "battery_kwh": 30.0,
+              "drive_kw": 6.0,
+              "charger_kw": 10.0
+            },
+            "Reach truck": {
+              "speed_loaded": 45.0,
+              "speed_empty": 60.0,
+              "load_time": 0.6,
+              "unload_time": 0.6,
+              "cost_busy": 45.0,
+              "battery_kwh": 25.0,
+              "drive_kw": 5.0,
+              "charger_kw": 8.0
+            },
+            "Powered pallet truck": {
+              "speed_loaded": 35.0,
+              "speed_empty": 45.0,
+              "load_time": 0.3,
+              "unload_time": 0.3,
+              "cost_busy": 32.0,
+              "battery_kwh": 5.0,
+              "drive_kw": 1.5,
+              "charger_kw": 2.0
+            },
+            "AGV tugger": {
+              "speed_loaded": 60.0,
+              "speed_empty": 60.0,
+              "load_time": 0.8,
+              "unload_time": 0.8,
+              "cost_busy": 18.0,
+              "battery_kwh": 10.0,
+              "drive_kw": 2.0,
+              "charger_kw": 5.0
+            },
+            "Autonomous mobile robot": {
+              "speed_loaded": 70.0,
+              "speed_empty": 80.0,
+              "load_time": 0.7,
+              "unload_time": 0.7,
+              "cost_busy": 22.0,
+              "battery_kwh": 2.0,
+              "drive_kw": 0.4,
+              "charger_kw": 1.0
+            },
+            "Hand cart": {
+              "speed_loaded": 50.0,
+              "speed_empty": 60.0,
+              "load_time": 0.2,
+              "unload_time": 0.2,
+              "cost_busy": 30.0,
+              "battery_kwh": 1.0,
+              "drive_kw": 0.0,
+              "charger_kw": 1.0
+            }
+          },
+          "sources": {
+            "Counterbalance forklift": "Illustrative: an electric counterbalance truck, driver included.",
+            "Reach truck": "Illustrative: narrow-aisle reach truck, slower at the rack face.",
+            "Powered pallet truck": "Illustrative: ground-level pallet moves only.",
+            "AGV tugger": "Illustrative: automated, no driver, slower handling, same speed either way.",
+            "Autonomous mobile robot": "Illustrative: AMR under a pallet; amortised purchase, no driver.",
+            "Hand cart": "Illustrative: a person pushing a cart, walking pace; no battery, so never charges."
+          }
+        },
+        "owns": {"fleets": ["Log Forklifts"], "chargers": ["Log Fleet charger"]}
+      },
+      "parameters": [
+        {
+          "name": "vehicles",
+          "default": 3,
+          "type": "int",
+          "description": "How many vehicles are in the fleet."
+        },
+        {
+          "name": "speed_loaded",
+          "default": 50.0,
+          "type": "number",
+          "description": "Driving speed while carrying a load."
+        },
+        {
+          "name": "speed_empty",
+          "default": 70.0,
+          "type": "number",
+          "description": "Driving speed with no load."
+        },
+        {
+          "name": "load_time",
+          "default": 0.4,
+          "type": "time",
+          "description": "Time to take a load on."
+        },
+        {
+          "name": "unload_time",
+          "default": 0.4,
+          "type": "time",
+          "description": "Time to put a load down."
+        },
+        {
+          "name": "home_node",
+          "default": "",
+          "type": "name",
+          "description": "The network node the vehicles start at, and park at under \"drive home\". An asset's own node is written <instance>/<node>, e.g. \"dock_1/door\"; empty takes the first node in the model."
+        },
+        {
+          "name": "park",
+          "default": "stay",
+          "type": "choice",
+          "description": "stay: the vehicle waits where it dropped off. home: it drives back, and is busy on the way."
+        },
+        {
+          "name": "dispatch",
+          "default": "nearest",
+          "type": "choice",
+          "description": "nearest picks the request with the shortest empty drive, decided when a vehicle frees. fifo is longest waiting first."
+        },
+        {
+          "name": "select",
+          "default": "nearest",
+          "type": "choice",
+          "description": "Which idle vehicle serves a request: nearest to the pick-up, the one idle longest, or in turn."
+        },
+        {
+          "name": "destination",
+          "default": "",
+          "type": "name",
+          "description": "Leave empty to follow the pallet's routing, which is the usual case. Name a STATION for a point-to-point shuttle with no sequences at all."
+        },
+        {
+          "name": "priority",
+          "default": 0,
+          "type": "int",
+          "description": "Lower is served first, under either dispatching rule."
+        },
+        {
+          "name": "shift_schedule",
+          "default": "",
+          "type": "name",
+          "refers_to": "schedule",
+          "description": "A capacity-kind schedule taking vehicles off shift. They finish the job in hand first."
+        },
+        {
+          "name": "cost_busy",
+          "default": 0.0,
+          "type": "number",
+          "description": "Cost of a vehicle for each hour it is carrying."
+        },
+        {
+          "name": "cost_idle",
+          "default": 0.0,
+          "type": "number",
+          "description": "Cost of a vehicle for each hour it is waiting."
+        },
+        {
+          "name": "battery_kwh",
+          "default": 30.0,
+          "type": "number",
+          "description": "Battery size of each vehicle, in kWh."
+        },
+        {
+          "name": "drive_kw",
+          "default": 6.0,
+          "type": "number",
+          "description": "Driving and handling. 0 never drains the battery, so the vehicles never charge."
+        },
+        {
+          "name": "charging",
+          "default": "threshold",
+          "type": "choice",
+          "description": "threshold: charge at a charger from 25 % up to 90 %. swap: change the pack at a Battery swap station instead."
+        },
+        {
+          "name": "charge_points",
+          "default": 1,
+          "type": "int",
+          "description": "How many vehicles can charge at the same time."
+        },
+        {
+          "name": "charger_kw",
+          "default": 10.0,
+          "type": "number",
+          "description": "Charging power of each point, in kW."
+        }
+      ],
+      "scoped": {
+        "fleets": {
+          "Log Forklifts": {
+            "count": {"$arg": "vehicles"},
+            "speed": "speed_loaded",
+            "speed_empty": "speed_empty",
+            "load_time": "load_time",
+            "unload_time": "unload_time",
+            "home": {"$arg": "home_node"},
+            "park": {"$arg": "park"},
+            "dispatch": {"$arg": "dispatch"},
+            "select": {"$arg": "select"},
+            "capacity_schedule": {"$arg": "shift_schedule"},
+            "cost_busy": "cost_busy",
+            "cost_idle": "cost_idle",
+            "power.busy": "drive_kw",
+            "battery.capacity_kwh": "battery_kwh",
+            "battery.strategy": {"$arg": "charging"}
+          }
+        },
+        "chargers": {
+          "Log Fleet charger": {"points": {"$arg": "charge_points"}, "power_kw": "charger_kw"}
+        }
+      },
+      "blocks": [
+        {
+          "name": "in",
+          "type": "SUB_ENTRY",
+          "description": "Pallets to move",
+          "position": [0.0, 0.0]
+        },
+        {
+          "name": "carry",
+          "type": "TRANSPORT",
+          "description": "Carry to the next station",
+          "position": [200.0, 0.0],
+          "params": {
+            "fleet": "$Log Forklifts",
+            "destination": {"$arg": "destination"},
+            "priority": {"$arg": "priority"}
+          }
+        },
+        {
+          "name": "out",
+          "type": "SUB_EXIT",
+          "description": "Routing finished",
+          "position": [400.0, 0.0],
+          "params": {"port": "done"}
+        }
+      ],
+      "links": [{"source": "in", "target": "carry"}, {"source": "carry", "target": "out"}],
+      "annotations": []
+    },
+    "Roller rack": {
+      "info": {
+        "description": "A tall rack of short roller shelves where parts wait until a vehicle of a fleet comes for them: a place in the routing (its station name) and the pick-up point of the fleet named here. The 3D view shows a part on a shelf for each part waiting, the lowest shelf first. With a release condition a part waits until it holds (a room has taken its last parts out, say) before it calls a vehicle. Join the \"rack\" node to the aisles. Leave the destination empty to follow the part's routing.",
+        "library": {"library": "manufacturing", "asset": "roller_rack", "version": "2.3.0"},
+        "parameters": [
+          {
+            "name": "station",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Station name",
+            "help": "The name a sequence step or a fleet's destination uses for this rack. Empty: the instance's own station block.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "fleet",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Fleet that collects",
+            "help": "The fleet whose vehicles take parts from this rack.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": "fleet"
+          },
+          {
+            "name": "destination",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Fixed destination station",
+            "help": "Leave empty to follow the part's routing. Name a STATION to send every part there.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "priority",
+            "type": "int",
+            "default": 0,
+            "unit": "",
+            "label": "Request priority",
+            "help": "Lower is served first.",
+            "group": "Routing",
+            "min": -100,
+            "max": 100,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "wait_until",
+            "type": "name",
+            "default": "1",
+            "unit": "",
+            "label": "Release condition",
+            "help": "Parts call a vehicle only while this holds, re-checked as resources change (for example NR(\"Oven\") < 2, while the oven has a place free). 1: at once.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "geometry": {"nodes": [{"name": "rack", "dx": 0.0, "dy": 1.1, "attach": true}]},
+        "owns": {}
+      },
+      "parameters": [
+        {
+          "name": "station",
+          "default": "",
+          "type": "name",
+          "description": "The name a sequence step or a fleet's destination uses for this rack. Empty: the instance's own station block."
+        },
+        {
+          "name": "fleet",
+          "default": "",
+          "type": "name",
+          "refers_to": "fleet",
+          "description": "The fleet whose vehicles take parts from this rack."
+        },
+        {
+          "name": "destination",
+          "default": "",
+          "type": "name",
+          "description": "Leave empty to follow the part's routing. Name a STATION to send every part there."
+        },
+        {"name": "priority", "default": 0, "type": "int", "description": "Lower is served first."},
+        {
+          "name": "wait_until",
+          "default": "1",
+          "type": "name",
+          "description": "Parts call a vehicle only while this holds, re-checked as resources change (for example NR(\"Oven\") < 2, while the oven has a place free). 1: at once."
+        }
+      ],
+      "blocks": [
+        {"name": "in", "type": "SUB_ENTRY", "description": "Parts arrive", "position": [0.0, 0.0]},
+        {
+          "name": "at_rack",
+          "type": "STATION",
+          "description": "Rack",
+          "position": [200.0, 0.0],
+          "params": {"station": {"$arg": "station"}, "node": "$rack"}
+        },
+        {
+          "name": "release",
+          "type": "HOLD",
+          "description": "Wait for the release condition",
+          "position": [300.0, 0.0],
+          "params": {"mode": "Condition", "conditions": [{"$arg": "wait_until"}]}
+        },
+        {
+          "name": "collect",
+          "type": "TRANSPORT",
+          "description": "Wait for a vehicle",
+          "position": [400.0, 0.0],
+          "params": {
+            "fleet": {"$arg": "fleet"},
+            "destination": {"$arg": "destination"},
+            "priority": {"$arg": "priority"}
+          }
+        },
+        {"name": "out", "type": "SUB_EXIT", "description": "Parts leave", "position": [600.0, 0.0]}
+      ],
+      "links": [
+        {"source": "in", "target": "at_rack"},
+        {"source": "at_rack", "target": "release"},
+        {"source": "release", "target": "collect"},
+        {"source": "collect", "target": "out"}
+      ],
+      "annotations": []
+    },
+    "Rotary test cell": {
+      "info": {
+        "description": "A test room's rotary table and the fixed robot arm that serves it (D1716, D1955, D1962). The arm takes one part at a time off the end of the room's infeed belt, beside the stacked passed and failed belts, into the slot in front of it, and the table turns the next slot on; with four parts in (or after the longest wait, if one is set) the table spins them through the test. Each part passes or fails on its own chance, and the arm then sets it on the passed belt (\"passed\", retyped green) or the failed belt below it (\"failed\", red). Feed \"in\" from a belt whose end stop (exit resource) is this cell's \"<cell>/Auto Test robot\": a part stays on the belt until the arm is free and takes it. The cycle times follow from the arm's reach, speed and payload (Results > Motion).",
+        "library": {"library": "automation", "asset": "rotary_test_cell", "version": "2.5.0"},
+        "parameters": [
+          {
+            "name": "test_time",
+            "type": "number",
+            "default": 60.0,
+            "unit": "seconds",
+            "label": "Test time",
+            "help": "The test spin of a full table, in seconds.",
+            "group": "Cycle",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "reach_m",
+            "type": "number",
+            "default": 0.8,
+            "unit": "m",
+            "label": "Reach distance",
+            "help": "The arm's move between a slot and a belt's end, one way.",
+            "group": "Cycle",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "part_kg",
+            "type": "number",
+            "default": 2.0,
+            "unit": "kg",
+            "label": "Part weight",
+            "help": "Mass of one part, in kg; it slows the arm that carries it.",
+            "group": "Cycle",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "pick_time",
+            "type": "number",
+            "default": 1.0,
+            "unit": "seconds",
+            "label": "Pick time",
+            "help": "Time to take a part, in seconds.",
+            "group": "Cycle",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "place_time",
+            "type": "number",
+            "default": 1.0,
+            "unit": "seconds",
+            "label": "Place time",
+            "help": "Time to put a part down, in seconds.",
+            "group": "Cycle",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "index_time",
+            "type": "number",
+            "default": 1.5,
+            "unit": "seconds",
+            "label": "Index time",
+            "help": "The table's turn to the next slot, in seconds.",
+            "group": "Cycle",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "max_wait",
+            "type": "number",
+            "default": 0.0,
+            "unit": "minutes",
+            "label": "Longest wait for a full table",
+            "help": "A table with fewer than four parts starts once the first has waited this long, in minutes; 0 waits for four.",
+            "group": "Cycle",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "fail_share",
+            "type": "number",
+            "default": 0.1,
+            "unit": "",
+            "label": "Share of parts failing",
+            "help": "Chance that a part fails the test; each part draws on its own.",
+            "group": "Quality",
+            "min": 0.0,
+            "max": 1.0,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "speed",
+            "type": "number",
+            "default": 1.5,
+            "unit": "m/s",
+            "label": "Arm speed",
+            "help": "Top speed of the arm, in m/s.",
+            "group": "Robot",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "accel",
+            "type": "number",
+            "default": 4.0,
+            "unit": "m/s^2",
+            "label": "Arm acceleration",
+            "help": "Acceleration of the arm, in m/s^2.",
+            "group": "Robot",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "payload_max",
+            "type": "number",
+            "default": 10.0,
+            "unit": "kg",
+            "label": "Rated payload",
+            "help": "Heaviest load the arm is rated for, in kg.",
+            "group": "Robot",
+            "min": 1e-09,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "payload_derate",
+            "type": "number",
+            "default": 0.7,
+            "unit": "",
+            "label": "Speed fraction at rated payload",
+            "help": "Share of full speed the arm keeps at its rated payload.",
+            "group": "Robot",
+            "min": 1e-09,
+            "max": 1.0,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "power_kw",
+            "type": "number",
+            "default": 4.0,
+            "unit": "kW",
+            "label": "Power drawn while working",
+            "help": "Arm and table together, while a cycle runs, in kW.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "price",
+            "type": "number",
+            "default": 0.0,
+            "unit": "currency",
+            "label": "Purchase price",
+            "help": "Capex for the investment case. 0: the cell is already there.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "maintenance_per_hour",
+            "type": "number",
+            "default": 2.0,
+            "unit": "currency per hour",
+            "label": "Maintenance per unit hour",
+            "help": "Charged for every scheduled hour, working or idle.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "owns": {
+          "resources": ["Auto Test cell", "Auto Test robot"],
+          "motion_profiles": ["Auto Test arm"],
+          "fixed_costs": ["Auto Test cell capex"],
+          "entities": ["Auto Passed", "Auto Failed", "Auto Test load"]
+        }
+      },
+      "parameters": [
+        {
+          "name": "test_time",
+          "default": 60.0,
+          "type": "number",
+          "description": "The test spin of a full table, in seconds."
+        },
+        {
+          "name": "reach_m",
+          "default": 0.8,
+          "type": "number",
+          "description": "The arm's move between a slot and a belt's end, one way."
+        },
+        {
+          "name": "part_kg",
+          "default": 2.0,
+          "type": "number",
+          "description": "Mass of one part, in kg; it slows the arm that carries it."
+        },
+        {
+          "name": "pick_time",
+          "default": 1.0,
+          "type": "number",
+          "description": "Time to take a part, in seconds."
+        },
+        {
+          "name": "place_time",
+          "default": 1.0,
+          "type": "number",
+          "description": "Time to put a part down, in seconds."
+        },
+        {
+          "name": "index_time",
+          "default": 1.5,
+          "type": "number",
+          "description": "The table's turn to the next slot, in seconds."
+        },
+        {
+          "name": "max_wait",
+          "default": 0.0,
+          "type": "number",
+          "description": "A table with fewer than four parts starts once the first has waited this long, in minutes; 0 waits for four."
+        },
+        {
+          "name": "fail_share",
+          "default": 0.1,
+          "type": "number",
+          "description": "Chance that a part fails the test; each part draws on its own."
+        },
+        {
+          "name": "speed",
+          "default": 1.5,
+          "type": "number",
+          "description": "Top speed of the arm, in m/s."
+        },
+        {
+          "name": "accel",
+          "default": 4.0,
+          "type": "number",
+          "description": "Acceleration of the arm, in m/s^2."
+        },
+        {
+          "name": "payload_max",
+          "default": 10.0,
+          "type": "number",
+          "description": "Heaviest load the arm is rated for, in kg."
+        },
+        {
+          "name": "payload_derate",
+          "default": 0.7,
+          "type": "number",
+          "description": "Share of full speed the arm keeps at its rated payload."
+        },
+        {
+          "name": "power_kw",
+          "default": 4.0,
+          "type": "number",
+          "description": "Arm and table together, while a cycle runs, in kW."
+        },
+        {
+          "name": "price",
+          "default": 0.0,
+          "type": "number",
+          "description": "Capex for the investment case. 0: the cell is already there."
+        },
+        {
+          "name": "maintenance_per_hour",
+          "default": 2.0,
+          "type": "number",
+          "description": "Charged for every scheduled hour, working or idle."
+        }
+      ],
+      "scoped": {
+        "resources": {
+          "Auto Test cell": {
+            "capacity": "1",
+            "cost_busy": "maintenance_per_hour",
+            "cost_idle": "maintenance_per_hour",
+            "power.busy": "power_kw"
+          },
+          "Auto Test robot": {"capacity": "1"}
+        },
+        "motion_profiles": {
+          "Auto Test arm": {
+            "speed": "speed",
+            "accel": "accel",
+            "payload_max": "payload_max",
+            "payload_derate": "payload_derate"
+          }
+        },
+        "fixed_costs": {"Auto Test cell capex": {}}
+      },
+      "blocks": [
+        {
+          "name": "in",
+          "type": "SUB_ENTRY",
+          "description": "Parts off the infeed belt",
+          "position": [0.0, 0.0]
+        },
+        {
+          "name": "load",
+          "type": "MOTION",
+          "description": "The arm takes a part off the belt into the slot at the arm; the table indexes",
+          "position": [150.0, 0.0],
+          "params": {
+            "action": "Delay Release",
+            "profile": "$Auto Test arm",
+            "segments": [
+              {"kind": "move", "distance_m": {"$arg": "reach_m"}},
+              {"kind": "pick", "time": "pick_time"},
+              {"kind": "move", "distance_m": {"$arg": "reach_m"}, "payload_kg": {"$arg": "part_kg"}},
+              {"kind": "place", "time": "place_time"},
+              {"kind": "dwell", "time": "index_time"}
+            ],
+            "resource_name": "$Auto Test robot"
+          }
+        },
+        {
+          "name": "fill",
+          "type": "BATCH",
+          "description": "Four parts on the table",
+          "position": [300.0, 0.0],
+          "params": {
+            "batch_size": 4,
+            "batched_entity_type": "Auto Test load",
+            "max_wait": "max_wait",
+            "max_wait_time_unit": "minutes"
+          }
+        },
+        {
+          "name": "test",
+          "type": "MOTION",
+          "description": "The test spin",
+          "position": [450.0, 0.0],
+          "params": {
+            "profile": "$Auto Test arm",
+            "segments": [{"kind": "process", "time": "test_time"}],
+            "resource_name": "$Auto Test cell"
+          }
+        },
+        {
+          "name": "unload",
+          "type": "SEPARATE",
+          "description": "The parts, one by one",
+          "position": [600.0, 0.0]
+        },
+        {
+          "name": "draw",
+          "type": "ASSIGN",
+          "description": "Draw the test result",
+          "position": [900.0, 0.0],
+          "params": {"assignments": [{"target": "entity.test_draw", "expr": "RAND()"}]}
+        },
+        {
+          "name": "verdict",
+          "type": "DECIDE",
+          "description": "Pass or fail",
+          "position": [1050.0, 0.0],
+          "params": {"mode": "Condition", "conditions": ["entity.test_draw >= fail_share"]}
+        },
+        {
+          "name": "mark_passed",
+          "type": "ASSIGN",
+          "description": "A pass shows green",
+          "position": [1200.0, -60.0],
+          "params": {"assignments": [{"target": "entity.e_type", "expr": "'Auto Passed'"}]}
+        },
+        {
+          "name": "mark_failed",
+          "type": "ASSIGN",
+          "description": "A fail shows red",
+          "position": [1200.0, 60.0],
+          "params": {"assignments": [{"target": "entity.e_type", "expr": "'Auto Failed'"}]}
+        },
+        {
+          "name": "to_upper",
+          "type": "MOTION",
+          "description": "The arm sets a passed part on the upper belt",
+          "position": [1350.0, -60.0],
+          "params": {
+            "profile": "$Auto Test arm",
+            "segments": [
+              {"kind": "dwell", "time": 0.0},
+              {"kind": "move", "distance_m": {"$arg": "reach_m"}},
+              {"kind": "pick", "time": "pick_time"},
+              {"kind": "move", "distance_m": {"$arg": "reach_m"}, "payload_kg": {"$arg": "part_kg"}},
+              {"kind": "place", "time": "place_time"},
+              {"kind": "move", "distance_m": {"$arg": "reach_m"}}
+            ],
+            "resource_name": "$Auto Test robot"
+          }
+        },
+        {
+          "name": "to_lower",
+          "type": "MOTION",
+          "description": "The arm sets a failed part on the lower belt",
+          "position": [1350.0, 60.0],
+          "params": {
+            "profile": "$Auto Test arm",
+            "segments": [
+              {"kind": "tool_change", "time": 0.0},
+              {"kind": "tool_change", "time": 0.0},
+              {"kind": "tool_change", "time": 0.0},
+              {"kind": "tool_change", "time": 0.0},
+              {"kind": "move", "distance_m": {"$arg": "reach_m"}},
+              {"kind": "pick", "time": "pick_time"},
+              {"kind": "move", "distance_m": {"$arg": "reach_m"}, "payload_kg": {"$arg": "part_kg"}},
+              {"kind": "place", "time": "place_time"},
+              {"kind": "move", "distance_m": {"$arg": "reach_m"}}
+            ],
+            "resource_name": "$Auto Test robot"
+          }
+        },
+        {
+          "name": "passed",
+          "type": "SUB_EXIT",
+          "description": "Passed parts",
+          "position": [1500.0, -60.0],
+          "params": {"port": "passed"}
+        },
+        {
+          "name": "failed",
+          "type": "SUB_EXIT",
+          "description": "Failed parts",
+          "position": [1500.0, 60.0],
+          "params": {"port": "failed"}
+        }
+      ],
+      "links": [
+        {"source": "in", "target": "load"},
+        {"source": "load", "target": "fill"},
+        {"source": "fill", "target": "test"},
+        {"source": "test", "target": "unload"},
+        {"source": "draw", "target": "verdict"},
+        {"source": "verdict", "target": "mark_passed"},
+        {"source": "verdict", "target": "mark_failed"},
+        {"source": "mark_failed", "target": "to_lower"},
+        {"source": "to_upper", "target": "passed"},
+        {"source": "to_lower", "target": "failed"},
+        {"source": "unload", "target": "draw"},
+        {"source": "mark_passed", "target": "to_upper"}
+      ],
+      "annotations": []
+    },
+    "Temperature machine": {
+      "info": {
+        "description": "A temperature test machine with a roller stand at one end, loaded and unloaded by a Mobile cobot fleet: the cobot sets a part down on the stand, the part soaks inside, and it stays until a cobot has picked it. Up to \"chambers\" parts soak at once. Its light band shows its state. Name it as a step of the part's routing and name the fleet that collects: a soaked part waits in the machine, and the cobot takes it on along the part's routing (or to a fixed destination). Join the \"chamber\" node, in front of the stand, to the aisles. A price of 0 is a machine that is already there.",
+        "library": {"library": "automation", "asset": "temperature_chamber", "version": "2.5.0"},
+        "parameters": [
+          {
+            "name": "station",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Station name",
+            "help": "The name a sequence step or a fleet's destination uses for this chamber. Empty: the instance's own station block.",
+            "group": "Routing",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "soak_time",
+            "type": "number",
+            "default": 120.0,
+            "unit": "seconds",
+            "label": "Soak time",
+            "help": "Time a part stays in the chamber, in seconds.",
+            "group": "Cycle",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "reach_m",
+            "type": "number",
+            "default": 0.8,
+            "unit": "m",
+            "label": "Reach distance",
+            "help": "The arm's move into and out of the machine.",
+            "group": "Tending",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "part_kg",
+            "type": "number",
+            "default": 2.0,
+            "unit": "kg",
+            "label": "Part weight",
+            "help": "Mass of one part, in kg; it slows the arm that carries it.",
+            "group": "Tending",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "place_time",
+            "type": "number",
+            "default": 2.0,
+            "unit": "seconds",
+            "label": "Place time",
+            "help": "Time for the arm to load a part into the machine, in seconds.",
+            "group": "Tending",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "pick_time",
+            "type": "number",
+            "default": 2.0,
+            "unit": "seconds",
+            "label": "Pick time",
+            "help": "Time for the arm to take a finished part out, in seconds.",
+            "group": "Tending",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "cobot",
+            "type": "choice",
+            "default": "leave",
+            "unit": "",
+            "label": "After placing, the cobot",
+            "help": "leave: it is free for other jobs and any cobot comes back for the pick. stay: it waits and picks the part itself.",
+            "group": "Tending",
+            "min": null,
+            "max": null,
+            "choices": ["leave", "stay"],
+            "refers_to": ""
+          },
+          {
+            "name": "fleet",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Fleet that collects",
+            "help": "The Mobile cobot fleet that takes soaked parts out. The part stays in the machine until a cobot has it.",
+            "group": "Tending",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": "fleet"
+          },
+          {
+            "name": "destination",
+            "type": "name",
+            "default": "",
+            "unit": "",
+            "label": "Fixed destination station",
+            "help": "Leave empty to follow the part's routing. Name a STATION to send every part there.",
+            "group": "Tending",
+            "min": null,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "chambers",
+            "type": "int",
+            "default": 1,
+            "unit": "",
+            "label": "Chambers",
+            "help": "How many chambers there are.",
+            "group": "Chamber",
+            "min": 1,
+            "max": 50,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "power_kw",
+            "type": "number",
+            "default": 3.0,
+            "unit": "kW",
+            "label": "Power drawn while working",
+            "help": "Electric power each chamber draws while it holds a part, in kW.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "price",
+            "type": "number",
+            "default": 0.0,
+            "unit": "currency",
+            "label": "Purchase price per chamber",
+            "help": "Capex for the investment case, times the number of chambers. 0: the chamber is already there.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          },
+          {
+            "name": "maintenance_per_hour",
+            "type": "number",
+            "default": 2.0,
+            "unit": "currency per hour",
+            "label": "Maintenance per unit hour",
+            "help": "Charged for every scheduled hour, working or idle.",
+            "group": "Cost",
+            "min": 0.0,
+            "max": null,
+            "choices": [],
+            "refers_to": ""
+          }
+        ],
+        "geometry": {"nodes": [{"name": "chamber", "dx": -0.85, "dy": 1.2, "attach": true}]},
+        "owns": {"resources": ["Auto Chamber"], "fixed_costs": ["Auto Chamber capex"]}
+      },
+      "parameters": [
+        {
+          "name": "station",
+          "default": "",
+          "type": "name",
+          "description": "The name a sequence step or a fleet's destination uses for this chamber. Empty: the instance's own station block."
+        },
+        {
+          "name": "soak_time",
+          "default": 120.0,
+          "type": "number",
+          "description": "Time a part stays in the chamber, in seconds."
+        },
+        {
+          "name": "reach_m",
+          "default": 0.8,
+          "type": "number",
+          "description": "The arm's move into and out of the machine."
+        },
+        {
+          "name": "part_kg",
+          "default": 2.0,
+          "type": "number",
+          "description": "Mass of one part, in kg; it slows the arm that carries it."
+        },
+        {
+          "name": "place_time",
+          "default": 2.0,
+          "type": "number",
+          "description": "Time for the arm to load a part into the machine, in seconds."
+        },
+        {
+          "name": "pick_time",
+          "default": 2.0,
+          "type": "number",
+          "description": "Time for the arm to take a finished part out, in seconds."
+        },
+        {
+          "name": "cobot",
+          "default": "leave",
+          "type": "choice",
+          "description": "leave: it is free for other jobs and any cobot comes back for the pick. stay: it waits and picks the part itself."
+        },
+        {
+          "name": "fleet",
+          "default": "",
+          "type": "name",
+          "refers_to": "fleet",
+          "description": "The Mobile cobot fleet that takes soaked parts out. The part stays in the machine until a cobot has it."
+        },
+        {
+          "name": "destination",
+          "default": "",
+          "type": "name",
+          "description": "Leave empty to follow the part's routing. Name a STATION to send every part there."
+        },
+        {
+          "name": "chambers",
+          "default": 1,
+          "type": "int",
+          "description": "How many chambers there are."
+        },
+        {
+          "name": "power_kw",
+          "default": 3.0,
+          "type": "number",
+          "description": "Electric power each chamber draws while it holds a part, in kW."
+        },
+        {
+          "name": "price",
+          "default": 0.0,
+          "type": "number",
+          "description": "Capex for the investment case, times the number of chambers. 0: the chamber is already there."
+        },
+        {
+          "name": "maintenance_per_hour",
+          "default": 2.0,
+          "type": "number",
+          "description": "Charged for every scheduled hour, working or idle."
+        }
+      ],
+      "scoped": {
+        "resources": {
+          "Auto Chamber": {
+            "capacity": "chambers",
+            "cost_busy": "maintenance_per_hour",
+            "cost_idle": "maintenance_per_hour",
+            "power.busy": "power_kw"
+          }
+        },
+        "fixed_costs": {"Auto Chamber capex": {}}
+      },
+      "blocks": [
+        {
+          "name": "in",
+          "type": "SUB_ENTRY",
+          "description": "Parts arriving by hand",
+          "position": [0.0, 0.0]
+        },
+        {
+          "name": "at_chamber",
+          "type": "STATION",
+          "description": "Chamber",
+          "position": [200.0, 0.0],
+          "params": {
+            "station": {"$arg": "station"},
+            "node": "$chamber",
+            "tending": {
+              "place": [
+                {
+                  "kind": "move",
+                  "distance_m": {"$arg": "reach_m"},
+                  "payload_kg": {"$arg": "part_kg"}
+                },
+                {"kind": "place", "time": {"$arg": "place_time"}}
+              ],
+              "pick": [
+                {"kind": "move", "distance_m": {"$arg": "reach_m"}},
+                {"kind": "pick", "time": {"$arg": "pick_time"}}
+              ],
+              "time_unit": "seconds",
+              "hrc": "none",
+              "cobot": {"$arg": "cobot"}
+            }
+          }
+        },
+        {
+          "name": "soak",
+          "type": "PROCESS",
+          "description": "Soak",
+          "position": [400.0, 0.0],
+          "params": {
+            "dist_params": {"value": "soak_time"},
+            "time_unit": "seconds",
+            "resource_name": "$Auto Chamber"
+          }
+        },
+        {
+          "name": "collect",
+          "type": "TRANSPORT",
+          "description": "Wait in the machine for a cobot",
+          "position": [600.0, 0.0],
+          "params": {"fleet": {"$arg": "fleet"}, "destination": {"$arg": "destination"}}
+        },
+        {
+          "name": "out",
+          "type": "SUB_EXIT",
+          "description": "Parts ready for the test",
+          "position": [600.0, 0.0]
+        }
+      ],
+      "links": [
+        {"source": "in", "target": "at_chamber"},
+        {"source": "at_chamber", "target": "soak"},
+        {"source": "soak", "target": "collect"},
+        {"source": "collect", "target": "out"}
+      ],
+      "annotations": []
+    }
+  },
+  "building": {
+    "extent": [-1, -1, 59.0, 29.400000000000002],
+    "ground": "#DCDCD6",
+    "palette": {"floor": "#EEEDEA", "room": "#E6EAEE"},
+    "walls": {
+      "thickness": 0.2,
+      "height": 2.7,
+      "color": "#4A4F57",
+      "face_color": "#E9E7E2",
+      "opening_fill": "floor",
+      "ground_3d": "#B9BDB6"
+    },
+    "floor_tile": 0.6,
+    "rooms": [
+      {"name": "Hall", "rect": [0, 7.0, 58.0, 28.400000000000002], "fill": "floor", "label": false},
+      {
+        "name": "Test room 1",
+        "rect": [2.0, 0, 10.0, 7.0],
+        "fill": "room",
+        "label": {"at": [8.0, 0.8], "size": 0.5}
+      },
+      {
+        "name": "Test room 2",
+        "rect": [13.0, 0, 21.0, 7.0],
+        "fill": "room",
+        "label": {"at": [19.0, 0.8], "size": 0.5}
+      },
+      {
+        "name": "Test room 3",
+        "rect": [24.0, 0, 32.0, 7.0],
+        "fill": "room",
+        "label": {"at": [30.0, 0.8], "size": 0.5}
+      },
+      {
+        "name": "Test room 4",
+        "rect": [35.0, 0, 43.0, 7.0],
+        "fill": "room",
+        "label": {"at": [41.0, 0.8], "size": 0.5}
+      }
+    ],
+    "openings": [
+      {"a": [0, 25.900000000000002], "b": [0, 27.900000000000002]},
+      {"a": [4.5, 7.0], "b": [7.5, 7.0]},
+      {"a": [15.5, 7.0], "b": [18.5, 7.0]},
+      {"a": [26.5, 7.0], "b": [29.5, 7.0]},
+      {"a": [37.5, 7.0], "b": [40.5, 7.0]}
+    ],
+    "labels": []
+  },
+  "info": {
+    "title": "Robot test line (test rooms, temperature machines, mobile cobots)",
+    "category": "Manufacturing",
+    "description": "Parts are tested in four rooms off one hall. Three mobile cobots carry each part from the IN rack through a temperature machine to its room's infeed conveyor; a fixed arm loads a four-slot rotary table, which spins for the test, and sets passed parts on the upper of two stacked outfeed conveyors and failed ones on the lower. A failed part is re-tested once. The scenarios run one or two cobots. Illustrative times."
+  },
+  "simulation": {"time_limit": 14400, "warmup": 3600, "replications": 1, "time_unit": "seconds"},
+  "outputs": {},
+  "view": {"layers": {"tiles": false, "network": false}}
+}

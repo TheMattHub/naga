@@ -41,8 +41,13 @@ def kpi_entry(digest: dict, kpi: str) -> dict | None:
         if _mean(e) is not None:
             return e
     res, _, col = kpi.partition("/")
-    e = ((digest.get("resources") or {}).get(res) or {}).get(col)
-    return e if _mean(e) is not None else None
+    for section in ("resources", "entities", "levels", "queues", "agents"):    # "<name>/<column>"
+        e = ((digest.get(section) or {}).get(res) or {}).get(col)
+        if _mean(e) is not None:
+            return e
+    if any(z.partition("/")[2] == kpi for z in digest.get("zero") or ()):
+        return {"mean": 0.0, "ci_half_width": 0.0}      # D2000: run_model names a zero KPI, not its row
+    return None
 
 
 def _nearest(digest: dict, kpi: str) -> str:

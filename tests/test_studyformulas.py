@@ -87,3 +87,81 @@ def test_meta_does_not_stop_the_formula(single):
     marked["resources"][0]["meta"] = {"status": "assumed"}
     marked["blocks"][1]["meta"] = {"source": "time study"}
     assert F.queue_formula(marked)["wq"] == pytest.approx(F.queue_formula(single)["wq"])
+
+
+def _exp(rate):
+    return {"distribution": "Exponential", "dist_params": {"rate": rate}}
+
+
+def feedback_network():
+    """Two streams, station A (1 server) and B (2 servers), feedback B -> A: analytic-models' own
+    Naga check case, with lighter loads."""
+    blocks = [{"name": "arrive_a", "type": "CREATE", "params": _exp(1.0)},
+              {"name": "arrive_b", "type": "CREATE", "params": _exp(0.5)},
+              {"name": "a", "type": "PROCESS", "params": {**_exp(3.0), "resource_name": "A"}},
+              {"name": "b", "type": "PROCESS", "params": {**_exp(1.5), "resource_name": "B"}},
+              {"name": "after_a", "type": "DECIDE", "params": {"mode": "Chance", "probs": [0.5]}},
+              {"name": "after_b", "type": "DECIDE", "params": {"mode": "Chance", "probs": [0.2]}},
+              {"name": "leave", "type": "DISPOSE"}]
+    links = [("arrive_a", "a"), ("arrive_b", "b"), ("a", "after_a"), ("after_a", "b"), ("after_a", "leave"),
+             ("b", "after_b"), ("after_b", "a"), ("after_b", "leave")]
+    return {"blocks": blocks, "links": [{"source": s, "target": t} for s, t in links],
+            "resources": [{"name": "A", "capacity": 1, "discipline": "FIFO"},
+                          {"name": "B", "capacity": 2, "discipline": "FIFO"}],
+            "simulation": {"time_limit": 30, "warmup": 0, "replications": 2}}
+
+
+def block(layout, name):
+    return next(b for b in layout["blocks"] if b["name"] == name)
+
+
+def test_jackson_network_values_are_analytic_models():
+    from analytic_models.networks import jackson
+    f = F.queue_formula(feedback_network())
+    assert f["kind"] == "Jackson" and F.why_not(feedback_network()) == ""
+    # the DECIDE's last link is its ELSE: A -> B 0.5, B -> A 0.2
+    net = jackson([1.0, 0.5], [[0.0, 0.5], [0.2, 0.0]], [3.0, 1.5], [1, 2])
+    assert [s["resource"] for s in f["stations"]] == ["A", "B"]
+    assert [s["wq"] for s in f["stations"]] == pytest.approx([q.Wq for q in net.stations])
+    assert [s["lam"] for s in f["stations"]] == pytest.approx(list(net.lam))
+    assert f["w"] == pytest.approx(net.W) and f["lam"] == pytest.approx(1.5)
+
+
+def test_jackson_network_with_pair_links_and_a_stream_straight_out():
+    m = feedback_network()
+    m["links"] = [[lk["source"], lk["target"]] for lk in m["links"]]
+    m["blocks"].append({"name": "walk_in", "type": "CREATE", "params": _exp(0.5)})
+    m["links"].append(["walk_in", "leave"])
+    f = F.queue_formula(m)
+    # the extra stream waits nowhere: the station waits are unchanged, W is over 2.0 entities a minute
+    assert [s["wq"] for s in f["stations"]] == pytest.approx([s["wq"] for s in F.queue_formula(feedback_network())["stations"]])
+    assert f["w"] == pytest.approx(F.queue_formula(feedback_network())["w"] * 1.5 / 2.0)
+
+
+@pytest.mark.parametrize("change, reason", [
+    (lambda m: block(m, "b")["params"].update(distribution="Constant", dist_params={"value": 0.5}),
+     "service time at b is not Exponential"),
+    (lambda m: block(m, "after_a")["params"].update(mode="Condition"), "after_a does not route by Chance"),
+    (lambda m: block(m, "b")["params"].update(resource_name="A"), "seized by 2 PROCESS blocks"),
+    (lambda m: [block(m, d)["params"].update(probs=[1.0]) for d in ("after_a", "after_b")], "never reach a DISPOSE"),
+    (lambda m: block(m, "after_a")["params"].update(probs=[0.5, 0.2]), "one probability per link"),
+    (lambda m: block(m, "arrive_a")["params"].update(dist_params={"rate": 2.8}), "utilisation at A is"),
+    (lambda m: m["simulation"].update(deterministic=True), "deterministic"),
+    (lambda m: m["blocks"].append({"name": "hold", "type": "HOLD"}), "HOLD block"),
+])
+def test_jackson_network_refusals_say_why(change, reason):
+    m = feedback_network()
+    change(m)
+    assert F.queue_formula(m) is None and reason in F.why_not(m)
+
+
+def test_moments_take_the_mean_from_the_distribution_registry():
+    from nagasim.core.distributions import distribution_mean
+    from nagasim.studyformulas import _moments
+    for dist, params in (("Exponential", {"rate": 2.0}), ("Constant", {"value": 3.0}),
+                         ("Uniform", {"low": 1.0, "high": 4.0}),
+                         ("Triangular", {"low": 1.0, "high": 4.0, "mode": 2.0}),
+                         ("Normal", {"mean": 10.0, "stddev": 1.0})):
+        assert _moments(dist, params)[0] == distribution_mean(dist, params)
+    with pytest.raises(ValueError):      # was a ZeroDivisionError before the registry's mean
+        _moments("Exponential", {"rate": 0.0})

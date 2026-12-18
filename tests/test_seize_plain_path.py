@@ -11,6 +11,7 @@ from conftest import chain, create, dispose, layout, process
 from nagasim import api
 from nagasim.core import seizing
 from nagasim.core.blocks import process as process_module
+from nagasim.core.schema import validate_model_structured
 
 RUN = {"time_limit": 60, "warmup": 5, "replications": 1}
 EXPO = {"distribution": "Exponential", "dist_params": {"rate": 1.0}}
@@ -297,7 +298,7 @@ FULL_PATH_ONLY = {"action": "self.seizes", "quantity": "block.quantity", "setup"
                   "setup_cost": "self.setup_cost", "balk_if": "self.balk_if",
                   "renege_after": "block.renege_after", "preempt": "block.preempt",
                   "queue_capacity": "self.space", "hold_until_space": "self.hold_until_space",
-                  "worker_fleet": "self.worker_fleet"}
+                  "worker_fleet": "self.worker_fleet", "with_resources": "block.with_resources"}
 PLAIN_PATH_SAFE = {"distribution", "dist_params", "time_unit", "priority", "resource_name",
                    "setup_unit", "setup_key", "initial_key", "setup_cost_category",
                    "renege_time_unit", "space_of", "worker_skill", "node", "worker_when_blocked",
@@ -317,3 +318,18 @@ def test_every_process_param_has_decided_its_path():
                 + inspect.getsource(seizing.plain_target))
     for name, attribute in FULL_PATH_ONLY.items():
         assert attribute in deciders, f"{name}: {attribute} is not tested by the path decision"
+
+
+def test_seizes_and_releases_read_the_action_as_the_block_does():
+    """Audit B5: one reader of a PROCESS's `action` for every layout check; it agrees with the
+    built block on each action, a missing one is the default, and `"action": null` is a type
+    problem, not a crash in the seize checks."""
+    for action in [*process_module.ACTIONS, None]:
+        params = {} if action is None else {"action": action}
+        built = object.__new__(process_module.Process)  # the action setter, as `set_params_from_dict` runs it
+        built.action = params.get("action", process_module.ACTIONS[0])
+        assert (process_module.seizes(params), process_module.releases(params)) == \
+            (built.seizes, built.releases), action
+    doc = _line()
+    doc["blocks"][1]["params"]["action"] = None
+    assert "E_PARAM_TYPE" in [p.code for p in validate_model_structured(doc)]

@@ -31,7 +31,7 @@ so the assistant reads them, fixes the model and steps again. Every answer ends 
 which is all the assistant needs to follow. The other tools keep the record:
 
 - `study_update` records what was learned or decided: goals, assumptions, sources, the approved plan, and the assistant's own note of a validation (which counts as reported, not checked: see below).
-- `study_validate` checks the last version against a textbook answer when the model is a single queue, and records the result as checked by the engine.
+- `study_validate` checks the last version against a textbook answer when the model is a single queue or an open network of exponential stations, and records the result as checked by the engine.
 - `study_add_input` keeps a source file or a piece of text under `inputs/`.
 - `study_revert` goes back to an earlier version, recorded as a new version so no history is lost.
 - `study_accept` records that the person accepts the study as it stands.
@@ -92,7 +92,7 @@ Validation (checking that the model matches the real system) passes only when th
 person did it, never on the assistant's word. Each validation entry records who made it, from the way
 it came in:
 
-- **engine**: `study_validate` compared a single queue with its textbook formula (M/M/c or M/G/1);
+- **engine**: `study_validate` compared a single queue or an open network with its textbook formula (M/M/c, M/G/1 or Jackson);
 - **person**: the person recorded their own check, with what they compared and against what;
 - **assistant**: the assistant recorded a comparison with `study_update`; it reads "reported, not checked".
 

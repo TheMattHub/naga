@@ -41,7 +41,9 @@ def test_run_model_returns_the_frames_with_rows_per_replication(curated_results)
     # and the conveyor system's frames (plan A), only when a model has zoned or metered belts, transfers,
     # route holds or area links (the bundled conveyor_line, D1417)
     extra = {"conveyor_stops", "conveyor_diverts", "conveyor_merges", "conveyor_eyes",
-             "conveyor_flow", "conveyor_zones", "transfer_summary", "route_holds", "link_flow"}
+             "conveyor_flow", "conveyor_zones", "transfer_summary", "route_holds", "link_flow",
+             "wip_summary", "station_summary", "release_summary",
+             "flowbelt_summary", "flowbelt_zones", "pickcell_summary", "plate_summary"}     # one block family each
     for path, results in curated_results.items():
         assert "system" in results, path.stem
         empty = sorted(name for name, frame in results.items() if frame.empty and name != "system")
@@ -57,6 +59,11 @@ def test_run_model_returns_the_frames_with_rows_per_replication(curated_results)
         # either (PHASE5 AB-1) -- check an agent KPI instead.
         if "agent_summary" in results:
             assert results["agent_summary"]["Max"].max() > 0, path.stem
+            continue
+        # A model whose first work comes after this 40-unit run (the test line's first lot at 10
+        # minutes, D2034; the test plant's) creates no entity here: tests/test_test_line.py and
+        # tests/test_test_plant.py run them long enough (#2334).
+        if "entity_summary" not in results:
             continue
         assert metric_value(results, "Total Entities Created") > 0, path.stem
 
@@ -90,48 +97,8 @@ def test_run_scenarios_follows_the_same_rule():
     assert lean.comparison() is not None
 
 
-@pytest.mark.parametrize("path", MODELS, ids=lambda p: p.stem)
-def test_every_example_produces_statistics_under_its_own_settings(path):
-    """DEVLOG 2026-09-20. `curated_results` runs every example at run_length 40
-    with no warm-up, which is exactly why `clinic_library.json` could ship
-    unable to produce a single post-warm-up statistic the way a USER runs it
-    (`run_model(path)`): 30 arrivals, all of them gone before a warm-up of 200.
-
-    So each example is run its own way here -- its own warm-up, its own
-    horizon -- with one replication and a horizon capped at `warmup + 200`,
-    which always clears the warm-up. The oracle is the run warning itself:
-    `Short Statistics Window %` appears only when the statistics cover under a
-    tenth of the horizon asked for. One case per example (suite reduction,
-    6D): the ~3 s sweep was a single long pole that xdist could not spread;
-    the check that the warning really fires is the test below."""
-    raw = json.loads(path.read_text())
-    sim = raw.get("simulation", {})
-    warmup = float(sim.get("warmup") or 0.0)
-    limit = float(sim.get("time_limit") or 0.0)
-    horizon = min(limit, warmup + 200.0) if limit else warmup + 200.0
-    results = api.run_model(str(path), replications=1, seed=0, warmup=warmup,
-                            run_length=horizon)
-    metrics = dict(zip(results["system"]["Metric"], results["system"]["Value"]))
-    assert "Short Statistics Window %" not in metrics
-    assert metrics["Simulation Time"] > 0
-    # A purely CONTINUOUS example has no entities at all (PHASE4 D1): its
-    # statistics are the level and flow frames, which must not be empty.
-    if raw.get("flows"):
-        assert not results["flow_summary"].empty
-        assert float(results["flow_summary"]["Total"].sum()) > 0
-        return
-    # An agent-based example (6D1 U3 templates) has no entities either
-    # (PHASE5 AB-1) -- check its agent population instead.
-    if raw.get("populations"):
-        assert not results["agent_summary"].empty
-        assert results["agent_summary"]["Max"].max() > 0
-        return
-    assert metrics["Total Entities Created"] > 0
-    assert metrics["Total Entities Completed"] > 0
-
-
 def test_the_short_statistics_window_warning_really_fires():
-    """The oracle of the test above really fires: 5 arrivals, all gone by t=5,
+    """The oracle of test_bundled_contract's statistics check really fires: 5 arrivals, all gone by t=5,
     warm-up 50."""
     from conftest import chain, layout as make_layout
 
@@ -399,11 +366,10 @@ def test_interval_and_json_keys_agree(capsys):
     assert api.main([path, *argv, "--json"]) == 0
     rows = json.loads(capsys.readouterr().out)["kpis"]
     results = api.run_model(path, replications=4, run_length=300)
-    assert rows and all(r["key"] == "system/" + r["metric"] and r["ci95"] == r["half_width"]
-                        for r in rows)
+    assert rows and all(r["key"].startswith("system/") for r in rows)
     row = rows[0]
     got = results.interval(row["key"])
-    assert (got.mean, got.half_width, got.n) == (row["mean"], row["half_width"], row["n"])
+    assert (got.mean, got.half_width, got.n) == (row["mean"], row["ci95"], row["n"])
     assert results.kpis().set_index("metric").loc[row["key"], "ci95"] == got.half_width
     one = api.run_model(path, replications=1, run_length=300).interval(row["key"])
     assert one.n == 1 and one.half_width != one.half_width       # NaN

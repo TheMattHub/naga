@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from nagasim import studywriteup
 
-from .core import _document_args, tool
+from .core import document_args, tool
 from .study import _ID, _linked, _open, _sid, _study_errors
 
-_document_args("study_writeup", study=_ID,
+document_args("study_writeup", study=_ID,
                discussion="Your own discussion text for section 8 (plain text, escaped in the page); omit for none.")
-_document_args("study_slides", study=_ID)
+document_args("study_slides", study=_ID)
 
 
 @tool(returns={"html": str, "markdown": str, "page_url": str, "room_url": str})

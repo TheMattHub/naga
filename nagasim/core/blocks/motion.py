@@ -110,7 +110,7 @@ class Motion(Process):
         while True:
             started = None
             try:
-                if (self.setup or self.setup_cost) and self.seizes and until is None:
+                if (self.setup or self.setup_cost) and until is None:      # a Delay too (D2023)
                     yield from self._changeover(entity)
                 while done < len(self.segments) or (meeting and not met):
                     if meeting and done >= 1 and not met:

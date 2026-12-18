@@ -30,8 +30,7 @@ from nagasim.core.document import EditLocked, ModelDocument
 BATCHABLE_NAMES = frozenset((
     "add_block update_block remove_blocks connect disconnect reorder_branches set_resources "
     "set_calendar set_entity_types set_simulation_settings set_sd_settings set_model_info "
-    "auto_layout place_piece place_feeder place_transfer upsert_record remove_record upsert_node "
-    "remove_node upsert_segment remove_segment upsert_scenario").split())
+    "auto_layout place_piece place_feeder place_transfer upsert_record remove_record upsert_scenario").split())
 
 
 @pytest.fixture
@@ -267,7 +266,7 @@ def test_batchable_is_model_edits_only():
     for name in sorted(batch.BATCHABLE):
         spec = core.TOOLS[name]
         assert not spec.read_only, name
-        assert "_open(" in inspect.getsource(spec.raw), name
+        assert "open_document(" in inspect.getsource(spec.raw), name
         assert set(spec.output_schema["properties"]) <= set(core.EDIT) | echo, name
 
 
@@ -412,12 +411,12 @@ def test_single_calls_unchanged(tmp_path, monkeypatch, builder):
         _open, _edit_result, calls = oracle_pair()
         # model.py and records.py bind both names with `from .core import`, so patching `core`
         # alone would reach nothing: replace every agent_tools module's own binding.
-        originals = {"_open": core._open, "_edit_result": core._edit_result}
+        originals = {"open_document": core.open_document, "edit_result": core.edit_result}
         patched = []
         for name, module in list(sys.modules.items()):
             if module is None or not name.startswith("nagasim.agent_tools"):
                 continue
-            for attr, oracle in (("_open", _open), ("_edit_result", _edit_result)):
+            for attr, oracle in (("open_document", _open), ("edit_result", _edit_result)):
                 if getattr(module, attr, None) is originals[attr]:
                     monkeypatch.setattr(module, attr, oracle)
                     patched.append((name, attr))
@@ -572,7 +571,7 @@ def test_batch_matches_single_calls_on_bundled(ws, tmp_path, bundled):
 
     assert together.to_layout() == one_by_one.to_layout()
     assert problem_dicts(together) == problem_dicts(one_by_one)
-    expected = core._edit_result(one_by_one, start)
+    expected = core.edit_result(one_by_one, start)
     for key in ("introduced", "fixed", "errors", "warnings"):
         assert answer[key] == expected[key], key
     assert answer["applied"] == 5 and answer["added"] == ["F3 end", "F3 spare"]

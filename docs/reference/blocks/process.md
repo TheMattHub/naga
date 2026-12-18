@@ -21,7 +21,7 @@ An entity that finds no free unit joins the queue. The lower `priority` number i
 
 With `balk_if` or `renege_after`, entities can leave without service by a second outgoing link, and the block needs that link. With `preempt` on, an entity can take a unit from the lowest-priority job in service when its own priority is strictly better. Preemption works only with `Seize Delay Release` and not on a resource set. The preempted block's `on_preempt` decides whether the job resumes or restarts.
 
-A failure or a shift end never interrupts a job in service. The unit goes out of service when the job frees it. A `setup` time is charged after the seize when the setup key differs from the previous job's at this block. The first job pays none unless `initial_key` is set.
+A shift end never interrupts a job in service, and a failure only when its `interrupt` is `leave` or `hold`. Otherwise the unit goes out of service when the job frees it. A `setup` time is charged before the service when the setup key differs from the previous job's at this block. It follows the seize, if any: a `Delay` charges it too. The first job pays none unless `initial_key` is set.
 
 A finite `queue_capacity` or a full downstream space makes a finished part keep its machine until it is accepted. The `resource_summary` frame reports utilization and queue length. The `queue_summary` frame has a row for the block when it declares balking, reneging or preemption.
 
@@ -41,7 +41,8 @@ A finite `queue_capacity` or a full downstream space makes a finished part keep 
 | `priority` | int | `0` |  |  |  | Lower draws first when the resource's queue is contested. One number for the block (an entity attribute is not read): to rank entity types, route each to its own block on the shared resource. |
 | `quantity` | int | `1` |  | count |  | Number of resource units requested/released. |
 | `resource_name` | str | `''` |  |  |  | Name of the resource or resource set; required unless action is "Delay" or a worker_fleet does the work alone. |
-| `setup` | str | `''` |  | time | `setup_unit` | Sequence-dependent setup time: an expression charged after the seize when this block's resource changes over, e.g. TABLE("Setups", previous_key, key). `previous_key` and `key` are in scope here only. Empty = no setup. |
+| `with_resources` | list | `[]` |  |  |  | Resources or resource sets seized together with resource_name, one unit of each: the seize takes them all in the same instant or waits holding none. A set gives one free member by its own rule. Releasing resource_name gives every unit of the group still held back; releasing a listed one alone frees only it. One unit each (quantity 1), no preemption. |
+| `setup` | str | `''` |  | time | `setup_unit` | Sequence-dependent setup time: an expression charged before the service (after the seize, if any) when the job's key differs from the previous job's at this block, e.g. TABLE("Setups", previous_key, key). `previous_key` and `key` are in scope here only. Empty = no setup. |
 | `setup_unit` | str | `'base'` |  |  |  | Unit of `setup`: "base" (the model's) or one of its quantity's units. |
 | `setup_key` | str | `''` |  |  |  | Expression identifying what a job is set up for; empty uses the entity type. A setup is charged only when it differs from the previous job's key at this block. |
 | `initial_key` | str | `''` |  |  |  | What the resource is already set up for at time 0; empty means the first job is charged no setup. |
@@ -79,10 +80,13 @@ A check of the model reports these about this block:
 |---|---|
 | `E_BUFFER_CAPACITY` | A BUFFER's capacity, or a SEIZE/PROCESS queue_capacity, is negative. |
 | `E_HOLD_SPACE_TARGET` | hold_until_space is set but the block it reserves in (space_of, or the first link's target) is not a BUFFER with capacity > 0 or a SEIZE/PROCESS with queue_capacity > 0. |
+| `E_PROCESS_ACTION` | A PROCESS block's action is not one of "Seize Delay Release", "Seize Delay", "Delay Release" or "Delay". |
 | `E_RESOURCE_UNKNOWN` | A SEIZE/PROCESS/RELEASE block's resource_name names no declared resource or resource set. |
+| `E_SEIZE_TOGETHER` | A seize together (SEIZE/PROCESS with_resources) the engine cannot serve: two names that can give the same unit, a fleet or a non-FIFO unit, quantity above 1, preemption, a PROCESS action that seizes nothing; or, elsewhere in the model, a block that preempts a grouped unit or initial_state entities. |
 | `E_STATION_BLOCK` | A block with `on` is not a PROCESS, DELAY or BATCH with a carrier_type, or its mode is not stop_belt, side or (a carrier BATCH only) pass. |
 | `E_WORKER_FLEET` | A SEIZE/PROCESS worker_fleet names no fleet of kind "worker". |
 | `E_WORKER_NO_NODE` | A SEIZE/PROCESS with worker_fleet sits on no network node. |
+| `W_FAILURE_INTERRUPT` | A failure with interrupt leave or hold on a resource a SEIZE block takes: a job holding it outside a PROCESS service is not interrupted. |
 | `W_QUEUE_LEAVE_LINK_UNUSED` | A SEIZE/PROCESS has a second outgoing link but neither balk_if nor renege_after, so nothing ever takes it. |
 
 ## Example
@@ -110,9 +114,9 @@ print(round(results.kpi("resource/Lathe/Time in Queue Avg"), 2), "time units mea
 
 ## Used in
 
-Bundled models: [Emergency department: staffing game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md), [Container terminal: quay to yard](../../gallery/logistics.md) and 28 more.
+Bundled models: [Emergency department: staffing game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Coil yard with a gantry crane](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md), [Hub day: electrifying the ground support equipment](../../gallery/logistics.md), [Container terminal: electrification](../../gallery/logistics.md) and 31 more.
 
-Guides: [Resources, sets and queue disciplines](../../modelling-guide/resources-queues.md), [Coming from SimPy](../../coming-from/simpy.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md), [Costing](../../modelling-guide/costing.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Python API](../../python-api.md) and 48 more.
+Guides: [Resources, sets and queue disciplines](../../modelling-guide/resources-queues.md), [Coming from SimPy](../../coming-from/simpy.md), [Finite buffers and blocking after service](../../modelling-guide/finite-buffers.md), [Costing](../../modelling-guide/costing.md), [Layout, paths and vehicles](../../modelling-guide/layout-paths-vehicles.md), [Python API](../../python-api.md) and 49 more.
 
 ## See also
 

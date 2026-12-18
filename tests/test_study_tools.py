@@ -13,6 +13,9 @@ pytestmark = pytest.mark.usefixtures("answers_match_schemas")
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "nagasim" / "models"
 GOAL = {"id": "g1", "text": "wait under 5", "kpi": "Avg Throughput Time", "high": 5}
+# study_validate runs 100x this, 10 seeded replications. 400, not 200, meets D2002's precision floor on
+# single_server (half-width 3.8% of the formula wait; 200 gave 6.3%, 300 5.1%; #2340).
+VALIDATION_TIME_LIMIT = 400
 
 
 @pytest.fixture
@@ -838,7 +841,7 @@ def test_engine_validation_keeps_its_source_when_resent(ws):
     edited one, or a new one, is the assistant's."""
     sid = start(ws)
     short = layout(ws)
-    short["simulation"]["time_limit"] = 200      # study_validate runs 100x this, 10 seeded replications
+    short["simulation"]["time_limit"] = VALIDATION_TIME_LIMIT
     T.call("study_step", study=sid, layout=short, note="first model")
     assert "study_validate" in T.call("study_status", study=sid)["validate"]
     assert T.call("study_validate", study=sid)["passed"] is True

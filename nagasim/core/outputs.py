@@ -15,6 +15,7 @@ from itertools import compress, repeat
 from functools import lru_cache
 
 from nagasim.core import blocking, bottleneck, queuerow
+from nagasim.core.context import ALL_TYPES
 from nagasim.core.expressions import ExpressionError
 from nagasim.core.levels import visible
 from nagasim.core.loglevels import LOG_DERIVED_COLUMNS
@@ -94,7 +95,7 @@ __all__ = [
     "summarize_agents",
     "summarize_agent_attributes",
     "summarize_timeseries", "timeseries_mean", "summarize_dashboard", "summarize_game_log",
-    "ci95_by_object_long", "pct_stats", "mode_stats", "entity_cost_asof",
+    "ci95_by_object_long", "system_summary", "pct_stats", "mode_stats", "entity_cost_asof",
     "filter_warmup", "LOG_DERIVED_COLUMNS",
 ]
 
@@ -243,6 +244,16 @@ def calc_kpis(env, *, warmup: float = 0.0, run_id: Optional[int] = None) -> dict
         # this frame at all, so every other model keeps its keys and digests.
         **({"slot_summary": summarize_slots(env, warmup=warmup, run_id=run_id)}
            if env.ctx.slot_counter is not None else {}),
+        # The test plant's KPIs (D1982-D1985), the D732 rule: WIP per type only on request,
+        # the stations only with a seize together, the targets only with a releasing CREATE.
+        **({"wip_summary": summarize_wip(env, warmup=warmup, run_id=run_id)}
+           if env.ctx.live_entities.by_type is not None else {}),
+        **({"station_summary": summarize_stations(env, warmup=warmup, run_id=run_id)}
+           if env.ctx.station_kpis else {}),
+        **({"release_summary": summarize_release(env, run_id=run_id)}
+           if env.ctx.release_sources else {}),
+        **({"plate_summary": summarize_plates(env, warmup=warmup, run_id=run_id)}
+           if env.ctx.plate_dispatchers else {}),
         # PHASE6 W3 M2 (D113), the same rule once more: EMPTY with its fixed
         # columns for a model with no entity traversal (never happens once a
         # block has run, but a run with only unreachable blocks is legal).
@@ -502,14 +513,14 @@ def summarize_entities(env, *, warmup: float = 0.0, run_id: Optional[int] = None
     return summary_df, (log_df.astype(fix) if fix else log_df)
 
 def utilization(res, observed: float, t_end: float) -> float:
-    """Busy unit-time over SCHEDULED capacity-time (ROADMAP 1.4).
+    """Busy unit-time over the IN-FORCE capacity-time (ROADMAP 1.4, D1989).
 
-    The denominator is the integral of the capacity actually in force, so time
-    a resource spends off shift or broken down does not dilute its utilization.
-    For a resource with neither a schedule nor a failure the available level is
-    the constant capacity, so this is exactly `capacity x observed` as before.
+    The denominator is the integral of the capacity the schedule (and cap) puts in
+    force, down units included, so off-shift time does not dilute utilization and
+    `Usage %`, `Idle %` and `Down %` share one base and sum to 100. For a resource
+    with neither a schedule nor a failure that is `capacity x observed` as before.
     """
-    capacity_time = res.available_area(t_end)
+    capacity_time = res.in_force_area(t_end)
     if observed <= 0 or capacity_time <= 0 or not isfinite(capacity_time):
         return 0.0
     return res.busy.area(t_end) / capacity_time
@@ -549,6 +560,19 @@ def summarize_resources(env, warmup: float = 0.0, run_id: int | None = None):
         # snapshots (DEVLOG #21, #22); snapshots only feed the flat log sheet
         # and the mode/percentile cosmetics.
         util = utilization(res, observed, t1)
+        # One base for the three shares (D1989): Idle % is what is in force, neither busy nor down.
+        # With no in-force time there is no share at all: the three read empty (review h15 M2).
+        base = res.in_force_area(t1)
+        if observed > 0 and base > 0 and isfinite(base):
+            down = res.down_area(t1) / base
+            idle = max(1 - util - down, 0.0)
+        else:
+            util = down = idle = float("nan")
+        # The bottleneck rule reads usage of the time the unit is up, busy over available
+        # (= Usage % / (100 - Down %)): a saturated machine that is often down still reads
+        # saturated (review h15 N1).
+        up = res.available_area(t1)
+        util_up = res.busy.area(t1) / up if observed > 0 and up > 0 and isfinite(up) else 0.0
         avg_queue = res.queue_len.time_avg(t1) if observed > 0 else 0.0
         waits = res.wait.values
         # DEVLOG #24: waits are only recorded on acquisition, so a request still
@@ -558,9 +582,9 @@ def summarize_resources(env, warmup: float = 0.0, run_id: int | None = None):
         all_waits = [*waits, *open_waits]
         mode_len, mode_perc = mode_stats(queue_lengths)
         wait_mode, wait_perc = mode_stats(waits)
-        bottleneck_score = round(util * avg_queue, 2)
+        bottleneck_score = round(util_up * avg_queue, 2)
 
-        if util >= BOTTLE_THRESHOLD: # keep scores only if usage hits the 75 % threshold
+        if util_up >= BOTTLE_THRESHOLD: # keep scores only if usage hits the 75 % threshold
             bottleneck_scores[name] = bottleneck_score
 
         q_stats = pct_stats(queue_lengths)
@@ -572,9 +596,9 @@ def summarize_resources(env, warmup: float = 0.0, run_id: int | None = None):
             "Resource": name,
             "Total Seizes": res.seize_count,
             "Usage % (snapshot)": round(util * 100, 2),
-            "Idle %": round((1 - util) * 100, 2),
+            "Idle %": round(idle * 100, 2),
             "Scheduled Capacity Avg": round(res.scheduled_capacity_avg(t1), 4),
-            "Down %": round(res.down_fraction(t1) * 100, 2),
+            "Down %": round(down * 100, 2),
             "Busy Cost": round(busy_cost, 4),
             "Idle Cost": round(idle_cost, 4),
             "Usage Cost": round(usage_cost, 4),
@@ -718,8 +742,8 @@ def summarize_system(env, *, warmup: float = 0.0, run_id: int | None = None):
     # tracks the seize too, for its own summary row), so folding the set's
     # pseudo-row into this average would double-count those units.
     for res in env.ctx.resource_manager.resources.values():
-        if not _reportable(res):
-            continue
+        if not _reportable(res) or not res.in_force_area(t1) > 0:
+            continue                    # no in-force time: no share to average (review h15 M2)
         utils.append(utilization(res, total_time, t1))
 
     # Queue length: real resources AND sets. A set's queue is not reflected in
@@ -1185,7 +1209,8 @@ def flow_totals(env) -> tuple[float, float]:
 # -- lump-sum and fixed costs (PHASE4 D5, ARCHITECTURE D63) ------------------
 _FLEET_SUMMARY_COLS = ["Run", "Fleet", "Vehicles", "Trips", "Loads per Trip", "Distance Loaded",
                        "Distance Empty", "Travel Loaded %", "Travel Empty %", "Load/Unload %",
-                       "Held %", "Idle %", "Avg Request Wait", "Max Request Wait"]
+                       "Held %", "Idle %", "Avg Request Wait", "Max Request Wait",
+                       "Traffic Wait %", "Passing Wait %"]
 _SEGMENT_SUMMARY_COLS = ["Run", "Segment", "Length", "Traversals", "Distance Driven",
                          "Wait Time", "Max Occupancy"]
 _CONVEYOR_SUMMARY_COLS = ["Run", "Conveyor", "Length", "Capacity", "Entered", "Exited",
@@ -1212,7 +1237,7 @@ _LINK_FLOW_COLS = ["Run", "Link", "Avg Delay", "Capacity", "Carried", "Avg Time"
 # describe the block's INPUT SPACE (NaN for a station with none); `Blocked %`
 # and `Starved %` describe the STATION (NaN for a plain buffer). Blocked time is
 # inside the resource's busy time, so Usage % = Working % + Blocked % and the
-# three fractions plus Down % and off-shift time add up to the whole window.
+# three fractions plus Down % add up to 100 of the in-force time (D1989).
 _BUFFER_SUMMARY_COLS = ["Run", "Block", "Resource", "Capacity", "Avg Content", "Max Content",
                         "Time Full %", "Entered", "Blocked %", "Starved %"]
 
@@ -1245,7 +1270,9 @@ def summarize_fleets(env, *, warmup: float = 0.0, run_id: Optional[int] = None) 
                      "Held %": totals["held_pct"],
                      "Idle %": totals["idle_pct"],
                      "Avg Request Wait": totals["avg_wait"],
-                     "Max Request Wait": totals["max_wait"]})
+                     "Max Request Wait": totals["max_wait"],
+                     "Traffic Wait %": totals["traffic_pct"],
+                     "Passing Wait %": totals["passing_pct"]})
     return _frame(rows, _FLEET_SUMMARY_COLS)
 
 
@@ -1366,24 +1393,26 @@ def summarize_segments(env, *, run_id: Optional[int] = None) -> pd.DataFrame:
     """The "segment_summary" frame (PHASE4 E1): one row per network segment a
     vehicle actually crossed, summed over every fleet.
 
-    `Wait Time` (total time movers stood waiting to enter) and `Max
-    Occupancy` come from the zone control (PHASE6 W3 M5, D117), so they exist
-    only for a segment with a `capacity`: an unlimited one reports 0 wait and
-    NaN occupancy, which nothing tracks.
+    `Wait Time` is the time vehicles stood waiting to drive along the segment, under zone
+    control (a `capacity`, D117) or vehicle spacing (D2110); it is NaN where nothing tracks it
+    (D2098). `Max Occupancy` comes from zone control only, NaN on a segment with no capacity.
     """
     network = env.ctx.network
     if network is None or not env.ctx.fleets:
         return _frame([], _SEGMENT_SUMMARY_COLS)
     counts: dict[str, int] = {}
     traffic = next(iter(env.ctx.fleets.values())).traffic
+    waits = next((w for w in (f.waits() for f in env.ctx.fleets.values()) if w is not None), None)
+    _, t1 = observed_window(env, 0.0)
     for fleet in env.ctx.fleets.values():
         for name, n in fleet.segment_traversals.items():
             counts[name] = counts.get(name, 0) + n
     rows = [{"Run": run_id, "Segment": seg.name, "Length": seg.length,
              "Traversals": counts.get(seg.name, 0),
              "Distance Driven": seg.length * counts.get(seg.name, 0),
-             "Wait Time": traffic.wait[seg] if traffic and seg in traffic.wait else 0.0,
-             "Max Occupancy": (traffic.max_occupancy[seg] if traffic and seg in traffic.wait
+             "Wait Time": (waits.segment_wait(seg, t1) if waits is not None and seg in waits.segments
+                           else float("nan")),
+             "Max Occupancy": (traffic.max_occupancy[seg] if traffic and seg in traffic.resources
                                else float("nan"))}
             for seg in network.segments]
     return _frame(rows, _SEGMENT_SUMMARY_COLS)
@@ -1536,7 +1565,7 @@ def summarize_conveyor_zones(env, *, warmup: float = 0.0,
     rows = [{"Run": run_id, "Conveyor": belt.name, "Zone": zone, "Dieback Time": stood,
              "Dieback %": _pct(stood, t1 - t0)}
             for belt in env.ctx.conveyors.values() if belt._zone_count
-            for zone, stood in enumerate(belt.zone_dieback_time, start=1)]
+            for zone, stood in enumerate(belt.zone_dieback_until(t1), start=1)]
     return _frame(rows, _CONVEYOR_ZONES_COLS)
 
 
@@ -1642,8 +1671,8 @@ def summarize_buffers(env, *, warmup: float = 0.0,
         space = node.space
         resource_name = blocking.resource_name_of(node)
         res = env.ctx.resource_manager.resolve(resource_name) if resource_name else None
-        # The same denominator utilization uses, so the fractions are comparable.
-        capacity_time = res.available_area(t1) if res is not None else 0.0
+        # The same denominator utilization uses, so the fractions are comparable (D1989).
+        capacity_time = res.in_force_area(t1) if res is not None else 0.0
         blocked = getattr(node, "blocked", None)
         rows.append({
             "Run": run_id, "Block": name, "Resource": resource_name,
@@ -1654,7 +1683,8 @@ def summarize_buffers(env, *, warmup: float = 0.0,
             "Entered": space.entered if space is not None else np.nan,
             "Blocked %": (round(100.0 * blocked.area(t1) / capacity_time, 2)
                           if blocked is not None and capacity_time > 0 else np.nan),
-            "Starved %": (round(100.0 * max(capacity_time - res.busy.area(t1), 0.0) / capacity_time, 2)
+            "Starved %": (round(100.0 * max(res.in_force_area(t1) - res.down_area(t1)
+                                            - res.busy.area(t1), 0.0) / capacity_time, 2)
                           if res is not None and capacity_time > 0 else np.nan),
         })
     return _frame(rows, _BUFFER_SUMMARY_COLS)
@@ -1682,6 +1712,84 @@ def summarize_slots(env, *, warmup: float = 0.0, run_id: Optional[int] = None) -
 
 
 # ------------------------------------------------------- entity flow / bottleneck (M2, D113)
+WIP_SUMMARY_COLS = ["Run", "Entity Type", "Avg Items", "Max Items"]
+STATION_SUMMARY_COLS = ["Run", "Resource", "Occupied %", "Working %", "Operator Waits",
+                        "Operator Wait Avg", "Operator Wait Total"]
+RELEASE_SUMMARY_COLS = ["Run", "Source", "Entity Type", "Target", "Started", "Finished",
+                        "Target Met At", "Target Met Day"]
+PLATE_SUMMARY_COLS = ["Run", "Dispatcher", "Area", "Plates", "Avg Plates", "Peak Plates",
+                      "Plate Use %"]
+
+
+def summarize_wip(env, *, warmup: float = 0.0, run_id: Optional[int] = None) -> pd.DataFrame:
+    """The "wip_summary" frame (D1982): per entity type, then "(all)", the time-weighted
+    average and the maximum of its items in the system over the observed window; a batch
+    counts as its members. Areas over the window, not `time_avg`: a type first seen after
+    the warm-up starts its collector then, at level 0 before."""
+    t0, t1 = observed_window(env, warmup)
+    window = t1 - t0
+    by_type = env.ctx.live_entities.by_type
+    names = sorted((n for n in by_type if n != ALL_TYPES), key=str) + [ALL_TYPES]
+    rows = [(run_id, name, round(by_type[name].area(t1) / window, 6) if window > 0 else np.nan,
+             by_type[name].max) for name in names]
+    return pd.DataFrame(rows, columns=WIP_SUMMARY_COLS)
+
+
+def summarize_stations(env, *, warmup: float = 0.0,
+                       run_id: Optional[int] = None) -> pd.DataFrame:
+    """The "station_summary" frame (D1983, D1984): per main unit of a seize together, the
+    share of its unit-time over the window it was occupied (its `busy`: held by a job, a held
+    repair being down) and working (in a PROCESS service of the job holding the group), and
+    the waits from the group's grant to the job's next seize, the operator."""
+    t0, t1 = observed_window(env, warmup)
+    window = max(t1 - t0, 0.0)
+    rows = []
+    for name, station in env.ctx.station_kpis.items():
+        res = env.ctx.resource_manager.get(name)
+        whole = res.capacity * window
+        waits = station.waits
+        rows.append((run_id, name,
+                     round(res.busy.area(t1) / whole * 100, 2) if whole > 0 else np.nan,
+                     round(station.working.area(t1) / whole * 100, 2) if whole > 0 else np.nan,
+                     waits.count, round(waits.mean, 4) if waits.count else np.nan,
+                     round(float(sum(waits.values)), 4)))
+    return pd.DataFrame(rows, columns=STATION_SUMMARY_COLS)
+
+
+def summarize_release(env, *, run_id: Optional[int] = None) -> pd.DataFrame:
+    """The "release_summary" frame (D1985): per releasing CREATE and plan row, the target, the
+    items started and finished (disposed) since the start, warm-up included, and when the
+    finished count reached the target: the time and the working day (1 = the first, as the
+    plan's `workdays_per_week` counts them from `start_time`); NaN while it has not."""
+    rows = []
+    for name, source in env.ctx.release_sources.items():
+        ledger = source.release_ledger
+        for i, row in enumerate(ledger.rows):
+            met = ledger.met_at[i]
+            rows.append((run_id, name, row["e_type"], row["target"], ledger.released[i],
+                         ledger.finished[i], np.nan if met is None else float(met),
+                         np.nan if met is None else ledger.working_days(met)))
+    return pd.DataFrame(rows, columns=RELEASE_SUMMARY_COLS)
+
+
+def summarize_plates(env, *, warmup: float = 0.0, run_id: Optional[int] = None) -> pd.DataFrame:
+    """The "plate_summary" frame (D1988): per LOT_DISPATCH area with plates, the time-weighted
+    average and the peak of its plates in use over the observed window; with `plate_limit` the
+    limit (the pool's capacity) and the average's share of it, else NaN for both."""
+    t0, t1 = observed_window(env, warmup)
+    window = t1 - t0
+    rows = []
+    for dispatcher in env.ctx.plate_dispatchers:
+        for i, level in dispatcher.plates_in_use.items():
+            area = dispatcher.areas[i]
+            avg = level.area(t1) / window if window > 0 else np.nan
+            limit = (env.ctx.resource_manager.get(area.plates).capacity
+                     if dispatcher.plate_limit else np.nan)
+            rows.append((run_id, dispatcher.name, area.name, limit, round(avg, 6), level.max,
+                         round(avg / limit * 100, 2) if dispatcher.plate_limit and window > 0 else np.nan))
+    return pd.DataFrame(rows, columns=PLATE_SUMMARY_COLS)
+
+
 _MATERIAL_FLOW_SUMMARY_COLS = ["Run", "From", "To", "Entities"]
 _BOTTLENECK_SUMMARY_COLS = ["Run", "Resource", "Sole %", "Shifting %", "Total %"]
 
@@ -2145,6 +2253,34 @@ def ci95_by_object_long(df: pd.DataFrame, *, obj_col: str) -> pd.DataFrame:
                          "UB": st["ub"] * scale})
 
     return pd.DataFrame(rows, columns=cols)
+
+# The "system" frame's one reduction (#2280): the editor's Summary, the xlsx and the HTML report
+# read it, so a lower bound never differs between them.
+SYSTEM_SUMMARY_COLS = ["Metric", "Mean", "SD", "SEM", "LB", "UB"]
+# Not a result: the replication id, the unit, and the Summary note's sentence.
+NOT_A_SUMMARY_ROW = ("Run", "Time Unit", "Simulation Time")
+# A metric that can legitimately be below 0 keeps its symmetric interval (#183 clamps the rest).
+METRICS_CAN_BE_NEGATIVE = frozenset({"Total Impact"})
+
+
+def system_summary(df: pd.DataFrame | None, *, exclude=NOT_A_SUMMARY_ROW,
+                   hide_hidden: bool = False) -> pd.DataFrame:
+    """One row per metric of the "system" frame (`Metric`, `Value` per replication): Mean, SD,
+    SEM, the 95% LB and UB and N (the finite values behind them). The lower bound is clamped at 0
+    except for `METRICS_CAN_BE_NEGATIVE` (#183). *exclude* names metrics to skip; *hide_hidden*
+    also skips what `hidden_row` hides (D1251). A cost rule is the caller's."""
+    if df is None or df.empty:
+        return pd.DataFrame(columns=SYSTEM_SUMMARY_COLS)
+    rows = []
+    for metric, grp in df[~df["Metric"].isin(exclude)].groupby("Metric", sort=False):
+        values = pd.to_numeric(grp["Value"], errors="coerce")
+        if hide_hidden and hidden_row(metric, values):
+            continue
+        st = ci95(values, nonneg=metric not in METRICS_CAN_BE_NEGATIVE)
+        rows.append({"Metric": metric, "Mean": st["mean"], "SD": st["sd"], "SEM": st["sem"],
+                     "LB": st["lb"], "UB": st["ub"]})
+    return pd.DataFrame(rows, columns=SYSTEM_SUMMARY_COLS)
+
 
 # ------------------------------------------------------------------
 #  Generic stats helpers

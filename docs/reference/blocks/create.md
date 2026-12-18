@@ -33,7 +33,7 @@ The `sequence` is a literal routing name that every entity starts at step 0. Whe
 | Parameter | Type | Default | Required | Quantity | Unit key | Description |
 |---|---|---|---|---|---|---|
 | `e_type` | str | `'DEFAULT'` |  |  |  | Entity type assigned to every entity this block creates. |
-| `arrival_mode` | str | `'Interarrival'` |  |  |  | "Interarrival": sample the gap from `distribution`. "Schedule": a non-homogeneous Poisson process driven by `schedule_name`. "Orders": release the model's declared orders, each at its own release time with its due date, quantity and routing. "Lanes": products across a FLOWBELT in lanes, each with its own intervals (`lanes`). |
+| `arrival_mode` | str | `'Interarrival'` |  |  |  | "Interarrival": sample the gap from `distribution`. "Schedule": a non-homogeneous Poisson process driven by `schedule_name`. "Orders": release the model's declared orders, each at its own release time with its due date, quantity and routing. "Lanes": products across a FLOWBELT in lanes, each with its own intervals (`lanes`). "Release": the types of `release_plan` started by `release_rule`. |
 | `schedule_name` | str | `''` |  |  |  | Name of an arrival Schedule to drive from, when arrival_mode is "Schedule". |
 | `distribution` | str | `'Constant'` |  |  |  | Name of a registered distribution (see the distribution reference). |
 | `dist_params` | dict | `{'value': 1.0}` |  | time | `time_unit` | Parameters for `distribution`, by name (e.g. {"rate": 0.5} for Exponential). |
@@ -45,6 +45,18 @@ The `sequence` is a literal routing name that every entity starts at step 0. Whe
 | `sequence` | str | `''` |  |  |  | Name of a declared routing sequence: every entity created here starts it at step 0. Empty = no routing. It is a literal name, not an expression -- use an ASSIGN to entity.sequence when the routing depends on the entity. |
 | `population` | str | `''` |  |  |  | Name of a declared population. When set, every entity created here also gets a new agent there (its statechart starts), and entity.agent points to it. Empty = off. A full population raises the same error a spawn action would. |
 | `lanes` | list | `[]` |  |  |  | Arrival mode "Lanes": products across a FLOWBELT, one row per lane: {"lateral": offset left of the belt's centre line, "intervals": [times between arrivals, used in turn and repeated], "start"?: first arrival after start_time, "end"?: none from start_time + end on, "missing"?: probability a product is missing, "yaw"?: degrees, "jitter"?: {"along", "lateral", "yaw"}: uniform half-widths, "types"?: entity types in turn, "score"?: {"mean", "sd"}: a normal score clamped to [0, 1], "reject_below"?: a score below it makes the product "reject_type" (default REJECT)}. Times in the model's time unit, lengths in its length unit. Each product carries lane, along, lateral, yaw and score. |
+| `release_rule` | str | `'Levelled'` |  |  |  | Arrival mode "Release": "Levelled" (push: each working day a type's entitlement grows by its per_day, capped at its target; whole lots go in while the backlog covers one, the largest backlog first, never ahead of it) or "CONWIP" (a type goes in while its items in process are under its wip_cap; an item counts until it is disposed, rework loops included). |
+| `release_plan` | list | `[]` |  |  |  | Arrival mode "Release": one row per entity type: {"e_type", "target": how many in all, "per_day" (Levelled), "lot"?: items per release (Levelled, default 1; the last may be short), "wip_cap" (CONWIP)}. Rows are tried in order on a tie. |
+| `release_day` | float | `1.0` |  | time | `release_day_unit` | Arrival mode "Release": the length of a day of the plan. |
+| `release_day_unit` | str | `'days'` |  |  |  | Unit of `release_day`, days unless set; "base" also means days here: a missing or "base" unit takes this default. |
+| `workdays_per_week` | int | `7` |  | count |  | Arrival mode "Release", Levelled: the first this many days of each week of 7 add to the entitlement. |
+| `release_check` | float | `0.0` |  | time | `release_check_unit` | Arrival mode "Release": also try a release this often; 0 (the default) = only at day starts and exits. |
+| `release_check_unit` | str | `'base'` |  |  |  | Unit of `release_check`: "base" (the model's) or one of its quantity's units. |
+| `release_when` | str | `''` |  |  |  | Arrival mode "Release", Levelled: a lot goes in only while this condition is true (a pull, e.g. a first station idle), tried at the same moments. Empty = always. |
+| `release_on` | str | `''` |  |  |  | Arrival mode "Release", Levelled: a LOT_DISPATCH whose area (`release_on_area`) pulls the release, as a push on a free first-phase station. A lot goes in only while the items committed to the area (released and not yet in the dispatcher, or waiting in the area's buffer) are fewer than its free stations x its largest lot; a station seizing a lot is not free. A station that changes is read at once. A station counts as free whenever its own unit is, even off shift or with its equipment or operator busy: give it a capacity schedule, or add a `release_when`, to hold the release outside its hours. Empty = no pull. |
+| `release_on_area` | str | `''` |  |  |  | Arrival mode "Release": the area of `release_on` it watches. |
+| `stall_after` | float | `0.0` |  | time | `stall_after_unit` | Arrival mode "Release", CONWIP: warn once of a type at its cap with no item in or out for this long; 0 (the default) = off. |
+| `stall_after_unit` | str | `'base'` |  |  |  | Unit of `stall_after`: "base" (the model's) or one of its quantity's units. |
 
 ## Statistics
 
@@ -69,6 +81,8 @@ A check of the model reports these about this block:
 | `E_MESMAP_FEED` | An unknown feed, or a feed the model cannot take (no Orders-mode CREATE, no such process-time table, an override path that does not apply). |
 | `E_NO_CREATE` | The model has no CREATE block, so nothing ever arrives. |
 | `E_ORDER_SOURCE` | An order's `source` is not a CREATE block in "Orders" arrival mode. |
+| `E_RELEASE_ON` | A CREATE whose release_on pull cannot run: not in arrival mode Release, a release_rule other than Levelled, release_on that is not a LOT_DISPATCH or is missing, or release_on_area that is not one of its areas. |
+| `E_RELEASE_PLAN` | A CREATE in arrival mode Release whose release_rule or release_plan cannot run: an unknown rule, no rows, a row without e_type or a whole target, a Levelled row without per_day above 0, a CONWIP row without wip_cap. |
 | `E_SEQUENCE_UNKNOWN` | A CREATE or ASSIGN names a sequence the model does not declare. |
 | `W_CREATE_NO_ORDERS` | A CREATE block is in "Orders" mode but no order names it. |
 | `W_ORDERS_NOT_CONSUMED` | Orders are declared but no CREATE block is in "Orders" mode. |
@@ -96,9 +110,9 @@ print(int(results.kpi("system/Total Entities Completed")), "entities completed")
 
 ## Used in
 
-Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md) and 39 more.
+Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Supply line: order-rate management game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Coil yard with a gantry crane](../../gallery/logistics.md) and 41 more.
 
-Guides: [Model file format](../../model-file-format.md), [Pick-and-place lines](../../modelling-guide/pick-and-place.md), [Digital twin](../../digital-twin.md), [Event log to model](../../event-log-to-model.md), [Entities and attributes](../../modelling-guide/entities-attributes.md), [Coming from AnyLogic](../../coming-from/anylogic.md) and 49 more.
+Guides: [Model file format](../../model-file-format.md), [Pick-and-place lines](../../modelling-guide/pick-and-place.md), [Digital twin](../../digital-twin.md), [Event log to model](../../event-log-to-model.md), [Entities and attributes](../../modelling-guide/entities-attributes.md), [Coming from AnyLogic](../../coming-from/anylogic.md) and 50 more.
 
 ## See also
 

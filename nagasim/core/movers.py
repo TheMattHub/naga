@@ -71,11 +71,21 @@ park-home return left it at (linear interpolation, no "exits" to back off --
 a direct hop has no segment to be mid-way ON); `distance_to` then answers in
 the same TIME a gantry's own hop takes, which is what its `nearest`
 dispatch/select rank by.
+
+A fleet with `motion: "crane"` (D2117) is a stacker crane in one storage aisle (`core/storagemap.py`,
+D2116): one unit, one load, no battery, no arm. It travels in the aisle's own frame between the
+aisle's input/output node and its rack node, at a slot `Mover.slot` names beside the real
+`Mover.node`; each axis takes `motion.move_time` with `accel_x`/`accel_y` (m/s^2), or `d / v`
+without, and a hop is the slower axis plus `hoist_time`. TRANSPORT asks for a slot through
+`slot_ends`; the slot commits when the crane drops its load. Its drive home is not interruptible
+(its axes would stop at different moments): a job waits until it is home. A crane with no `speed_y`
+moves along the aisle only (D2118): a shuttle on one level, whose aisle has `levels: 1`.
 """
 from __future__ import annotations
 
 import logging
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import simpy
@@ -85,8 +95,10 @@ from simpy.resources.resource import PriorityRequest, SortedQueue
 from nagasim.core.base_process import deterministic_hash
 from nagasim.core.battery import battery_of, drain_kw
 from nagasim.core.block_spec import WORKER_BLOCKED_MODES
-from nagasim.core.blocking import stops
+from nagasim.core.blocking import link_targets, stops
 from nagasim.core.expressions import ExpressionError, ExpressionScope, compile_expression
+from nagasim.core import storagemap
+from nagasim.core.motion import move_time
 from nagasim.core.problems import problem
 from nagasim.core.resource_manager import ENERGY_STATES, _Resource, capacity_controller
 from nagasim.core.seizing import QUEUEING_BLOCK_TYPES
@@ -100,7 +112,7 @@ log = logging.getLogger(__name__)
 
 __all__ = ["Mover", "MoverFleet", "SegmentTraffic", "build_fleets", "DISPATCH_RULES", "SELECT_RULES",
            "validate_fleets_structured", "validate_workers_structured", "fleet_skills", "FLEET_KINDS",
-           "FLEET_MOTIONS", "free_held", "validate_vehicle_holds_structured", "start_nodes"]
+           "FLEET_MOTIONS", "DIRECT_MOTIONS", "free_held", "validate_vehicle_holds_structured", "start_nodes"]
 
 def start_nodes(spec: dict, nodes) -> list[str]:
     """Where each vehicle of fleet *spec* stands at time 0: its unit's `home`, else the
@@ -117,7 +129,9 @@ DISPATCH_RULES = ("fifo", "nearest")
 SELECT_RULES = ("nearest", "longest_idle", "cyclic")
 PARK_RULES = ("stay", "home")
 FLEET_KINDS = ("vehicle", "worker")
-FLEET_MOTIONS = ("network", "gantry")
+FLEET_MOTIONS = ("network", "gantry", "crane")
+# The motions with no network path: a hop goes straight between two places (D118, D2117).
+DIRECT_MOTIONS = ("gantry", "crane")
 
 # Mover states, in the order the KPI frame reports their time shares.
 # "charging" (D165) stays 0 for a fleet without a battery; "held" (D836) for a
@@ -187,6 +201,60 @@ class _DispatchResource(_Resource):
             request.succeed()
 
 
+class TrafficWaits:
+    """The time vehicles stand waiting for room on the floor (D2110), one per run, shared by
+    zone control (`SegmentTraffic`) and vehicle spacing (`Spacing.wait`), which open and close
+    each wait where it already begins and ends.
+
+    A wait belongs to the segment the vehicle waits to drive along, so the segments' waits add
+    up to the vehicles'. A spaced wait also says whether the vehicles keeping the room were
+    moving (`passing`); a zone-control wait says None. Only the part after the warm-up counts
+    (#2342), and a wait still open counts up to the report's instant.
+    """
+
+    def __init__(self, segments):
+        self.segments = frozenset(segments)     # the segments whose waits are tracked
+        self.by_segment: dict = {}
+        self.open: dict = {}                    # Mover -> (segment, since, passing)
+        self.start = 0.0                        # the end of the warm-up, once reset
+
+    def begin(self, mover, seg, t: float, passing=None) -> None:
+        self.open[mover] = (seg, t, passing)
+
+    def end(self, mover, t: float) -> None:
+        entry = self.open.pop(mover, None)
+        if entry is None:
+            return
+        seg, since, passing = entry
+        elapsed = t - max(since, self.start)
+        if elapsed > 0.0:
+            self.by_segment[seg] = self.by_segment.get(seg, 0.0) + elapsed
+            mover.traffic_wait += elapsed
+            if passing:
+                mover.passing_wait += elapsed
+
+    def reset(self, t: float) -> None:
+        self.start = t
+        self.by_segment.clear()
+
+    def _running(self, since: float, t_end: float) -> float:
+        return max(t_end - max(since, self.start), 0.0)
+
+    def segment_wait(self, seg, t_end: float) -> float:
+        return self.by_segment.get(seg, 0.0) + sum(
+            self._running(since, t_end) for s, since, _p in self.open.values() if s is seg)
+
+    def mover_waits(self, mover, t_end: float) -> tuple[float, float]:
+        """(traffic wait, passing part of it) of *mover* up to *t_end*."""
+        total, passing = mover.traffic_wait, mover.passing_wait
+        entry = self.open.get(mover)
+        if entry is not None:
+            running = self._running(entry[1], t_end)
+            total += running
+            passing += running if entry[2] else 0.0
+        return total, passing
+
+
 class SegmentTraffic:
     """Zone control on capacity-limited segments (PHASE6 W3 M5, D117).
 
@@ -207,7 +275,7 @@ class SegmentTraffic:
         self.owner: dict = {}              # request -> Mover
         self.held: dict = {}               # Mover -> [request] it holds
         self.waiting: dict = {}            # Mover -> (segment, request, since)
-        self.wait = dict.fromkeys(self.resources, 0.0)
+        self.waits = TrafficWaits(self.resources)
         self.max_occupancy = dict.fromkeys(self.resources, 0)
 
     def limited(self, segments) -> bool:
@@ -219,14 +287,15 @@ class SegmentTraffic:
         req = self.resources[seg].request()
         self.owner[req] = mover
         self.waiting[mover] = (seg, req, self.env.now)
+        self.waits.begin(mover, seg, self.env.now)
         if not req.triggered:
             self._check_deadlock(mover)
         return req
 
     def entered(self, mover) -> None:
         """The awaited segment is granted: leave the one held behind."""
-        seg, req, since = self.waiting.pop(mover)
-        self.wait[seg] += self.env.now - since
+        seg, req, _since = self.waiting.pop(mover)
+        self.waits.end(mover, self.env.now)
         self.release_all(mover)
         self.held[mover] = [req]
         self.max_occupancy[seg] = max(self.max_occupancy[seg], len(self.resources[seg].users))
@@ -236,8 +305,8 @@ class SegmentTraffic:
         entry = self.waiting.pop(mover, None)
         if entry is None:
             return
-        seg, req, since = entry
-        self.wait[seg] += self.env.now - since
+        seg, req, _since = entry
+        self.waits.end(mover, self.env.now)
         self.owner.pop(req, None)
         if req.triggered:
             self.resources[seg].release(req)
@@ -280,10 +349,10 @@ class SegmentTraffic:
             f"{'; '.join(links)}. Make a segment one-way, raise its capacity, or add a "
             f"passing place (ARCHITECTURE D117).")
 
-    def reset_stats(self) -> None:
+    def reset_stats(self, t: float) -> None:
         """Warm-up: zero the waits; occupancy restarts from what is on it now."""
+        self.waits.reset(t)
         for seg, res in self.resources.items():
-            self.wait[seg] = 0.0
             self.max_occupancy[seg] = len(res.users)
 
 
@@ -300,7 +369,8 @@ class Mover:
                  "distance_empty", "distance_loaded", "trips", "idle_since",
                  "homing", "trip", "name", "skills", "home", "pos",
                  "soc", "min_soc", "depleted", "drain_kwh", "charge_trips", "charger", "session",
-                 "leg", "until", "task", "watch", "driving", "stop_wanted")
+                 "leg", "until", "task", "touring", "watch", "driving", "stop_wanted",
+                 "traffic_wait", "passing_wait", "slot")
 
     def __init__(self, fleet: "MoverFleet", unit: int, node: str, t: float,
                  name: str = "", skills=(), home: str = ""):
@@ -337,10 +407,16 @@ class Mover:
         # while it drives a path in one go, `until` when its handling or charge ends,
         # `task` is `(stage, job, unload time)` of the TRANSPORT trip it is on.
         self.leg = self.until = self.task = None
+        self.touring = False      # D1959: on a tour; its `task` is then one stop's, not a trip's
         self.watch = 0         # #679: the idle trigger armed last; an older one is stale
         # D1731: a spaced drive is under way (`driving`); a dispatch asks it to stop at the
         # next node (`stop_wanted`) instead of interrupting it mid-segment.
         self.driving = self.stop_wanted = False
+        # D2110: time stood waiting for room on the floor, and the part of it spent waiting
+        # for vehicles that were moving (`TrafficWaits`).
+        self.traffic_wait = self.passing_wait = 0.0
+        # D2117: a crane at its rack node stands at this slot; None at any other node.
+        self.slot = None
 
     def __repr__(self):
         return f"<Mover {self.fleet.name}#{self.unit} at {self.node} {self.state}>"
@@ -398,6 +474,9 @@ class Mover:
         if self.fleet.motion == "gantry":
             point = self.pos if self.pos is not None else network.point(self.node)
             return self.fleet._gantry_time(point, network.point(target))
+        if self.fleet.motion == "crane":
+            fleet = self.fleet
+            return fleet._crane_time(fleet._crane_at(self), fleet._crane_point(target))
         exits = self.exits(network, target)
         if not exits:
             return network.distance(self.node, target)
@@ -443,6 +522,7 @@ class Mover:
         self.distance_empty = 0.0
         self.distance_loaded = 0.0
         self.trips = 0
+        self.traffic_wait = self.passing_wait = 0.0
         # #418: of a vehicle on a charger, the charge it has got to, not the one it
         # plugged in with (`soc` is as of then until it unplugs).
         self.min_soc = (self.soc if self.session is None
@@ -470,6 +550,26 @@ def _speeds(spec: dict, units: ModelUnits) -> tuple[float, float, float, float]:
             scaled(float(spec.get("speed_y") or 0.0), f))
 
 
+def _hoist_time(spec: dict, model_units) -> float:
+    # DEVLOG #296: hoist_time is in the fleet's `time_unit`, as documented.
+    fields = SECTION_FIELDS["fleets"]
+    return scaled(float(spec.get("hoist_time") or 0.0),
+                  field_factor(param(fields, "hoist_time"), spec, model_units, fields))
+
+
+def crane_hop(spec: dict, aisle: dict, model_units, start: tuple, end: tuple) -> float:
+    """#2352: a crane's hop time from (node, slot) *start* to *end*, from the layout alone, so
+    validation times a drive in a state as the run does: the run's own methods on a bare
+    fleet. Raises RuntimeError for a point the aisle has not (the rack with no slot)."""
+    fleet = object.__new__(MoverFleet)
+    fleet.name = str(spec.get("name", ""))
+    fleet.speed_x, fleet.speed_y = _speeds(spec, model_units)[2:]
+    fleet.hoist_time = _hoist_time(spec, model_units)
+    fleet._crane_axes_from(spec, model_units)
+    fleet.storage = SimpleNamespace(aisle=aisle)
+    return fleet._crane_time(fleet._crane_point(*start), fleet._crane_point(*end))
+
+
 class MoverFleet:
     """A pool of vehicles on the network, backed by one resource."""
 
@@ -489,10 +589,12 @@ class MoverFleet:
         # travels the two axes independently; `speed`/`speed_empty` above stay
         # required (validation) but are never read for a gantry's own travel.
         self.motion = str(spec.get("motion", "network") or "network")
-        # DEVLOG #296: hoist_time is in the fleet's `time_unit`, as documented.
-        self.hoist_time = scaled(float(spec.get("hoist_time") or 0.0),
-                                 field_factor(param(fields, "hoist_time"), spec, model_units,
-                                              fields))
+        self.hoist_time = _hoist_time(spec, model_units)
+        if self.motion == "crane":
+            self._crane_axes_from(spec, model_units)
+            self.storage = None        # the aisle's StorageState, set by build_fleets
+            self.job = None            # (entity, slot) of the trip under way
+            self.reserved: dict = {}   # entity -> the slot its TRANSPORT reserved
         self.load_time = str(spec.get("load_time", "") or "0")
         self.unload_time = str(spec.get("unload_time", "") or "0")
         self.time_unit = str(spec.get("time_unit", "base"))
@@ -601,6 +703,12 @@ class MoverFleet:
         origin = getattr(request, "mover_origin", None)
         if origin is None:
             return (priority, float("inf"))
+        if self.motion == "crane":
+            # One crane per aisle: the request's own place is its reserved slot (D2117).
+            entity = request.job[1] if request.job is not None else None
+            target = self._crane_point(origin, self.reserved.get(entity))
+            return (priority, min((self._crane_time(self._crane_at(m), target)
+                                   for m in self._free), default=float("inf")))
         tag = getattr(request, "mover_tag", None)
         best = float("inf")
         for mover in self._qualified(tag[1] if tag else None):
@@ -638,6 +746,8 @@ class MoverFleet:
             order = sorted(free, key=lambda m: (m.unit - start) % len(self.movers))
             chosen = order[0]
             self._cursor = chosen.unit
+        elif len(free) == 1:
+            chosen = free[0]       # a crane fleet's one unit has no rack slot to rank by yet
         else:                                       # nearest
             chosen = min(free, key=lambda m: (m.distance_to(self.network, origin), m.unit))
         self._free.remove(chosen)
@@ -645,7 +755,8 @@ class MoverFleet:
 
     def attach(self, mover: Mover) -> list:
         """W3-M4 (D116): the jobs of up to `loads - 1` waiting TRANSPORT
-        requests, taken off the queue onto *mover*'s tour. Order is the
+        requests, taken off the queue onto *mover*'s tour, each with when it asked (a tended
+        machine's wait for the pick counts from then, D1959). Order is the
         fleet's dispatch rule, priority first; `nearest` measures from THIS
         vehicle. Blockers and worker summons carry no job and stay queued."""
         if self.loads <= 1:
@@ -665,7 +776,7 @@ class MoverFleet:
             request.attached = True
             self.resource.serve_without_unit(request)
         self.loads_carried += len(taken)
-        return [r.job for r in taken]
+        return [(r.job, r.time) for r in taken]
 
     # -- out of service ------------------------------------------------------
     def take_unit(self) -> None:
@@ -730,9 +841,18 @@ class MoverFleet:
         self.loads_carried += 1
         # A worker fleet reserved its unit at the grant; a vehicle fleet picks now.
         mover = request.mover or self._pick(origin)
+        crane = self.motion == "crane"
+        if crane:
+            self.job = (entity, self.reserved.get(entity))
+            # D2122: counted at the grant, as the loads are, and, granted while its drive home
+            # runs on, already on its pickup: a state taken in between reads both
+            mover.trips += 1
+            if mover.homing is not None:
+                mover.task = ("pickup", job, None)
         if mover.homing is not None:
             yield from self._divert(mover, origin, block)
-        mover.trips += 1
+        if not crane:
+            mover.trips += 1
         block.emit("entity_seized", entity=entity, resource=self.name, unit=mover.unit)
         return request, mover
 
@@ -750,6 +870,8 @@ class MoverFleet:
         `_drive_gantry`. *started*: a state found the drive under way since then (D384);
         it ends when it was due and is counted as the uninterrupted run counts it.
         """
+        if self.motion == "crane":
+            return (yield from self._drive_crane(mover, to_node, loaded, block, started))
         start = self.spacing.starts.get(mover) if self.spacing is not None else None
         if mover.node == to_node and mover.pos is None and start is None:
             return 0.0
@@ -772,6 +894,8 @@ class MoverFleet:
         if start is not None:
             segments = [start[0], *self.network.path_segments(path[1:], speed)]
         if self.spacing is not None:
+            if start is None:
+                path, segments = self._clear_junction(mover, path, segments, speed)
             return (yield from self._drive_spaced(mover, path, segments, speed, loaded, block))
         if self.traffic is not None and self.traffic.limited(segments):
             return (yield from self._drive_zoned(mover, path, segments, speed, loaded, block,
@@ -806,6 +930,47 @@ class MoverFleet:
         else:
             mover.distance_empty += distance
         return duration
+
+    def _clear_junction(self, mover: Mover, path, segments, speed):
+        """#2256: a drive into a taken bay that starts on the bay's junction (a vehicle sent
+        there on its way, D1732) turns off it first: on to a neighbouring node and back, so it
+        waits for the bay clear of the junction (D1747) instead of on it, where it shut in the
+        bay's vehicle for good. Neighbours off the way out of a vehicle loading in the bay come
+        first, then free ones, then through ones (not dead ends), then the nearest (D2025).
+        A turn counts only if its first move ends short of the bay's room: one whose way out
+        carries on into that room (a single-track run, a neighbouring junction a few metres off)
+        would have the vehicle wait on the junction all the same. With no such turn it keeps
+        its route. A turn into a single-track dead end the bay's vehicle is bound for qualifies
+        but cannot help: the two have nowhere to pass, and the run stops with the deadlock."""
+        sp = self.spacing
+        stops = sp.route(path, segments)
+        if not sp.shuts_in(mover, stops):
+            return path, segments
+        here = path[0]
+        # D2025: waiting on the bay vehicle's way out (in name order, or as the nearer one) it
+        # met that vehicle head-on there. Its way out is known only while it loads (`task`).
+        out = set()
+        for other in sp.blockers(mover, [stops[-1].slot]):
+            task = other.task
+            if task and task[0] == "load" and other.node == path[-1]:
+                way = self.network.path(other.node, task[1][3], other.fleet.speed)
+                if way and len(way) > 2 and way[1] == here:
+                    out.add(way[2])
+        ways = sorted((other in out, not sp.free_for(mover, ("n", other)), sp.dead_end(other),
+                       seg.length, other)
+                      for other, _length, seg in self.network.adjacency[here] if other != path[1])
+        for *_rank, other in ways:
+            back = self.network.path(other, path[-1], speed)
+            if not back:
+                continue
+            turn = [here, *back]
+            turn_segments = self.network.path_segments(turn, speed)
+            stops = sp.route(turn, turn_segments)
+            bay_from = sp.bay_room(stops)
+            targets, _prefix = self._ahead(stops, turn_segments, turn, 0, bay_from)
+            if bay_from is None or targets[-1] < bay_from:
+                return turn, turn_segments
+        return path, segments
 
     def _drive_zoned(self, mover: Mover, path, segments, speed, loaded, block, interruptible):
         """Generator: *path* one segment at a time under zone control (D117).
@@ -873,69 +1038,18 @@ class MoverFleet:
         # A drive into a dead end whose spur has no slot clear of both its ends takes the room
         # of the junction in front of it together with the spur and the bay: waiting there it
         # would shut in a vehicle standing in the bay (D1747). `bay_from` is the first stop on
-        # that room; a vehicle already in it goes on.
-        bay_from = None
-        if len(stops) > 2 and sp.dead_end(stops[-1].node):
-            jn = max(m for m in range(len(stops) - 1) if stops[m].node is not None)
-            junction = ("n", stops[jn].node)
-            bay = ("n", stops[-1].node)
-            if not any(junction not in sp.conflicts[stops[m].slot]
-                       and bay not in sp.conflicts[stops[m].slot]
-                       for m in range(jn + 1, len(stops) - 1)):   # no place to wait on the spur
-                bay_from = next(m for m in range(jn + 1)
-                                if m == jn or junction in sp.conflicts[stops[m].slot])
-
-        def _beyond(end):
-            # A node passed through is taken with the stretch beyond it that still touches it:
-            # a vehicle never waits on a junction it would block (D1743). A stretch that ends on
-            # the next node's approach carries on through that node too (D1747).
-            out = []
-            while end < len(stops) - 1:
-                k = end + 1
-                while k < len(stops) - 1 and stops[end].slot in sp.conflicts[stops[k].slot]:
-                    k += 1
-                out += range(end + 1, k + 1)
-                if stops[k].node is not None:
-                    break
-                nxt = next(m for m in range(k, len(stops)) if stops[m].node is not None)
-                if not sp.approaches(stops[k].slot, stops[nxt].node):
-                    break
-                out += range(k + 1, nxt + 1)
-                end = nxt
-            return out
+        # that room; a vehicle already in it goes on (`drive` turns it off first, #2256).
+        bay_from = sp.bay_room(stops)
 
         mover.driving = True
         try:
             while i < len(stops) - 1:
                 j = stops[i + 1].j
-                run = sp.run_from(stops, segments, i + 1)
-                if run is not None:
-                    targets, prefix = run, False
-                else:
-                    ahead = [k for k in range(i + 1, len(stops)) if stops[k].j == j]
-                    end = ahead[-1]
-                    # The stretch on the end node's approach is taken with the node, all or
-                    # none: two vehicles each holding the last slots of two merging lanes would
-                    # otherwise each wait for the node the other's slot blocks (D1733, D1747).
-                    zone = next((k for k in ahead if k == end
-                                 or sp.approaches(stops[k].slot, path[j + 1])), end)
-                    # Leaving a node, the stretch whose slots still touch it is passed in one go,
-                    # so a vehicle never stops where it keeps others off the node behind it.
-                    out = i if stops[i].node is None else next(
-                        (k for k in ahead if stops[i].slot not in sp.conflicts[stops[k].slot]),
-                        end)
-                    if out >= zone or i + 1 >= zone:
-                        targets, prefix = list(range(i + 1, end + 1)) + _beyond(end), False
-                    elif out > i:
-                        targets, prefix = list(range(i + 1, out + 1)), False
-                    else:
-                        targets, prefix = list(range(i + 1, zone)), True
-                if bay_from is not None and targets and i < bay_from <= targets[-1]:
-                    targets, prefix = list(range(i + 1, len(stops))), False
+                targets, prefix = self._ahead(stops, segments, path, i, bay_from)
                 slots = [stops[k].slot for k in targets if not sp.holds(mover, stops[k].slot)]
                 if slots and not sp.grant(mover, slots, prefix):
                     self._stand(block, mover, stops, segments, path, i, state)
-                    yield from sp.wait(mover, slots, prefix)
+                    yield from sp.wait(mover, slots, prefix, segments[j])
                 m = i
                 while m + 1 < len(stops) and stops[m + 1].j == j and sp.holds(mover, stops[m + 1].slot):
                     m += 1
@@ -952,7 +1066,7 @@ class MoverFleet:
                 # Always a span, a whole segment too: it marks the leg as a spaced one
                 # (a trip is many legs; `page3d.numbers` counts trips by it).
                 self._moved(block, mover, (path[j], path[j + 1]), crossing, state,
-                            span=(f0, f1), lane=sp.lane(seg))
+                            span=(f0, f1), lane=sp.lane_on(path, segments, j))
                 for k in range(i, m):       # each slot is left as the next one is reached
                     left = stops[k].slot
                     env.timeout((stops[k + 1].d - stops[i].d) / limit).callbacks.append(
@@ -974,6 +1088,62 @@ class MoverFleet:
         sp.keep_only(mover, stops[i].slot)
         return env.now - started
 
+    def _ahead(self, stops, segments, path, i, bay_from):
+        """The stops a spaced vehicle standing on stop *i* asks for next, and whether a free
+        prefix of them will do (`_drive_spaced`); `_clear_junction` asks it of a turn's first
+        move."""
+        sp = self.spacing
+        j = stops[i + 1].j
+
+        def _beyond(end):
+            # A node passed through is taken with the stretch beyond it that still touches it:
+            # a vehicle never waits on a junction it would block (D1743). A stretch that ends on
+            # the next node's approach carries on through that node too (D1747).
+            out = []
+            while end < len(stops) - 1:
+                k = end + 1
+                while k < len(stops) - 1 and stops[end].slot in sp.conflicts[stops[k].slot]:
+                    k += 1
+                if stops[end].node is not None and sp.dead_end(stops[end].node):
+                    # A dead end driven through is one the drive turns back at (`_clear_junction`,
+                    # D2026): it blocks no junction, so the vehicle may stop on it.
+                    break
+                out += range(end + 1, k + 1)
+                if stops[k].node is not None:
+                    break
+                nxt = next(m for m in range(k, len(stops)) if stops[m].node is not None)
+                if not sp.approaches(stops[k].slot, stops[nxt].node):
+                    break
+                out += range(k + 1, nxt + 1)
+                end = nxt
+            return out
+
+        run = sp.run_from(stops, segments, i + 1)
+        if run is not None:
+            targets, prefix = run, False
+        else:
+            ahead = [k for k in range(i + 1, len(stops)) if stops[k].j == j]
+            end = ahead[-1]
+            # The stretch on the end node's approach is taken with the node, all or
+            # none: two vehicles each holding the last slots of two merging lanes would
+            # otherwise each wait for the node the other's slot blocks (D1733, D1747).
+            zone = next((k for k in ahead if k == end
+                         or sp.approaches(stops[k].slot, path[j + 1])), end)
+            # Leaving a node, the stretch whose slots still touch it is passed in one go,
+            # so a vehicle never stops where it keeps others off the node behind it.
+            out = i if stops[i].node is None else next(
+                (k for k in ahead if stops[i].slot not in sp.conflicts[stops[k].slot]),
+                end)
+            if out >= zone or i + 1 >= zone:
+                targets, prefix = list(range(i + 1, end + 1)) + _beyond(end), False
+            elif out > i:
+                targets, prefix = list(range(i + 1, out + 1)), False
+            else:
+                targets, prefix = list(range(i + 1, zone)), True
+        if bay_from is not None and targets and i < bay_from <= targets[-1]:
+            targets, prefix = list(range(i + 1, len(stops))), False
+        return targets, prefix
+
     def _stand(self, block, mover, stops, segments, path, i, state) -> None:
         """A spaced vehicle waits where it stands: at a node, or at a fraction of a segment."""
         stop = stops[i]
@@ -983,7 +1153,7 @@ class MoverFleet:
         seg = segments[stop.j]
         f = (stop.d - sum(s.length for s in segments[:stop.j])) / seg.length
         self._moved(block, mover, (path[stop.j], path[stop.j + 1]), 0.0, state, span=(f, f),
-                    lane=self.spacing.lane(seg))
+                    lane=self.spacing.lane_on(path, segments, stop.j))
 
     def parked(self, mover: Mover) -> bool:
         """A FREE idle vehicle of this fleet, standing still with nothing to do (D1732)."""
@@ -1038,6 +1208,110 @@ class MoverFleet:
             mover.distance_empty += distance
         return duration
 
+    # -- the stacker crane (D2117) ---------------------------------------------
+    def _crane_axes_from(self, spec: dict, model_units) -> None:
+        # D2117: the aisle's frame is in metres (its slot sizes) and accelerations are m/s^2
+        # whatever the model's units, as in motion profiles; so the axis speeds become metres
+        # per model time unit and the accelerations metres per model time unit squared.
+        self.metres = conversion_factor("length", model_units.length, "meters")
+        self.crane_speed = (self.speed_x * self.metres, self.speed_y * self.metres)
+        # D2118: a shuttle has no vertical drive, so a level's slot centre above the
+        # aisle's I/O point costs it no time.
+        self.one_axis = spec.get("speed_y") is None
+        seconds = conversion_factor("time", model_units.time, "seconds")
+        self.accel_x, self.accel_y = (float(spec.get(k) or 0.0) * seconds * seconds
+                                      for k in ("accel_x", "accel_y"))
+
+    def _crane_point(self, node: str, slot=None) -> tuple[float, float]:
+        """(x, z) in the aisle's frame of *node*: the input/output point, or *slot* at the rack."""
+        aisle = self.storage.aisle
+        if node == aisle["io_node"]:
+            return storagemap.io_point(aisle)
+        if node == aisle["node"]:
+            if slot is None:
+                raise RuntimeError(f"Fleet '{self.name}': sent to the rack '{node}' with no slot. "
+                                   "A crane goes into the rack only on a TRANSPORT that stores "
+                                   "or retrieves there.")
+            return storagemap.point(aisle, slot)
+        raise RuntimeError(f"Fleet '{self.name}': a crane goes only to its aisle's nodes "
+                           f"'{aisle['io_node']}' and '{aisle['node']}', not '{node}'.")
+
+    def _crane_at(self, mover: Mover) -> tuple[float, float]:
+        return self._crane_point(mover.node, mover.slot)
+
+    def _crane_axes(self, p, q) -> float:
+        """The slower of the two axes, each rest to rest; no hoist."""
+        def axis(d, v, a):
+            return move_time(d, v, a) if a > 0 else d / v
+        if self.one_axis:
+            return axis(abs(q[0] - p[0]), self.crane_speed[0], self.accel_x)
+        return max(axis(abs(q[0] - p[0]), self.crane_speed[0], self.accel_x),
+                   axis(abs(q[1] - p[1]), self.crane_speed[1], self.accel_y))
+
+    def _crane_time(self, p, q) -> float:
+        return self._crane_axes(p, q) + self.hoist_time
+
+    def _crane_target(self, to_node: str):
+        """(slot, point) a drive to *to_node* ends at: the trip's slot at the rack."""
+        slot = self.job[1] if (self.job is not None and to_node == self.storage.aisle["node"]) else None
+        return slot, self._crane_point(to_node, slot)
+
+    def _drive_crane(self, mover: Mover, to_node: str, loaded: bool, block, started=None):
+        """Generator: one crane hop in the aisle's frame. Never interruptible (D2117): its axes
+        would stop at different moments, so a job waits until a drive home is over. *started*: a
+        state found the hop under way since then (D2122); it ends when it was due."""
+        slot, dest = self._crane_target(to_node)
+        origin = self._crane_at(mover)
+        if mover.node == to_node and mover.slot == slot:
+            return 0.0
+        duration = self._crane_time(origin, dest)
+        now = self.env.now
+        left = now if started is None else float(started)
+        state = "loaded" if loaded else "empty"
+        mover.enter(state, now)
+        self._moved(block, mover, (mover.node, to_node),
+                    duration if started is None else max(left + duration - now, 0.0), state)
+        mover.leg = (left, to_node, loaded)     # what a state reads (D2122)
+        yield (self.env.timeout(duration) if started is None
+               else timeout_at(self.env, left + duration))
+        mover.leg = None
+        mover.node, mover.slot = to_node, slot
+        # Reported in the model's length unit, as every fleet's distance is.
+        distance = (abs(dest[0] - origin[0]) if self.one_axis
+                    else math.hypot(dest[0] - origin[0], dest[1] - origin[1])) / self.metres
+        if loaded:
+            mover.distance_loaded += distance
+        else:
+            mover.distance_empty += distance
+        return duration
+
+    def slot_ends(self, entity, origin: str, destination: str) -> None:
+        """TRANSPORT's one hook (D2117): a crane's trip into its rack reserves a free slot (a
+        store), one out of it a full slot (a retrieval). Any other fleet: nothing."""
+        if self.motion != "crane":
+            return
+        storage = self.storage
+        rack = storage.aisle["node"]
+        if destination == rack and origin != rack:
+            value = getattr(entity, storage.class_attr, None) if storage.class_attr else None
+            self._reserve(entity, storage.reserve_store, value)
+        elif origin == rack and destination != rack:
+            self._reserve(entity, storage.reserve_retrieve)
+
+    def _reserve(self, entity, reserve, *args) -> None:
+        # #2345: a second reservation would orphan the first slot (left incoming or outgoing);
+        # validation refuses keep_vehicle on a crane, the one way to reach this.
+        if entity in self.reserved:
+            raise RuntimeError(f"Fleet '{self.name}': entity {getattr(entity, 'id', entity)} "
+                               f"already holds slot {self.reserved[entity]}.")
+        self.reserved[entity] = reserve(*args)
+
+    def _commit_slot(self, entity) -> None:
+        slot = self.reserved.pop(entity, None)
+        if slot is not None:
+            self.storage.commit(slot)
+        self.job = None
+
     def _gantry_time(self, p: tuple[float, float], q: tuple[float, float]) -> float:
         """Chebyshev travel time between two POINTS, plus the hoist (D118):
         the x and y axes move independently and simultaneously, so the hop is
@@ -1065,6 +1339,12 @@ class MoverFleet:
                 return [a, b], self._gantry_time(pos, self.network.point(b))
             duration, _distance = self._gantry_leg(a, b)
             return [a, b], duration
+        if self.motion == "crane":
+            here = self._crane_at(self.movers[0]) if a == self.movers[0].node else None
+            slot = self.job[1] if self.job is not None else None
+            if here is None:
+                here = self._crane_point(a, slot)
+            return [a, b], self._crane_time(here, self._crane_target(b)[1])
         path = self.network.path(a, b, speed)
         return path, self.network.travel_time(path, speed)
 
@@ -1072,7 +1352,7 @@ class MoverFleet:
         """What a tour's nearest-neighbour ordering (D116) sorts stops by:
         network length, or (D118) a gantry's own travel time -- independent
         axis speeds make a plain length meaningless for "nearest"."""
-        if self.motion == "gantry":
+        if self.motion in DIRECT_MOTIONS:
             return self.leg(a, b, 0.0, pos)[1]
         return self.network.distance(a, b)
 
@@ -1113,6 +1393,12 @@ class MoverFleet:
             if process.is_alive:
                 yield process
             mover.stop_wanted = False
+            return
+        if self.motion == "crane":
+            # D2117: a crane's drive home is not interrupted; the job waits until it is home.
+            process, mover.homing = mover.homing, None
+            if process.is_alive:
+                yield process
             return
         mover.homing.interrupt()
         mover.homing = mover.leg = None
@@ -1227,6 +1513,8 @@ class MoverFleet:
         have; otherwise an opportunity charge leaves it free and dispatchable."""
         mover.enter("idle", self.env.now)
         mover.task = None
+        if self.motion == "crane":
+            self._commit_slot(entity)
         self._wants_charge.discard(mover)
         plan = self._charge_plan(mover) if self.capacity_kwh else None
         held = plan is not None and plan[1]
@@ -1451,6 +1739,8 @@ class MoverFleet:
         waiting = []
         for mover, record in zip(self.movers, spec.get("vehicles") or []):
             mover.node = record["node"]
+            if self.motion == "crane":
+                mover.slot = record.get("slot")     # its place in the rack (D2122)
             if record.get("soc") is not None:
                 mover.soc = mover.min_soc = float(record["soc"])
             drive, charge = record.get("drive"), record.get("charge")
@@ -1669,7 +1959,9 @@ class MoverFleet:
         self.segment_traversals.clear()
         self.queue_len.reset(t)
         if self.traffic is not None:
-            self.traffic.reset_stats()
+            self.traffic.reset_stats(t)
+        if self.spacing is not None and self.spacing.waits is not None:
+            self.spacing.waits.reset(t)
         self.loads_carried = 0
 
     def totals(self, t_end: float) -> dict:
@@ -1681,6 +1973,14 @@ class MoverFleet:
         span = sum(shares.values()) or 1.0
         wait = self.resource.wait
         trips = sum(m.trips for m in self.movers)
+        waits = self.waits()
+        if waits is None:
+            traffic_pct = passing_pct = float("nan")
+        else:
+            pairs = [waits.mover_waits(m, t_end) for m in self.movers]
+            traffic_pct = 100.0 * sum(p[0] for p in pairs) / span
+            passing_pct = (100.0 * sum(p[1] for p in pairs) / span if self.spacing is not None
+                           else float("nan"))
         return {
             "trips": trips,
             "loads_per_trip": self.loads_carried / trips if trips else float("nan"),
@@ -1693,7 +1993,18 @@ class MoverFleet:
             "idle_pct": 100.0 * shares["idle"] / span,
             "avg_wait": wait.mean,
             "max_wait": wait.max,
+            "traffic_pct": traffic_pct,
+            "passing_pct": passing_pct,
         }
+
+    def waits(self) -> "TrafficWaits | None":
+        """D2110: the run's wait ledger when this fleet's waits for room are tracked: vehicle
+        spacing, or a segment capacity on a fleet that drives the network."""
+        if self.spacing is not None:
+            return self.spacing.waits
+        if self.traffic is not None and self.motion == "network":
+            return self.traffic.waits
+        return None
 
     def battery_totals(self, t_end: float) -> dict:
         """What the `battery_summary` frame reports (D164, D166)."""
@@ -1742,10 +2053,56 @@ def build_fleets(env, layout: dict, network, resource_manager) -> dict[str, Move
         out[name].traffic = traffic
         log.info(f"Imported mover fleet: {name} ({out[name].count} vehicles, "
                  f"dispatch={out[name].dispatch})")
+    _aisles(env, layout, out)
     spec = spacing_spec(layout.get("network"))
     if spec is not None:
         _space(env, network, spec, out, layout)
     return out
+
+
+def _aisles(env, layout: dict, fleets: dict) -> None:
+    """D2116-D2117: one `StorageState` per `storage` row, given to the crane fleet it names and
+    kept in `ctx.storage`. Its stream is its own (the run seed and the aisle's name), so no other
+    draw moves; the opening fill is the stock level's start value. Nothing runs without a row."""
+    env.ctx.storage = {}
+    rows = [r for r in layout.get("storage") or [] if isinstance(r, dict)]
+    cranes = [f for f in fleets.values() if f.motion == "crane"]
+    if not rows and not cranes:
+        return
+    levels = getattr(env.ctx.level_system, "levels", None) or {}
+    filled = set()
+    for row in rows:
+        name, fleet = str(row.get("name", "")), fleets.get(str(row.get("fleet", "")))
+        if fleet is None or fleet.motion != "crane":
+            raise RuntimeError(f"Storage aisle '{name}': fleet '{row.get('fleet', '')}' is not a "
+                               "fleet with motion \"crane\".")
+        if fleet.storage is not None:
+            raise RuntimeError(f"Fleet '{fleet.name}': named by two aisles; a crane serves one.")
+        # Deterministic mode draws nothing from the aisle (MEDIAN picks), so a state needs no
+        # stream to resume it exactly (D233); random mode keeps the aisle's own stream.
+        rng = storagemap.MEDIAN if env.ctx.deterministic else np.random.default_rng(
+            np.random.SeedSequence([env.ctx.seed, deterministic_hash(f"storage:{name}")]))
+        fleet.storage = env.ctx.storage[name] = storagemap.StorageState(row, rng, fleet._crane_axes)
+        level = levels.get(str(row.get("stock_level", "")))
+        if level is not None and id(level) in filled:
+            raise RuntimeError(f"Storage aisle '{name}': level '{level.name}' already stocks "
+                               "another aisle.")      # #2346
+        if level is not None:
+            filled.add(id(level))
+        try:
+            fleet.storage.fill(level.level if level is not None else 0)
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+        if fleet.one_axis and int(row.get("levels", 1)) != 1:
+            raise RuntimeError(f"Storage aisle '{name}': crane '{fleet.name}' has no speed_y, so "
+                               "it moves along one level; give the aisle levels 1.")
+        io = str(row.get("io_node", ""))
+        if any(m.node != io or m.home != io for m in fleet.movers):
+            raise RuntimeError(f"Fleet '{fleet.name}': a crane's home is its aisle's input/output "
+                               f"node '{io}'.")
+    for fleet in cranes:
+        if fleet.storage is None:
+            raise RuntimeError(f"Fleet '{fleet.name}': a crane needs a storage aisle that names it.")
 
 
 def _space(env, network, spec: dict, fleets: dict, layout: dict) -> None:
@@ -1753,9 +2110,8 @@ def _space(env, network, spec: dict, fleets: dict, layout: dict) -> None:
     worker fleet), each vehicle placed on its own node at the start."""
     from nagasim.core.spacing import DEFAULT_LENGTH_M, WIDTH_SHARE, Spacing
 
-    if any(seg.capacity for seg in network.segments):
-        raise RuntimeError("vehicle spacing and segment capacities are two traffic rules: give "
-                           "the network one of them (D1731).")
+    # A segment capacity beside spacing is refused at validation (E_NETWORK_SPACING_CAPACITY,
+    # #2285), which every run passes first.
     spaced = [f for f in fleets.values() if f.motion == "network" and f.kind == "vehicle"]
     if not spaced:
         return
@@ -1776,6 +2132,7 @@ def _space(env, network, spec: dict, fleets: dict, layout: dict) -> None:
             capacity[node] = max(capacity.get(node, 1), int(charger.get("points") or 1))
     spacing = Spacing(env, network, spec, sizes, capacity)
     spacing.fleet_of = lambda mover: mover.fleet
+    spacing.waits = TrafficWaits(network.segments)
     for fleet in spaced:
         fleet.spacing = spacing
     for fleet in spaced:
@@ -1940,15 +2297,19 @@ def _validate_motion(spec: dict, name: str, at: str, kind: str) -> list:
         return [problem("E_FLEET_MOTION", f"fleet '{name}': unknown motion '{motion}'",
                         f"{at}/motion", hint=f"one of: {', '.join(FLEET_MOTIONS)}",
                         fields={"case": "unknown", "name": name})]
-    if motion != "gantry":
+    if motion not in DIRECT_MOTIONS:
         return []
     out = []
     if kind == "worker":
-        out.append(problem("E_FLEET_MOTION", f"fleet '{name}': a gantry crane cannot be a worker "
+        out.append(problem("E_FLEET_MOTION", f"fleet '{name}': a {motion} crane cannot be a worker "
                            "fleet", f"{at}/motion", hint="drop motion, or use kind \"vehicle\"",
                            fields={"case": "worker", "name": name}))
+    if motion == "crane":
+        out.extend(_validate_crane(spec, name, at))
     for field in ("speed_x", "speed_y"):
         value = spec.get(field)
+        if field == "speed_y" and value is None and motion == "crane":
+            continue        # D2118: a shuttle, along the aisle only
         if value is None or not isinstance(value, (int, float)) or isinstance(value, bool) \
                 or value <= 0:
             out.append(problem("E_FLEET_MOTION", f"fleet '{name}': {field} must be a number > 0",
@@ -1960,6 +2321,30 @@ def _validate_motion(spec: dict, name: str, at: str, kind: str) -> list:
         out.append(problem("E_FLEET_MOTION", f"fleet '{name}': hoist_time must be a number >= 0",
                            f"{at}/hoist_time", hint="fixed time added to every gantry hop",
                            fields={"case": "hoist", "name": name}))
+    return out
+
+
+def _validate_crane(spec: dict, name: str, at: str) -> list:
+    """D2117: a stacker crane is one unit carrying one load, with no battery and no arm, and
+    its accelerations, when given, are numbers > 0 in m/s^2."""
+    out = []
+    for field, wrong, text, hint in (
+            ("count", bool(spec.get("units")) or spec.get("count", 1) != 1, "has one crane",
+             "one crane per aisle: count 1"),
+            ("loads", spec.get("loads", 1) != 1, "carries one load", "drop loads"),
+            ("battery", bool(battery_of(spec)), "has no battery", "drop battery"),
+            ("arm", bool(spec.get("arm")), "has no arm", "drop arm")):
+        if wrong:
+            out.append(problem("E_FLEET_MOTION", f"fleet '{name}': a crane fleet {text}",
+                               f"{at}/{field}", hint=hint,
+                               fields={"case": "crane", "name": name}))
+    for field in ("accel_x", "accel_y"):
+        value = spec.get(field)
+        if value is not None and (not isinstance(value, (int, float)) or isinstance(value, bool)
+                                  or value <= 0):
+            out.append(problem("E_FLEET_MOTION", f"fleet '{name}': {field} must be a number > 0",
+                               f"{at}/{field}", hint="m/s^2; omit it for d / v",
+                               fields={"case": "accel", "name": name}))
     return out
 
 
@@ -2079,6 +2464,7 @@ def validate_vehicle_holds_structured(layout: dict) -> list:
     so the vehicle waits with the part until it leaves the model
     (W_TRANSPORT_KEEP_UNFREED). The walk follows links, a TRANSPORT's named
     `destination`, and every STATION from a ROUTE or a TRANSPORT routed by sequence."""
+    from nagasim.core.blocks import process     # blocks import this module
     blocks = {b.get("name"): b for b in layout.get("blocks", []) or [] if isinstance(b, dict)}
     keeps = [(i, b) for i, b in enumerate(layout.get("blocks", []) or [])
              if isinstance(b, dict) and str(b.get("type", "")).upper() == "TRANSPORT"
@@ -2087,10 +2473,9 @@ def validate_vehicle_holds_structured(layout: dict) -> list:
         return []
     arms = {str(f.get("name", "")).strip() for f in layout.get("fleets", []) or []
             if isinstance(f, dict) and str(f.get("arm") or "").strip()}
-    links: dict = {}
-    for link in layout.get("links", []) or []:
-        if isinstance(link, dict):
-            links.setdefault(link.get("source"), []).append(link.get("target"))
+    cranes = {str(f.get("name", "")).strip() for f in layout.get("fleets", []) or []
+              if isinstance(f, dict) and f.get("motion") == "crane"}
+    links = link_targets(layout)
     stations = {}
     for name, b in blocks.items():
         if str(b.get("type", "")).upper() == "STATION":
@@ -2110,8 +2495,7 @@ def validate_vehicle_holds_structured(layout: dict) -> list:
         params, kind = b.get("params") or {}, str(b.get("type", "")).upper()
         if kind == "TRANSPORT":
             return str(params.get("fleet", "")).strip() == fleet and not params.get("keep_vehicle")
-        if kind == "RELEASE" or (kind == "PROCESS" and str(
-                params.get("action") or "Seize Delay Release").endswith("Release")):
+        if kind == "RELEASE" or (kind == "PROCESS" and process.releases(params)):
             return str(params.get("resource_name", "") or "").strip() == fleet
         return False
 
@@ -2125,6 +2509,14 @@ def validate_vehicle_holds_structured(layout: dict) -> list:
                 block=name, hint="a cobot stays with its part through the station's tending "
                                  "\"cobot\": \"stay\"; drop keep_vehicle",
                 fields={"case": "arm", "fleet": fleet}))
+            continue
+        if fleet in cranes:
+            # #2345: a held crane skips `free`, so its slot never commits and the next trip's
+            # reservation would replace it.
+            problems.append(problem(
+                "E_TRANSPORT_KEEP_CRANE", f"{name}: keep_vehicle on crane fleet '{fleet}'", at,
+                block=name, hint="a crane ends every trip at its drop; drop keep_vehicle",
+                fields={"case": "crane", "fleet": fleet}))
             continue
         # The walk `blocking.analyse` uses: through any block, ending at one that frees it.
         if not stops(name, after, lambda n: n in blocks and frees(blocks[n], fleet),

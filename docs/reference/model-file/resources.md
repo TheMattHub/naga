@@ -21,7 +21,7 @@ A resource set is seized by its own name. The `rule` picks one member for each r
 
 A schedule is a list of `[duration, value]` points. The value holds for the duration. With `repeat`, the pattern starts over, and without it the last value holds for ever. For a `capacity` schedule the value is a number of units. For an `arrival` schedule it is a rate per time unit. A weekly grid needs `simulation.calendar`.
 
-A schedule or a failure never interrupts a job in service. The unit goes out of service when the job frees it. A resource is built at its full `capacity`, which must cover the highest value its schedule asks for. Each failure draws its own uptime and downtime for each resource it lists.
+A schedule never interrupts a job in service, and a failure does not either unless its `interrupt` says so: the unit goes out of service when the job frees it. With `interrupt` `leave` the job in a PROCESS service ends at once and moves on with `failed` set to the failure's name. With `hold` it keeps its units, waits until every failure of them is repaired and runs its whole service again. So an uptime shorter than the service never lets it finish. While it waits for the repair, its units count as down, not busy. A job that holds the unit through a SEIZE block, outside a PROCESS service, is not interrupted, and validation warns of it. A resource is built at its full `capacity`, which must cover the highest value its schedule asks for. Each failure draws its own uptime and downtime for each resource it lists.
 
 ## Fields
 
@@ -58,7 +58,7 @@ m.add_resource(name='Server', capacity=2, discipline='FIFO')
 
 ## Used in
 
-Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas digester, holder and CHP](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Conveyor line with a sorter, a transfer and a two-way chain](../../gallery/logistics.md) and 33 more.
+Bundled models: [Berth: shore power](../../gallery/energy.md), [Biogas digester, holder and CHP](../../gallery/energy.md), [Biogas plant (library assets)](../../gallery/energy.md), [Emergency department: staffing game](../../gallery/games.md), [Belt with stops, a divert and a merge](../../gallery/logistics.md), [Coil yard with a gantry crane](../../gallery/logistics.md) and 36 more.
 
 Guides: [Model file format](../../model-file-format.md), [Coming from SimPy](../../coming-from/simpy.md), [Coming from AnyLogic](../../coming-from/anylogic.md), [Coming from Arena](../../coming-from/arena.md), [Coming from salabim](../../coming-from/salabim.md), [Digital twin](../../digital-twin.md) and 5 more.
 

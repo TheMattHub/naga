@@ -28,6 +28,7 @@ import math
 import re
 import struct
 from typing import Mapping
+from nagasim.core.utils import is_finite_number
 
 
 __all__ = ["GRAPHIC_KINDS", "COUNTER_SOURCES", "IMAGE_MAX_CHARS", "IMAGES_MAX_CHARS",
@@ -64,12 +65,8 @@ _NEEDS = {"count": "block", "queue": "block", "busy": "resource"}
 _FROM_KPIS = ("wip", "created", "completed")
 
 
-def _number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-
-
 def _numbers(value, n: int) -> bool:
-    return isinstance(value, (list, tuple)) and len(value) == n and all(_number(v) for v in value)
+    return isinstance(value, (list, tuple)) and len(value) == n and all(is_finite_number(v) for v in value)
 
 
 def _has_2d(entry: dict) -> bool:
@@ -93,7 +90,7 @@ def _place_3d_reasons(place) -> list[str]:
     if not (_numbers(size, 2) and all(0 < s <= PLACE_MAX_SIZE for s in size)):
         out.append(f"its 3D size must be two numbers above 0 and at most {PLACE_MAX_SIZE:g} m")
     for key in ("elevation", "yaw"):
-        if key in place and not _number(place[key]):
+        if key in place and not is_finite_number(place[key]):
             out.append(f"its 3D {key} must be a number")
     if "upright" in place and not isinstance(place["upright"], bool):
         out.append("its 3D upright must be true or false")
@@ -109,9 +106,9 @@ _COLOUR = re.compile(r"#[0-9A-Fa-f]{3,8}|[A-Za-z]{3,24}")
 # key -> (kinds that read it, test, the reason). A bad value is dropped by `clean`, so the
 # drawers and Properties use their defaults; the run never reads any of them.
 _STYLE = {
-    "font_size": (("text", "counter"), lambda v: _number(v) and 1 <= v <= FONT_SIZE_MAX,
+    "font_size": (("text", "counter"), lambda v: is_finite_number(v) and 1 <= v <= FONT_SIZE_MAX,
                   f"its font size must be a number from 1 to {FONT_SIZE_MAX}"),
-    "opacity": (("frame", "image", "arrow", "zone"), lambda v: _number(v) and 0 <= v <= 1,
+    "opacity": (("frame", "image", "arrow", "zone"), lambda v: is_finite_number(v) and 0 <= v <= 1,
                 "its opacity must be a number from 0 to 1"),
     "color": (GRAPHIC_KINDS, lambda v: isinstance(v, str) and (not v or _COLOUR.fullmatch(v)),
               "its colour must be text like #1E88E5"),
@@ -371,11 +368,11 @@ def counter_value(entry: dict, state: dict, kpis: dict, series: Mapping[str, flo
         value = _percent(busy, held.get("capacity")) if isinstance(held, dict) else None
     else:
         value = None
-    return float(value) if _number(value) else None
+    return float(value) if is_finite_number(value) else None
 
 
 def _percent(busy, capacity) -> float | None:
-    return busy / capacity * 100 if _number(busy) and _number(capacity) and capacity > 0 else None
+    return busy / capacity * 100 if is_finite_number(busy) and is_finite_number(capacity) and capacity > 0 else None
 
 
 def counter_text(entry: dict, value: float | None) -> str:

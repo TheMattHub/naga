@@ -84,12 +84,12 @@ def test_the_server_publishes_every_tool_resource_and_prompt(tmp_path):
 def test_tools_compact_publishes_what_building_a_model_needs_and_nothing_else(tmp_path):
     """D397: `--tools compact` is the whole-model surface, so a client pays for eight tool
     descriptions on every turn instead of every one; it is chosen by whoever starts the
-    server, and the default stays every tool."""
+    server (the default is `study`, D1990)."""
     import argparse
 
     parser = argparse.ArgumentParser()
     mcp_server.add_arguments(parser)
-    assert parser.parse_args([]).tools == "all"
+    assert parser.parse_args([]).tools == "study"
     assert parser.parse_args(["--tools", "compact"]).tools == "compact"
     server = mcp_server.build_server(tmp_path, tools=mcp_server.COMPACT_TOOLS)
     names = {t.name for t in asyncio.run(server.list_tools())}
@@ -180,7 +180,7 @@ def test_naga_mcp_is_a_command_of_the_engine_cli(capsys):
 
 @pytest.mark.slow
 def test_the_engine_server_runs_without_the_product(tmp_path):
-    """`naga mcp` in a fresh interpreter: 108 tools (S2-15 merged three, F3 added apply_edits, D1508 set_view), resources under naga://, no product import."""
+    """`naga mcp` in a fresh interpreter: 97 tools (S2-15 merged three, F3 added apply_edits, D1508 set_view, D1992 retired evaluate_policy, D1993 folded ten), resources under naga://, no product import."""
     code = (
         "import asyncio, sys\n"
         "from nagasim import mcp_server\n"
@@ -193,7 +193,7 @@ def test_the_engine_server_runs_without_the_product(tmp_path):
                          text=True, timeout=120)
     assert out.returncode == 0, out.stderr
     count, first = out.stdout.split()
-    assert count == "108" and first.startswith(("naga://guide/", "naga://reference/"))  # P09 added the study guide
+    assert count == "97" and first.startswith(("naga://guide/", "naga://reference/"))  # P09 added the study guide
 
 
 def test_tool_calls_batched_by_a_client_run_one_after_the_other(tmp_path, monkeypatch):
@@ -254,14 +254,15 @@ def test_serving_drops_the_callers_python_consent(monkeypatch, tmp_path):
 @pytest.mark.slow
 def test_a_client_drives_the_stdio_server_end_to_end(tmp_path):
     """`naga mcp --root tmp` as a subprocess, driven by the SDK's own stdio
-    client: initialize, tools/list, then build -> connect -> validate -> run."""
+    client: initialize, tools/list, then build -> connect -> validate -> run (`--tools all`: the
+    block-by-block tools are not in the default `study` profile, D1990)."""
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
     shutil.copy(EXAMPLES / "single_server.json", tmp_path / "single_server.json")
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "nagasim", "mcp", "--root", str(tmp_path)],
+        args=["-m", "nagasim", "mcp", "--root", str(tmp_path), "--tools", "all"],
         cwd=str(ROOT),
         env={"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "QT_QPA_PLATFORM": "offscreen",
              "PATH": __import__("os").environ.get("PATH", "")},
@@ -462,21 +463,26 @@ def test_1334_a_long_tool_sends_progress_notifications(tmp_path):
     assert seen and seen[-1][0] == seen[-1][1]
 
 
-# -- D1244: a typed output schema per tool, each answer sent once ------------------
+# -- D1244: a typed answer per tool, each answer sent once; D1991: not in tools/list -------
 
-def test_every_listed_tool_has_its_own_output_schema(tmp_path):
-    """S2-09: no generic `{"result": object}` schema; each tool's answer keys, typed, from the registry."""
+def test_every_tool_declares_its_answer_and_tools_list_does_not_send_it(tmp_path):
+    """S2-09: no generic `{"result": object}` schema; each tool's answer keys, typed, in the registry,
+    where the answer checks and find_tool read them. D1991: tools/list sends no output schema (27 KB a
+    turn), and no answer key moved back into a description (the descriptions budget holds them)."""
     for tool in asyncio.run(mcp_server.build_server(tmp_path).list_tools()):
-        schema = tool.output_schema if hasattr(tool, "output_schema") else tool.outputSchema
-        assert schema == mcp_server.agent_tools.TOOLS[tool.name].output_schema, tool.name
+        published = tool.output_schema if hasattr(tool, "output_schema") else tool.outputSchema
+        assert published is None, tool.name
+        schema = mcp_server.agent_tools.TOOLS[tool.name].output_schema
         assert schema["type"] == "object" and schema["properties"], tool.name
         assert set(schema["properties"]) != {"result"}, tool.name
 
 
 def test_a_call_per_tool_family_validates_and_is_sent_once(tmp_path):
-    """S2-09 on the wire: the SDK's own client checks each answer against the listed schema (it raises
-    on a mismatch); the answer is the structured content and the text is one summary line, not the
-    answer again. A refusal is flagged isError and named in its line."""
+    """S2-09 on the wire: each answer, as the SDK's own client receives it, matches the tool's declared
+    answer (the registry's schema; tools/list no longer sends it, D1991); the answer is the structured
+    content and the text is one summary line, not the answer again. A refusal is flagged isError and
+    named in its line."""
+    jsonschema = pytest.importorskip("jsonschema")
     from mcp import Client
 
     shutil.copy(EXAMPLES / "single_server.json", tmp_path / "single_server.json")
@@ -499,6 +505,8 @@ def test_a_call_per_tool_family_validates_and_is_sent_once(tmp_path):
     for name, result in answers:
         answer = _answer(result)
         assert "error" not in answer and not result.is_error, (name, answer)
+        declared = mcp_server.agent_tools.TOOLS[mcp_server.agent_tools.core.resolve_alias(name, {})[0]].output_schema
+        jsonschema.validate(json.loads(json.dumps(answer)), declared)
         [line] = [c.text for c in result.content if c.type == "text"]
         assert "\n" not in line and len(line) <= 300 and line.startswith(name.replace("list_orders", "list_records"))
         assert json.dumps(answer) not in line and "{" not in line, name
