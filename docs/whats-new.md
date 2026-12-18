@@ -4,9 +4,52 @@ This page gives the major changes of each minor release, newest first: what you 
 that you could not before, and what changes when you upgrade. Small fixes and details are left
 out on purpose. Every change, fixes included, is in the [release notes](changelog.md).
 
-## 0.23: compare policies, pick lines and vehicle room
+## 0.24: runs in 3D, warehouses and test plants
 
 <!-- --8<-- [start:latest] -->
+- **A run as an animated 3D file.** `naga run MODEL --export gltf:PATH` writes the recorded run
+  as one `.glb` that any glTF viewer plays, and the `study_animation` tool writes one beside its
+  GIF. The file also holds the run's clock, its WIP and counts, and each block's state, so a
+  program reads the numbers without a viewer. `--from` and `--to` choose the window, and a file
+  over 25 MB is written again with less motion. With the engine alone, library blocks are drawn
+  as tiles.
+- **Warehouses.** The `storage` section lays out the slots of an aisle served by a stacker crane
+  or by shuttles that keep to one level, and picks a slot at random, by class or by turnover.
+  `PICKROUTE()` gives the metres a picker walks for an order under four routing rules, the
+  shortest included. Vehicles report the share of their time spent waiting in traffic, and the
+  bundled `warehouse_library` now uses all of these.
+- **Test plants.** LOT_DISPATCH forms lots of one type and starts each with its machine and
+  equipment taken together; with a shift schedule, only when the work fits before the shift
+  ends. CREATE can release work against a daily plan or under a CONWIP cap, and a failure can
+  count working time only and interrupt or hold the job it hits. WIP per type and station use
+  come as new tables, and the bundled `test_plant` compares push with CONWIP.
+- **Answers that say what they left out.** `naga run` and the player's trust card name the checks
+  that could not run, and why. `naga discover LOG --player FILE` plays the recorded log beside one
+  run of the model it discovered, so the two can be compared by eye. Agents start with the study
+  tools only, and the browser viewer page is now about 3.3 MB.
+- **Before you upgrade.** `nagasim.core.clipboard`, `link_tools`, `search` and `outline` moved to
+  the product. `naga run --json` rows carry `key`, `mean`, `ci95` and `n`, without `metric` and
+  `half_width`. `naga plant watch` is now `naga watch --map`, `naga policy-eval` is retired in
+  favour of `run_scenarios(policies=)`, and `naga mcp --tools all` brings back every tool.
+  `Usage %`, `Idle %` and `Down %` now sum to 100, so the six bundled models with failures give
+  different numbers, and so do `automation_floor` and `warehouse_library`. The bundled
+  `flow_pick_line` is gone; `pick_and_place_line` has its scenario. A floor plan on a network
+  share is read only from the model's own folder.
+
+```python
+from nagasim.core import pickroute
+
+# One order of 4 lines in 3 aisles of 10 slots, 10 m long and 4 m apart: the mean metres walked,
+# with lines drawn at random, then 80% of them on the 20% of slots nearest the depot.
+for rule in pickroute.RULES:
+    spread = pickroute.mean_distance(4, rule, 3, 10, 10, 4)
+    by_class = pickroute.mean_distance(4, rule, 3, 10, 10, 4, fast_slots=0.2, fast_lines=0.8)
+    print(f"{rule:12} {spread:5.1f} m  {by_class:5.1f} m")
+```
+<!-- --8<-- [end:latest] -->
+
+## 0.23: compare policies, pick lines and vehicle room
+
 - **Compare policies.** A policy is a scenario: `naga scenarios --policies MODULE[:NAME]
   --baseline NAME` and `run_scenarios(policies=, baseline=)` run each policy on the paired seeds
   and add a `Gap %` column against the benchmark, with a gap chart per KPI in the report. A
@@ -50,7 +93,6 @@ try:
 except ValueError as err:
     print(err)    # the key names no decision point: did you mean 'replenish'?
 ```
-<!-- --8<-- [end:latest] -->
 
 ## 0.22: conveyor lines on the floor and lean logs
 
