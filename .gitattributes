@@ -1,0 +1,6 @@
+# Text files are LF in the repo and in the working tree. The generators (tools/gen_*.py) write LF,
+# so with autocrlf's CRLF checkout every regeneration showed hundreds of files as modified.
+* text=auto eol=lf
+
+# Windows PowerShell 5 misreads LF-only scripts that carry a signature or here-strings; keep CRLF.
+*.ps1 text eol=crlf
