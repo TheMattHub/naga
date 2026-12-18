@@ -643,6 +643,7 @@ def test_2369_a_network_path_counts_only_inside_the_models_folder(path, folder, 
     assert netguard.network_path_outside(path, folder) is outside
 
 
+@pytest.mark.skipif(os.name != "nt", reason="a share path is a Windows path (#2370)")
 def test_2369_a_plan_beside_a_model_on_a_share_is_checked(monkeypatch):
     # #2369: the share the model was opened from is read; its plan's warning is "missing", not "network".
     from pathlib import Path

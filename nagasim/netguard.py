@@ -985,6 +985,11 @@ def confine_plan(plan, model_path) -> Path | None:
     the sampler of an engine export. Never raises."""
     if not plan or model_path is None:
         return None
+    if is_unc_path(str(plan)):
+        # #2370: on POSIX `\\host\share\p.png` is a plain name that would join under the folder;
+        # a model written on Windows means a share, so it is refused on every platform.
+        log.info("floor plan %r not read: a UNC or device path", str(plan))
+        return None
     folder = Path(os.path.abspath(model_path)).parent
     try:
         return confine_path(os.path.abspath(folder / str(plan)), folder)
