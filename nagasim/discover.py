@@ -39,7 +39,7 @@ from xml.parsers import expat
 
 import numpy as np
 
-__all__ = ["Event", "LogError", "read_log", "log_kpis", "log_from_trace",
+__all__ = ["Event", "LogError", "read_log", "log_columns", "log_kpis", "log_from_trace",
            "discover", "check_log", "report_text", "check_text", "sample_path", "main",
            "MAX_BYTES", "MAX_EVENTS", "MAX_ACTIVITIES", "MAX_RESOURCES", "MAX_CELL"]
 
@@ -114,6 +114,7 @@ class _Reader:
         self.rows = 0
         self.columns: dict = {}             # {role: the header or XES key it was read from}
         self.origin = None                  # the first instant, in seconds, for a dated log
+        self.sheets: list[str] = []         # a workbook's sheets
 
     def instant(self, text: str):
         text = (text or "").strip()
@@ -183,19 +184,11 @@ def _squash(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
-def _role_columns(header: list[str], columns: dict | None) -> dict[str, int]:
-    """{role: column index}, by the flags first, then by the usual names (D546), then by the
-    usual names with spaces and punctuation ignored ("Start time" is start_time, D1233)."""
+def _guess_roles(header: list[str], found: dict[str, int]) -> dict[str, int]:
+    """*found* with the roles the usual names give. A guess never takes a column already named or
+    guessed: one column, one role."""
     lowered = [h.strip().lower() for h in header]
     squashed = [_squash(h) for h in header]
-    shown = [h[:40] for h in header[:30]]
-    found = {}
-    for role, wanted in (columns or {}).items():
-        if wanted:
-            if wanted.strip().lower() not in lowered:
-                raise LogError(f"no column '{wanted}' for the {role}; the columns are {shown}")
-            found[role] = lowered.index(wanted.strip().lower())
-    # A guess never takes a column already named or guessed: one column, one role.
     for role, names in COLUMN_NAMES.items():
         if role in found:
             continue
@@ -204,6 +197,21 @@ def _role_columns(header: list[str], columns: dict | None) -> dict[str, int]:
             index = next((squashed.index(_squash(n)) for n in names if _squash(n) in squashed), None)
         if index is not None and index not in found.values():
             found[role] = index
+    return found
+
+
+def _role_columns(header: list[str], columns: dict | None) -> dict[str, int]:
+    """{role: column index}, by the flags first, then by the usual names (D546), then by the
+    usual names with spaces and punctuation ignored ("Start time" is start_time, D1233)."""
+    lowered = [h.strip().lower() for h in header]
+    shown = [h[:40] for h in header[:30]]
+    found = {}
+    for role, wanted in (columns or {}).items():
+        if wanted:
+            if wanted.strip().lower() not in lowered:
+                raise LogError(f"no column '{wanted}' for the {role}; the columns are {shown}")
+            found[role] = lowered.index(wanted.strip().lower())
+    _guess_roles(header, found)
     for role in ("case", "activity"):
         if role not in found:
             raise LogError(f"no {role} column (looked for {', '.join(COLUMN_NAMES[role][:4])}; "
@@ -214,8 +222,17 @@ def _role_columns(header: list[str], columns: dict | None) -> dict[str, int]:
     return found
 
 
+class _HeaderReader(_Reader):
+    """Keeps the header and reads no row: what `log_columns` offers a person to choose from."""
+
+    header: list[str] = []
+
+
 def _read_rows(header: list[str], rows, columns, reader: _Reader) -> None:
     """The rows under *header* (CSV or a sheet, cells as text) into *reader*."""
+    if isinstance(reader, _HeaderReader):
+        reader.header = header
+        return
     roles = _role_columns(header, columns)
     reader.columns = {role: header[i].strip()[:40] for role, i in roles.items()}
 
@@ -316,6 +333,7 @@ def _read_xlsx(data: bytes, columns, reader: _Reader, sheet: str | None, name: s
     except Exception as exc:   # openpyxl raises many kinds on a damaged part
         raise LogError(f"'{name}' cannot be read as a workbook: {type(exc).__name__}") from None
     try:
+        reader.sheets = list(book.sheetnames)
         if sheet is not None and sheet not in book.sheetnames:
             raise LogError(f"no sheet '{sheet[:40]}'; the sheets are {book.sheetnames[:30]}")
         rows = ([_text(v) for v in row]
@@ -447,6 +465,25 @@ def read_log(path, *, time_unit: str = "minutes", columns: dict | None = None,
                      | reader.columns, "origin": reader.origin,
                      "utc_offsets": reader.aware == {True}})
     return events
+
+
+def log_columns(path, sheet: str | None = None) -> dict:
+    """What a person can choose from before the log is read (D2254): `columns` (the header row),
+    `roles` ({role: column} found by the usual names) and `sheets` of a workbook. An XES log names
+    its own roles, so its lists are empty."""
+    suffix = Path(str(path)).suffix.lower()
+    fmt = _FORMATS.get(suffix)
+    if fmt is None:
+        raise LogError(f"a '{suffix[:20]}' file is not read as a log: save it as CSV or .xlsx "
+                       "(or give XES)")
+    reader = _HeaderReader()
+    if fmt == "csv":
+        _read_csv(_read_bytes(path), None, reader)
+    elif fmt == "xlsx":
+        _read_xlsx(_read_bytes(path), None, reader, sheet, Path(str(path)).name)
+    header = [h.strip() for h in reader.header]
+    return {"columns": [h for h in header if h], "sheets": reader.sheets,
+            "roles": {role: header[i] for role, i in _guess_roles(header, {}).items()}}
 
 
 def log_from_trace(trace, *, ready: bool = True) -> list[Event]:
@@ -1325,6 +1362,28 @@ def for_tools(text: str) -> str:
         text = text.replace(cli, tool)
     return re.sub(r"; name (it|one) with --(\w+)\)",
                   r'; name \1 with columns={"\2": "<header>"})', text)
+
+
+# The same for a person reading the report in the editor, who has menus and no command line.
+_EDITOR_WORDS = (
+    ("run the draft (naga run)", "run the draft"),
+    ("the report's `observed`", "the observed values above"),
+    ("run naga check: the draft carries", "run the checks (Model data > Checks): the draft carries"),
+    (" (path_checks, one seed)", ""),
+    ("in path_checks, from", "in the Checks tab, from"),
+    (" (naga check runs them on one seed)", ""),
+    ("route with --routing markov", "import it again with first-order routing"),
+    ("chosen with --routing", "chosen under Routing"),
+    ("(inputfit.arrival_rates fits one)", "(Input Analyzer fits one)"),
+    ("(inputfit.arrival_rates)", "(Input Analyzer)"),
+)
+
+
+def for_editor(text: str) -> str:
+    """*text* (the report, a log error) for a person in the editor: menus, no commands or flags."""
+    for cli, words in _EDITOR_WORDS:
+        text = text.replace(cli, words)
+    return re.sub(r"; name (it|one) with --(\w+)\)", r"; choose \1 under Columns)", text)
 
 
 def _next_steps(check, mode, idle_delays: bool = False, rules: int = 0) -> dict:

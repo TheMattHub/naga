@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import ast
+import re
 
 from nagasim.core.agents.common import (ACTIVATIONS, NETWORK_KINDS, TRIGGERS, _EDGES, _GRID_CALLS,
                                         _NEIGHBOURHOODS, _READ_ONLY, _SAMPLER_CALLS,
@@ -15,6 +16,9 @@ from nagasim.core.expressions import (RESERVED_NAMES, ExpressionError, compile_e
 from nagasim.core.levels import TRANSFER_MODES
 from nagasim.core.problems import problem
 from nagasim.core.utils import is_finite_number
+
+_MESH_ID = re.compile(r"[a-z0-9_]+/[a-z0-9_]+")        # a block's asset_3d rule
+LOOK_EFFECTS = ("fire",)      # D2148: what `look_3d` can draw over an agent, per state
 
 
 def _self_reads(text: str, who: str = "self") -> set:
@@ -243,8 +247,11 @@ def rewrite_state_literal(text: str, pop_names: frozenset, old: str, new: str) -
         for arg in state_args:
             if isinstance(arg, ast.Constant) and arg.value == old and arg.end_col_offset is not None:
                 spans.append((arg.col_offset, arg.end_col_offset, text[arg.col_offset], new))
-    if not spans:
-        return text
+    return _spliced(text, spans)
+
+
+def _spliced(text: str, spans: list) -> str:
+    """*text* with each (start, end, quote, value) of *spans* written over it, back to front."""
     out = text
     for start, end, quote, value in sorted(spans, reverse=True):
         out = out[:start] + f"{quote}{value}{quote}" + out[end:]
@@ -287,6 +294,38 @@ def rewrite_state_references(value, pop_names: frozenset, old: str, new: str):
         new_value = rewrite_state_literal(value, pop_names, old, new)
         return new_value, new_value != value
     return value, False
+
+
+def rewrite_own_state(value, pop_names: frozenset, old: str, new: str):
+    """*value* (an agent type's own record) with state *old* renamed to *new* where an expression
+    names a state of the agent itself: `self.state` compared with it, and the state argument of
+    LINK_SUM/LINK_MEAN (#2383). In the `where` of a send to a population outside *pop_names*,
+    `self` is an agent of another type, so that text is left alone."""
+    if isinstance(value, dict):
+        foreign = isinstance(value.get("population"), str) and value["population"] not in pop_names
+        return {key: sub if foreign and key == "where" else rewrite_own_state(sub, pop_names, old, new)
+                for key, sub in value.items()}
+    if isinstance(value, list):
+        return [rewrite_own_state(item, pop_names, old, new) for item in value]
+    if not isinstance(value, str) or old not in value or "\n" in value:
+        return value
+    try:
+        tree = ast.parse(value, mode="eval")
+    except (SyntaxError, ValueError):
+        return value
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Compare):
+            sides = [node.left, *node.comparators]
+            if any(isinstance(s, ast.Attribute) and s.attr == "state" and isinstance(s.value, ast.Name)
+                   and s.value.id == "self" for s in sides):
+                for side in sides:      # `in ("A", "B")` names several
+                    found += side.elts if isinstance(side, (ast.Tuple, ast.List)) else [side]
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+                and node.func.id in ("LINK_SUM", "LINK_MEAN"):
+            found += node.args[1:2]
+    return _spliced(value, [(c.col_offset, c.end_col_offset, value[c.col_offset], new) for c in found
+                            if isinstance(c, ast.Constant) and c.value == old])
 
 
 def _link_problems(text: str, kind: dict) -> list:
@@ -497,7 +536,7 @@ def validate_structured(layout: dict, variables: set, check=None) -> list:
                 hint=f"declare it under \"agent_types\"; declared: "
                      f"{', '.join(sorted(types)) or '(none)'}",
                 fields={"case": "unknown", "population": name, "agent": entry.get('type')}))
-        _check_counts(problems, name, entry, kind, at, tables)
+        _check_counts(problems, name, entry, kind, at, tables, layout)
         _check_placement(problems, name, entry, kind, at)
         _check_population_tick(problems, name, entry, kind, at)
         _check_network(problems, name, entry, at, tables)                # PHASE6 A5
@@ -603,11 +642,50 @@ def _check_population_tick(problems: list, name: str, entry: dict, kind: dict | 
                                 fields={"case": "population_phase", "population": name}))
 
 
+def _check_count_variable(problems: list, name: str, entry: dict, at: str, layout: dict):
+    """D2141: count_variable names a declared variable whose initial value is a whole number
+    >= 0 (the size at run start) and excludes count. Returns that size, or None."""
+    var = entry["count_variable"]
+    path = f"{at}/count_variable"
+    if "count" in entry:
+        problems.append(problem("E_POPULATION_COUNT", f"population '{name}': give count or "
+                                f"count_variable, not both", path,
+                                hint="remove count; the variable's initial value is the "
+                                     "starting size",
+                                fields={"case": "count_both", "population": name}))
+        return None
+    declared = {v.get("name"): v for v in layout.get("variables") or [] if isinstance(v, dict)}
+    if not isinstance(var, str) or var not in declared:
+        problems.append(problem("E_POPULATION_COUNT", f"population '{name}': count_variable "
+                                f"'{var}' is not a declared variable", path,
+                                hint=f"declared: {', '.join(sorted(map(str, declared))) or '(none)'}",
+                                fields={"case": "count_variable_unknown", "population": name, "variable": var}))
+        return None
+    initial = declared[var].get("initial", 0)
+    if not is_finite_number(initial) or initial < 0 or initial != int(initial):
+        problems.append(problem("E_POPULATION_COUNT", f"population '{name}': the initial value "
+                                f"of variable '{var}' must be a whole number >= 0", path,
+                                hint="it is the population's size at run start",
+                                fields={"case": "count_variable_initial", "population": name, "variable": var}))
+        return None
+    return int(initial)
+
+
 def _check_counts(problems: list, name: str, entry: dict, kind: dict | None, at: str,
-                  tables: dict) -> None:
+                  tables: dict, layout: dict | None = None) -> None:
     count = entry.get("count", 0)
     resolved, ok = count, _is_count(count)
-    if isinstance(count, dict):
+    if entry.get("count_variable") is not None:
+        resolved = _check_count_variable(problems, name, entry, at, layout or {})
+        count, ok = resolved, resolved is not None
+    elif "count" not in entry:
+        problems.append(problem("E_POPULATION_COUNT", f"population '{name}': needs count or "
+                                f"count_variable", at,
+                                hint='e.g. "count": 1000',
+                                fields={"case": "count_missing", "population": name}))
+    if entry.get("count_variable") is not None:
+        pass
+    elif isinstance(count, dict):
         resolved, error = _resolve_count(count, tables)
         ok = error is None
         if error:
@@ -963,6 +1041,8 @@ class _TypeCheck:
         self.check_attributes()
         self.check_states()
         self.check_space()
+        if entry.get("look_3d") is not None:                # D2147
+            self.check_look_3d()
         if entry.get("tick") is not None:                   # PHASE6 A1
             self.problems.extend(_tick_problems(entry["tick"], f"agent type '{self.tname}'",
                                                 f"{at}/tick"))
@@ -1094,6 +1174,64 @@ class _TypeCheck:
                                     fields={"case": "initial_state", "agent": tname, "state": entry.get('initial_state')}))
         self.states = states
         self.composites = _hierarchy_problems(problems, tname, at, entry.get("states") or [], states)
+
+    # -- the 3D look (D2147): display only ----------------------------------------------
+    def check_look_3d(self) -> None:
+        """`look_3d` is never read by a run; the checks only keep what the 3D view reads
+        well formed. Whether the mesh file exists is the product's to say, not the engine's."""
+        problems, tname, at = self.problems, self.tname, f"{self.at}/look_3d"
+
+        def bad(message, path, hint, fields):
+            problems.append(problem("E_AGENT_LOOK", f"agent type '{tname}': {message}", path,
+                                    hint=hint, fields={"agent": tname, **fields}))
+
+        def check_part(part, path, where, states):
+            asset, altitude = part.get("asset"), part.get("altitude")
+            if asset is not None and not (isinstance(asset, str) and _MESH_ID.fullmatch(asset)):
+                bad(f"{where}asset {asset!r} is not \"library/asset\"", f"{path}/asset",
+                    'write it like "agents/drone_quad", or remove it', {"case": "asset", "value": str(asset)[:80]})
+            if altitude is not None and not (is_finite_number(altitude) and altitude >= 0):
+                bad(f"{where}altitude must be a number >= 0 (metres)",
+                    f"{path}/altitude", "for example 30", {"case": "altitude"})
+            if not isinstance(part.get("tint", False), bool):
+                bad(f"{where}tint must be true or false", f"{path}/tint",
+                    "true colours the mesh by the state", {"case": "tint"})
+            for key in part:
+                if key not in states:
+                    bad(f"{where}{key!r} is not a look_3d setting", f"{path}/{key}",
+                        f"one of: {', '.join(sorted(states))}", {"case": "key", "key": str(key)[:40]})
+
+        look = self.entry["look_3d"]
+        if not isinstance(look, dict):
+            bad("look_3d must be an object", at,
+                '{"asset": "agents/drone_quad", "altitude": 30}', {"case": "shape"})
+            return
+        check_part(look, at, "", {"asset", "altitude", "scale", "tint", "states"})
+        scale = look.get("scale")
+        if scale is not None and not (is_finite_number(scale) and scale > 0):
+            bad("scale must be a number > 0", f"{at}/scale", "1 is real size", {"case": "scale"})
+        states = look.get("states")
+        if states is None:
+            return
+        if not isinstance(states, dict):
+            bad("look_3d states must be an object of state name to look",
+                f"{at}/states", '{"Parked": {"altitude": 0}}', {"case": "states"})
+            return
+        for sname, part in states.items():
+            path = f"{at}/states/{sname}"
+            if sname not in self.states:
+                bad(f"look_3d names state '{sname}', which the type does not have", path,
+                    f"declared: {', '.join(self.states) or '(none)'}", {"case": "state", "state": str(sname)[:80]})
+            elif not isinstance(part, dict):
+                bad(f"look_3d state '{sname}' must be an object", path,
+                    '{"altitude": 0}', {"case": "state_shape", "state": str(sname)[:80]})
+            else:
+                check_part(part, path, f"state '{sname}': ",
+                           {"asset", "altitude", "tint", "effect"})
+                if "effect" in part and part["effect"] not in LOOK_EFFECTS:
+                    bad(f"state '{sname}': effect {part['effect']!r} is not one the 3D "
+                        "view draws", f"{path}/effect", f"one of: {', '.join(LOOK_EFFECTS)}",
+                        {"case": "effect", "value": str(part["effect"])[:80], "state": str(sname)[:80]})
 
     # -- space, grid and patches ----------------------------------------------------
     def check_space(self) -> None:

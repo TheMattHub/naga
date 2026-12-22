@@ -17,6 +17,9 @@ __all__ = ["DEFAULT_MAX_EVENTS", "MAX_EVENTS_RANGE", "WINDOW_MAX_EVENTS", "SPACE
 # segment, and 50k was under six simulated hours of the automation floor template.
 # Measured at 250k: about 40 MB more, a second to load, 0.1-0.2 s for a backward seek.
 DEFAULT_MAX_EVENTS = 250_000
+# Agents of one population a run records (`simulation.agents.trace_agents`, D75; 200 until
+# D2143 measured the bundled models: 2,000 trees take 3% of the event budget).
+DEFAULT_TRACE_AGENTS = 2000
 # The caps a person may choose for a recording: the film's and the Run dialog's range, and the
 # player's `--max-events` (D1888). Past the top a recording holds gigabytes.
 MAX_EVENTS_RANGE = (DEFAULT_MAX_EVENTS, 4_000_000)
@@ -45,6 +48,9 @@ _RECORDED_EVENTS = {
     # PHASE6 A5: a link made or dropped between two traced agents of one
     # population (`entity_id` and `value` the two indices).
     "agent_linked", "agent_unlinked",
+    # #2381: `value` agents of population `target` are alive, whenever that changes in a
+    # population the budget records only a part of.
+    "agent_count",
     # Automation sub-project 1 (D156): one MOTION segment start; read by 3D,
     # sub-project 5.
     "cycle_phase",
@@ -66,13 +72,26 @@ _RECORDED_EVENTS = {
     # #2061: a part enters an area link (D1369) and rides it for `duration` from `block` (the
     # source) to `target`; its `entity_moved` came with zero duration when it was forwarded.
     "link_transit",
+    # #2062: a part waits at an area link from `block` to `target`: `state` "in", at the source
+    # until the full link has a place; "out", at the link's end, its delay over, until the target
+    # takes it; "taken", the target did.
+    "link_wait",
     # D1785: a PICKCELL's cup takes a product off a belt or puts it into a pocket.
     "grip", "release",
     # D1800: an item put on a FLOWBELT (its abscissa, lateral offset and yaw) or the belt's speed
     # changing (no entity), so playback poses every item from the odometer.
     "belt_pose",
 }
-_AGENT_EVENTS = ("agent_state", "agent_moved", "agent_removed", "agent_linked", "agent_unlinked")
+_AGENT_EVENTS = ("agent_state", "agent_moved", "agent_removed", "agent_linked", "agent_unlinked",
+                 "agent_count")
+
+
+def trace_cap(layout) -> int:
+    """How many agents of one population *layout*'s runs record (D75, D2143)."""
+    simulation = layout.get("simulation") if isinstance(layout, dict) else None
+    agents = (simulation or {}).get("agents") or {}
+    cap = agents.get("trace_agents")
+    return DEFAULT_TRACE_AGENTS if cap is None else int(cap)     # null is the default (#2377)
 
 
 def cap_for(layout, max_events: int | None = None) -> int:
@@ -279,6 +298,11 @@ class TraceRecorder:
                 t=t, kind=name, entity_id=entity.id, e_type=getattr(entity, "e_type", "Unknown"),
                 block=section["belt"] if section is not None else block.name, target=None,
                 state=state, value=value))
+            return
+        if name == "link_wait":            # #2062
+            self.events.append(TraceEvent(
+                t=t, kind=name, entity_id=entity.id, e_type=getattr(entity, "e_type", "Unknown"),
+                block=block.name, target=target, state=state, branch=next_index))
             return
         if name in ("resource_state", "level_changed", "variable_changed"):
             # Both are emitted with block=None (core/resource_manager.py,

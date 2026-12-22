@@ -430,8 +430,7 @@ def _check_blocks(c) -> None:
                 fits["occ"] = lambda v, n=sum(len(params[f]) for f in ("stops", "diverts", "merges")
                                               if isinstance(params.get(f), list)) + 1:                     isinstance(v, list) and len(v) == n and all(
                         is_finite_number(o) and o > 0 for o in v)
-            points = sum(len(params[f]) for f in ("stops", "diverts", "merges")
-                         if isinstance(params.get(f), list))
+            points = _point_count(c.layout, params)
             fits["left"] = lambda v, n=points + 1: isinstance(v, list) and len(v) == n \
                 and all(t is None or (is_finite_number(t) and t <= start) for t in v)
             # D922: per section, the leave times of its recent parts, oldest first
@@ -1889,6 +1888,7 @@ _POINT_STAGES = {
     None: {"entry", "slot", "ride", "packed", "move", "stop"},
     "stop": {"ride", "packed", "move", "due", "wait", "dwell", "blocked"},
     "divert": {"ride", "packed", "move", "due", "push", "blocked"},
+    "give way": {"ride", "packed", "move", "due", "blocked"},
     "merge": {"ride", "packed", "gap", "claim", "due", "move", "blocked", "cell", "door", "join"},
 }
 _TIMED = frozenset({"slot", "ride", "move", "gap", "claim", "dwell", "push"})
@@ -1898,6 +1898,7 @@ _ACTIONS = frozenset({"wait", "dwell", "push", "blocked"})     # one at a time a
 def _points_of(params: dict, units, network):
     """([(kind, at, resource)] of a belt's points in place order, as `Conveyor._build_stops`
     sorts them, [places of each section]), or None when its geometry cannot be known here."""
+    from nagasim.core.blocks._belt_points import give_way_places
     from nagasim.core.blocks.conveyor import SPEC
 
     def value(key, default):
@@ -1916,10 +1917,33 @@ def _points_of(params: dict, units, network):
                                  for d in params.get("diverts") or []]
                         + [("merge", scaled(float(m["at"]), factor), "")
                            for m in params.get("merges") or []], key=lambda p: p[1])
+        # D2153: the places a part gives way at, before a merge with priority "merge"
+        gives = give_way_places([p[1] for p in points], [
+            (k, scaled(float(m["at"]), factor)) for k, m in enumerate(params.get("merges") or [])
+            if str(m.get("priority") or "").strip().lower() == "merge"], {spacing})
+        points = sorted(points + [
+            ("give way", place, "") for place, _k, _length in gives
+            if all(abs(p[1] - place) > 1e-9 for p in points)], key=lambda p: p[1])
         ends = [0.0, *(p[1] for p in points), length]
         return points, [max(math.ceil((b - a) / spacing - 1e-9), 1) for a, b in zip(ends, ends[1:])]
     except Exception:       # a bad point or length is the block's own problem
         return None
+
+
+def _point_count(layout, params: dict) -> int:
+    """How many points a belt has: the declared ones, and the places a part gives way at on an
+    untyped belt with a merge of priority "merge" (D2153), when its geometry reads."""
+    declared = sum(len(params[f]) for f in ("stops", "diverts", "merges")
+                   if isinstance(params.get(f), list))
+    if params.get("type") or not params.get("merges"):
+        return declared
+    units = units_of(layout.get("simulation"))
+    try:
+        network = build_network(layout.get("network"), units)
+    except Exception:
+        network = None
+    found = _points_of(params, units, network)
+    return declared if found is None else len(found[0])
 
 
 def _validate_points(layout, state, blocks, start, problems, pointed, queued, stops) -> None:

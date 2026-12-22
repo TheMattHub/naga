@@ -17,7 +17,7 @@ from nagasim.core import beltpick, motion as timing
 from nagasim.core.block_spec import BlockSpec, ParamSpec
 from nagasim.core.blocks.process import SPEC as _PROCESS_SPEC, Process
 from nagasim.core.distributions import StochasticDistribution
-from nagasim.core.seizing import acquire, preempt_release
+from nagasim.core.seizing import acquire, preempt_release, raise_if_cut
 from nagasim.core.timeunits import base_factor
 from nagasim.core.utils import timeout_at
 
@@ -110,6 +110,7 @@ class Motion(Process):
         while True:
             started = None
             try:
+                raise_if_cut(entity)        # #2020
                 if (self.setup or self.setup_cost) and until is None:      # a Delay too (D2023)
                     yield from self._changeover(entity)
                 while done < len(self.segments) or (meeting and not met):

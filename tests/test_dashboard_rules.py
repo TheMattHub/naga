@@ -194,7 +194,11 @@ def test_stored_inputs_win_and_pages_are_generated_around_them():
     assert resolved["inputs"] == inputs
     assert resolved["pages"][0]["items"][0] == {"kind": "input", "ref": "variables.rate.initial"}
     stored = _model(inputs=inputs, pages=[{"name": "Only", "activity": "play", "items": []}])
-    assert dashboard.resolve_dashboard(stored) == stored["dashboard"]
+    resolved = dashboard.resolve_dashboard(stored)
+    # What the author stored stands; what they left out is generated (#2372).
+    assert {k: resolved[k] for k in stored["dashboard"]} == stored["dashboard"]
+    generated = dashboard.default_dashboard(stored)
+    assert resolved["results"] == generated["results"] and resolved["limits"] == generated["limits"]
 
 
 def test_regenerate_only_adds_and_remembers_what_was_hidden():

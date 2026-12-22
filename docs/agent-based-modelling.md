@@ -403,6 +403,39 @@ state, init)`, `Action.remove(target)`, `Population(..., max_count=500)`.
 * Births and deaths start with the run: a spawn or remove in an entry action run while the
   populations initialise is an error.
 
+### A population whose size follows a variable
+
+A population can take its size from a model variable: give it `"count_variable": "fleet"` instead of
+`count`, and it starts with `fleet`'s initial value as its number of agents. Whenever `fleet` is
+written during the run (an ASSIGN block, an action, a slider or button of a game), the population
+grows at that instant by new agents in the type's initial state, placed as a spawn places them, or
+shrinks by removing its newest agents first. The value must be a whole number of 0 or more, else the
+run stops with an error naming the population and the variable. A value above `max_count` (1000 by
+default, or the initial size if larger) is held at that limit, with one warning in the log. So a slider can change a fleet's size live, with no parked agents.
+
+## How agents look in 3D
+
+An agent type can say how the 3D view draws its agents, with an optional `look_3d` on the type (not on the population, so every population of a type looks alike). The setting is display only: a run never reads it, so results are the same with or without it. A 3D view is where the look is meant to be drawn; nothing in a run needs it.
+
+```json
+"look_3d": {"asset": "agents/tree_conifer",
+            "states": {"Burning": {"effect": "fire"}, "Burnt": {"asset": "agents/conifer_burnt"}}}
+```
+
+- `asset`: the library mesh, written `library/asset` (lower-case letters, digits and underscores each side). Meshes are at real scale.
+- `altitude`: metres above the floor, 0 or more; default 0.
+- `scale`: one number above 0 that enlarges the mesh evenly; default 1 (real size).
+- `tint`: `true` colours the mesh by the state's colour, keeping its light and dark parts; by default the mesh keeps its own colours, and a small one, such as a drone, shows the state by the colour of a ring on the floor under it.
+- `states`: per state of this type (a composite state included), an `asset`, an `altitude` and/or a `tint` that replace the type's own while an agent is in that state, and an `effect` drawn over the mesh. The one effect today is `"fire"`: moving flames a little taller than the mesh, which looks scorched under them.
+
+So a forest reads as a forest because its trees keep their own colours and only the burning ones carry flames. Two things need no setting: agents of a type that never moves each get a small turn and size of their own, so a planted grid does not look stamped, and the drawn floor covers the whole space of every agent type. To draw that floor as grass, give the model a `building` with the colour in `walls.ground_3d`:
+
+```json
+"building": {"extent": [0, 0, 500, 500], "walls": {"ground_3d": "#5F7F3C"}}
+```
+
+Each name is checked when the model is validated: a malformed asset, a negative altitude, a scale of 0 or less, a tint that is not true or false, an unknown effect, or a state the type does not have is an error (`E_AGENT_LOOK`). Whether the mesh file is installed is for the program that draws it to say, not the engine.
+
 ## Tick-based models
 
 Cellular automata, Schelling, Sugarscape and boids are written as "every step, every agent does X".
@@ -507,9 +540,11 @@ data bindings cannot override `python`, and a library cannot carry it.
 ## Playback
 
 In a recorded run, an agent with a `space` is a small token coloured by its
-current state, alongside entity tokens and vehicles (`Timeline.state_at()["agents"]`); only the
-first `simulation.agents.trace_agents` agents of a population are traced (default 200), the same
-budget rule entity tokens use for a crowded queue.
+current state, alongside entity tokens and vehicles (`Timeline.state_at()["agents"]`). A run
+records up to `simulation.agents.trace_agents` agents of each population (default 2000); a larger
+population records that many, scattered evenly over it, so a thinned forest still covers its whole
+area. A player page draws a limited number of agents per frame and shares them across populations,
+and a population it thins shows its count beside the clock, such as `Trees 250/1600`.
 
 ## Performance notes
 

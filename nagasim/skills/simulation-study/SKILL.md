@@ -110,6 +110,8 @@ lead with it, the baseline beside it.
   - Group blocks into frames by department, area or work centre.
   - A block is 120 x 60 and grows to 200 wide with its name; keep 20 units between things.
   - Run auto_layout once, then move what check_layout still names (notes and counters by hand) until no W_LAYOUT_OVERLAP is left.
+- Looks are optional: `get_model_format(sections=["agent_types"])` ends with a short style note on colours,
+  sizes and meshes. The person's own style wins.
 
 ## Tools
 

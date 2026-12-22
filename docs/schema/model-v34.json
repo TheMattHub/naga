@@ -16030,7 +16030,7 @@
             "ground_3d": {
               "type": "string",
               "default": "#B9BDB6",
-              "description": "The 3D ground around the floor."
+              "description": "The 3D ground around the floor; in a 3D view that draws agents, the whole ground."
             },
             "finish": {
               "$ref": "#/$defs/wall_finish"
@@ -17270,6 +17270,63 @@
       ],
       "additionalProperties": false
     },
+    "agent_look_3d": {
+      "type": "object",
+      "description": "How the 3D view draws every agent of this type (D2147). Display only: a run never reads it. The mesh keeps its own colours unless tint is true; per-state overrides are optional.",
+      "properties": {
+        "asset": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+/[a-z0-9_]+$",
+          "description": "The library mesh, written \"library/asset\" (for example \"agents/drone_quad\"). Absent: the view's own default shape."
+        },
+        "altitude": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "Metres above the floor."
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1,
+          "description": "Uniform display scale; meshes ship at real scale, so 1 is real size."
+        },
+        "tint": {
+          "type": "boolean",
+          "default": false,
+          "description": "true colours the mesh by the state colour; by default it keeps its own colours."
+        },
+        "states": {
+          "type": "object",
+          "description": "Per state of this type: a mesh, an altitude and/or a tint that replace the type's own in that state, and an effect drawn over the mesh.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "asset": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]+/[a-z0-9_]+$"
+              },
+              "altitude": {
+                "type": "number",
+                "minimum": 0
+              },
+              "tint": {
+                "type": "boolean"
+              },
+              "effect": {
+                "type": "string",
+                "enum": [
+                  "fire"
+                ],
+                "description": "\"fire\": animated flames over the mesh, which looks scorched."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "agent_type": {
       "type": "object",
       "description": "A statechart run for every agent of a population; parameters are names in its expressions, self.<attribute> reads the agent's own columns (plus self.state, self.id).",
@@ -17561,6 +17618,10 @@
         "python": {
           "type": "string",
           "description": "Def statements only; {python: <fn>} actions call fn(agent, api). Parsed at validation, never run there; a run needs the caller's consent (NAGASIM_ALLOW_AGENT_PYTHON=1)."
+        },
+        "look_3d": {
+          "$ref": "#/$defs/agent_look_3d",
+          "description": "How the 3D view draws the type's agents: a mesh, an altitude, a scale, its own or the state's colours, and per-state overrides and effects. Display only."
         }
       },
       "required": [
@@ -17615,8 +17676,13 @@
           "default": 0,
           "description": "How many agents start: a number, or the rows of a table."
         },
+        "count_variable": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A model variable that sets the population's size, instead of count: its initial value at run start, then every time it is written (a slider, an ASSIGN, an action) the population grows by new agents in their initial state or shrinks, newest agents first. Whole number >= 0; above max_count it is held there, with a warning."
+        },
         "max_count": {
-          "description": "The most agents alive at once when spawn actions add some (>= count); default count.",
+          "description": "The most agents alive at once when spawn actions add some (>= count); default count (1000 or the initial size, whichever is larger, with count_variable).",
           "x-quantity": "count",
           "type": "integer",
           "minimum": 0
@@ -17759,8 +17825,7 @@
       },
       "required": [
         "name",
-        "type",
-        "count"
+        "type"
       ],
       "additionalProperties": false
     },
@@ -19096,7 +19161,7 @@
             "busy"
           ],
           "default": "clock",
-          "description": "What the uptime counts: clock time, or only the time the unit is in service (capacity 1)."
+          "description": "What the uptime counts: clock time, or only the time the unit is in service (capacity 1). A unit that holds a finished part, or a part waiting for space, because the next space is full is not in service."
         },
         "interrupt": {
           "type": "string",
@@ -19455,7 +19520,7 @@
     },
     "dashboard_control": {
       "type": "object",
-      "description": "A game-mode control: a slider sets a resource's capacity (within 0..its declared capacity), a variable or an SD auxiliary over [min, max]; a decision answers the pending decision of a Policy-mode DECIDE, one option label per outgoing link.",
+      "description": "A game-mode control: a slider sets a resource's capacity (within 0..its declared capacity), a variable or an SD auxiliary over [min, max]; a button adds \"step\" to a variable at each press (the model resets it when it has acted); a decision answers the pending decision of a Policy-mode DECIDE, one option label per outgoing link.",
       "properties": {
         "name": {
           "type": "string",
@@ -19465,6 +19530,7 @@
           "type": "string",
           "enum": [
             "slider",
+            "button",
             "decision"
           ]
         },
@@ -19474,7 +19540,7 @@
         },
         "target": {
           "type": "object",
-          "description": "slider only: exactly one of capacity (a resource), variable, constant (an SD auxiliary).",
+          "description": "slider: exactly one of capacity (a resource), variable, constant (an SD auxiliary); button: a variable.",
           "properties": {
             "capacity": {
               "type": "string"
@@ -19502,7 +19568,7 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "default": 1,
-          "description": "slider only."
+          "description": "slider: the slider's step; button: what a press adds."
         },
         "policy": {
           "type": "string",
@@ -21280,6 +21346,18 @@
             "minLength": 1
           },
           "description": "Blocks whose departures the sampler counts, as the series block/<name>/out (flattened names). What a twin compares a plant counter with; none by default."
+        },
+        "agents": {
+          "type": "object",
+          "description": "OPTIONAL agent recording: how many agents the player and the views draw.",
+          "properties": {
+            "trace_agents": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many agents of each population a recording keeps for the player and the views (default 2000); a larger population records that many, scattered evenly. Results count every agent."
+            }
+          },
+          "additionalProperties": false
         },
         "sd": {
           "type": "object",

@@ -30,13 +30,13 @@ from nagasim.core.schema.layout import _validate_background, validate_layout_str
 from nagasim.core.schema.graph import validate_graph_structured
 from nagasim.core.schema.submodels import validate_submodels_structured
 from nagasim.core.schema.prepare import (fatal_problems, format_problems, load_layout, prepare,
-                                         read_layout, requires_run_length, validate_model,
+                                         read_layout, requires_run_length, run_length_problems, validate_model,
                                          validate_model_structured)
 from nagasim.core.seizing import QUEUEING_BLOCK_TYPES
 
 __all__ = ["CURRENT_VERSION", "ModelValidationError", "migrate", "refusal_problems",
            "validate_model",
-           "requires_run_length", "Problem", "PROBLEM_CODES", "problem",
+           "requires_run_length", "run_length_problems", "Problem", "PROBLEM_CODES", "problem",
            "validate_layout_structured", "validate_graph_structured",
            "validate_submodels_structured", "validate_model_structured", "fatal_problems",
            "format_problems", "prepare", "read_layout", "load_layout",

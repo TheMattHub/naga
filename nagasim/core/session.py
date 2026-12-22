@@ -604,10 +604,11 @@ class SimSession:
         controller.resolve(int(option), rid)
 
     def apply_control(self, name: str, value) -> None:
-        """Use a dashboard control: a slider sets its target, a decision control answers its policy.
+        """Use a dashboard control: a slider sets its target, a button adds its ``step`` to its
+        variable (D2141), a decision control answers its policy.
 
-        A value outside the slider's ``[min, max]`` raises. The call is logged as the
-        underlying call, so replay needs nothing new.
+        A value outside the slider's ``[min, max]`` raises; a button ignores *value*. The call
+        is logged as the underlying call, so replay needs nothing new.
 
         Parameters
         ----------
@@ -646,6 +647,10 @@ class SimSession:
             raise ValueError(f"unknown control '{name}'")
         if control.get("kind") == "decision":
             self.decide(control["policy"], value)
+            return
+        if control.get("kind") == "button":
+            variable = control["target"]["variable"]
+            self.set_variable(variable, self.ctx.variables[variable] + control.get("step", 1))
             return
         if not control["min"] <= float(value) <= control["max"]:
             raise ValueError(f"control '{name}': {value} outside "

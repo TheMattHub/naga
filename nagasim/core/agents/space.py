@@ -903,7 +903,7 @@ class _SpaceMixin:
         """`agent_linked`/`agent_unlinked` for two traced agents (the D75 cap):
         `index` and `value` carry the ends, ordered when undirected."""
         bus = self.env.ctx.bus
-        if max(i, j) >= self.trace_agents or not bus.has_subscribers:
+        if not (self.traced(pop, i) and self.traced(pop, j)) or not bus.has_subscribers:
             return
         if not self._links[pop.index].directed and j < i:
             i, j = j, i

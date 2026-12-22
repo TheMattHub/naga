@@ -232,11 +232,10 @@ def _belt_width(block) -> float:
     return belt_width_m(getattr(block, "params", None) or {})
 
 
-def _overhang(end, lane: float, pose, half_length: float, half_width: float) -> float:
-    """How far a box at *pose* `(x, y, heading)` reaches back past a belt's *end* `(x, y,
-    heading)`, measured along that belt's heading, while it crosses the belt's lane (*lane*,
-    half its width) (D1460, #2070): its tail at a straight joint, half its width at a square
-    turn, 0 once it has left the lane."""
+def _tail(end, lane: float, pose, half_length: float, half_width: float) -> float | None:
+    """Where the tail of a box at *pose* `(x, y, heading)` is, in metres past a belt's *end*
+    `(x, y, heading)` along that belt's heading (below 0: back over the belt), while the box
+    crosses the belt's lane (*lane*, half its width); None once it has left the lane."""
     ex, ey, eh = end
     ux, uy = math.cos(math.radians(eh)), math.sin(math.radians(eh))
     cx, cy, h = pose
@@ -248,12 +247,44 @@ def _overhang(end, lane: float, pose, half_length: float, half_width: float) -> 
             along.append(px * ux + py * uy)
             across.append(py * ux - px * uy)
     if min(across) >= lane or max(across) <= -lane:
-        return 0.0
-    return max(0.0, -min(along))
+        return None
+    return min(along)
+
+
+def _overhang(end, lane: float, pose, half_length: float, half_width: float) -> float:
+    """How far that box reaches back over the belt (D1460, #2070): its tail at a straight
+    joint, half its width at a square turn, 0 once it has left the lane."""
+    tail = _tail(end, lane, pose, half_length, half_width)
+    return 0.0 if tail is None else max(0.0, -tail)
+
+
+def _deck_links(document) -> dict:
+    """`{CONVEYOR_TRANSFER: (the CONVEYORs that feed it, the CONVEYORs it feeds)}`, from
+    `belt_exits`' own rows and kept as long; a deck no belt feeds is not in it (its loads stay on its centre)."""
+    rows_of = belt_exits(document)
+    try:
+        kept = _BELT_EXITS.get(document)
+    except TypeError:           # a stand-in that cannot be weakly referenced: no cache
+        kept = None
+    if kept is not None and "decks" in kept:
+        return kept["decks"]
+    out: dict[str, tuple[list, list]] = {}
+    for belt, rows in rows_of.items():
+        deck = None
+        for kind, other in rows:
+            if kind == "deck":
+                deck = other
+                out.setdefault(deck, ([], []))[0].append(belt)
+            elif kind == "belt" and deck is not None and other not in out[deck][1]:
+                out[deck][1].append(other)
+    if kept is not None:
+        kept["decks"] = out
+    return out
 
 
 def belt_poses(document, network, belts: dict, back: dict | None = None,
-               deck_loads: dict | None = None, half_widths: dict | None = None) -> dict:
+               deck_loads: dict | None = None, half_widths: dict | None = None,
+               decks: dict | None = None) -> dict:
     """`{entity id: (x, y, heading)}` in plan metres and degrees (clockwise on screen) for the parts on each belt drawn on the floor
     (`Timeline.state_at()["belts"]`, D734), shared by the floor plan and the 3D view. A part's
     position is in the engine's base unit, metres, as the engine's belt length is.
@@ -269,12 +300,16 @@ def belt_poses(document, network, belts: dict, back: dict | None = None,
     part's length) steps the centre back from it; ids missing from it step back 0. A centre
     before the entry straddles the joint, set back along the entry heading (D1460), except on a
     belt a transfer feeds: there it is held at the entry, the deck's centre, where the load was
-    drawn on the deck, so it does not step back as it leaves. The sized parts (ids in *back*)
+    drawn on the deck, so it does not step back as it leaves. While the tail of a part that
+    left the deck before it is still over the deck, the load on the deck, or the part just
+    leaving, is drawn that much further back along the feeding belt (D2155, #2069): to the
+    engine a part's front is at the joint as it boards, so there the two never meet. *decks*,
+    when given, is filled with `{transfer: (x, y)}`, the centre of each deck load. The sized parts (ids in *back*)
     are drawn front to back, none past `end - reach` and each behind the one ahead. The reach
     is what sticks back over the belt's end along its heading, while it crosses the belt's lane:
     the rearmost drawn box of the next belt or of a divert spur off it (*half_widths*,
     `{entity id: metres}`, `belt_widths`; missing: square), a load on a deck (*deck_loads*,
-    `{transfer: (x, y, half length)}` from `scene3d.deck_loads`) or half the main belt's width
+    `{transfer: (x, y, half length, half width)}` from `scene3d.deck_loads`) or half the main belt's width
     at a merge. Belts resolve downstream first, so a hold-back cascades; a belt met again on a
     cycle uses its engine fronts. This is display only: the engine is unchanged. The heading is
     the path's own along a drawn path (an arc turns it), and on a node belt the direction of a
@@ -294,6 +329,56 @@ def belt_poses(document, network, belts: dict, back: dict | None = None,
         if placer is not None:
             placers[name] = placer
     exits, fed = _belt_links(document) if back else ({}, frozenset())
+    deck_links = _deck_links(document) if fed else {}
+    deck_places = {name: load[:2] for name, load in deck_loads.items()}
+    moved: dict[int, tuple] = {}            # {part just leaving a deck: its pose, set back}
+    settled = set()
+
+    def settle(deck):
+        """Set the loads still on *deck* back behind the tails of the parts that left it."""
+        if deck in settled:
+            return
+        settled.add(deck)
+        feeders, outs = deck_links.get(deck, ((), ()))
+        load = deck_loads.get(deck)
+        rows = []
+        for belt in outs:
+            if belt in placers:
+                fronts = drawn[belt] if belt in drawn else engine_fronts(belt)
+                engine = engine_fronts(belt)
+                rows += [(engine[eid], eid, placers[belt][1](max(0.0, front - back[eid])),
+                          max(0.0, front - back[eid]))
+                         for eid, front in fronts.items()]
+        if not rows or len(rows) + (load is not None) < 2:
+            return
+        placer = next((found for found in (
+            placers.get(belt) or _belt_placer(document, network, belt, units)
+            for belt in feeders) if found is not None), None)
+        if placer is None:
+            return
+        heading = placer[1](placer[0])[2]
+        ux, uy = math.cos(math.radians(heading)), math.sin(math.radians(heading))
+        rows.sort(key=lambda row: row[0], reverse=True)         # the first to leave is ahead
+        boxes = [(eid, pose, at, back[eid], half_widths.get(eid, back[eid]))
+                 for _front, eid, pose, at in rows]
+        if load is not None:
+            half, wide = load[2], (load[3] if len(load) > 3 else load[2])
+            boxes.append((None, (load[0], load[1], heading), 0.0, half, wide))
+        ahead = []
+        for eid, pose, at, half, wide in boxes:
+            if at < half:               # still on the deck: behind every part ahead of it
+                turn = math.radians(pose[2] - heading)
+                cos, sin = abs(math.cos(turn)), abs(math.sin(turn))
+                front, lane = half * cos + wide * sin, half * sin + wide * cos
+                tails = [_tail((pose[0], pose[1], heading), lane, *box) for box in ahead]
+                shift = max([front - tail for tail in tails if tail is not None] + [0.0])
+                if shift > 0.0:
+                    pose = (pose[0] - shift * ux, pose[1] - shift * uy, pose[2])
+                    if eid is None:
+                        deck_places[deck] = pose[:2]
+                    else:
+                        moved[eid] = pose
+            ahead.append((pose, half, wide))
 
     def ahead_of(name):
         return iter([b for kind, b in exits.get(name, ())
@@ -305,6 +390,8 @@ def belt_poses(document, network, belts: dict, back: dict | None = None,
     def reach_of(name, length, place, drawn):
         reach, end, lane = 0.0, None, None
         for kind, other in exits.get(name, ()):
+            if kind == "deck":
+                settle(other)
             if end is None:
                 end = place(length)
             r = 0.0
@@ -321,11 +408,13 @@ def belt_poses(document, network, belts: dict, back: dict | None = None,
                     continue
                 if lane is None:
                     lane = _belt_width(document.blocks.get(name)) / 2.0
-                r = _overhang(end, lane, other_place(fronts[eid] - back[eid]), back[eid],
+                pose = moved.get(eid) or other_place(fronts[eid] - back[eid])
+                r = _overhang(end, lane, pose, back[eid],
                               half_widths.get(eid, back[eid]))
             elif kind == "deck" and other in deck_loads:
-                x, y, half = deck_loads[other]
-                r = half - math.hypot(x - end[0], y - end[1])
+                h = math.radians(end[2])
+                (x, y), half = deck_places[other], deck_loads[other][2]
+                r = half - (x - end[0]) * math.cos(h) - (y - end[1]) * math.sin(h)
             elif kind == "merge":
                 r = _belt_width(document.blocks.get(other)) / 2.0
             reach = max(reach, r)
@@ -364,12 +453,16 @@ def belt_poses(document, network, belts: dict, back: dict | None = None,
                 continue
             stack.pop()
             drawn[name] = held_back(name, drawn)
+    for deck in deck_links:
+        settle(deck)
+    if decks is not None:
+        decks.update(deck_places)
     for name, (_length, place) in placers.items():
         fronts = drawn.get(name, {})
         floor_at = 0.0 if name in fed else -math.inf
         for entity_id, x, _stage in belts[name]:
             at = fronts.get(entity_id, float(x)) - back.get(entity_id, 0.0)
-            out[entity_id] = place(max(at, floor_at))
+            out[entity_id] = moved.get(entity_id) or place(max(at, floor_at))
     return out
 
 

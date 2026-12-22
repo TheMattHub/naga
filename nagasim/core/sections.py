@@ -179,13 +179,13 @@ SECTIONS: tuple[Section, ...] = (
     _record("delays", "delay", 'Delays read by DELAY("name"): input, delay time, kind and '
             'order.', overridable=True, tab="Stocks", **_CONT),
     _record("subscripts", "subscript", "Dimensions: a record with \"dims\" is flattened into one "
-            "record per element."),
+            "record per element.", tab="Stocks"),
     _record("agent_types", "agent_type", "Statecharts run for every agent of a population: "
             "parameters, states, transitions.", overridable=True, tab="Agents", **_CONT),
     _record("populations", "population", "Agent populations: a type, a count and an initial "
             "placement.", overridable=True, tab="Agents", **_CONT),
     _record("reality_checks", "reality_check", "Vensim-style reality checks: a test input and a "
-            "constraint the model must then satisfy."),
+            "constraint the model must then satisfy.", tab="Checks"),
     Section("network", None, doc="Optional path network: nodes at layout coordinates and "
                                  "the segments joining them."),
     Section("annotations", [], "id",
@@ -245,7 +245,7 @@ SECTIONS: tuple[Section, ...] = (
                               "throughput KPI that `naga invest` compares every scenario with. "
                               "Absent by default.",
             tab="Investment", validate="nagasim.investment:validate_investment"),
-    # Phase 15 M8 (D846-D850). No tab: written by hand from the docs snippet.
+    # Phase 15 M8 (D846-D850). No tab of its own: a button of the Stocks tab opens it (D2252).
     Section("dispatch", doc="Optional storage dispatch plan: a rolling-horizon LP over the "
                             "bus tags that drives every storage level marked optimal at the "
                             "cheapest grid cost. Absent by default.",
@@ -253,12 +253,13 @@ SECTIONS: tuple[Section, ...] = (
     Section("outputs", doc="Optional extra output collection whose cost is opt-in, e.g. "
                            "`bottleneck` for the Roser active-period analyser. "
                            "Absent, none of it runs."),
-    Section("assertions", [], doc="Model assertions: a KPI, a comparison "
+    # The Checks tab (D2253) lists the three kinds `naga check` answers.
+    Section("assertions", [], tab="Checks", doc="Model assertions: a KPI, a comparison "
                                   "operator/value and a replication/confidence budget, checked "
                                   "by `naga check`."),
     # D722: its own section, not keys of reality_checks (those constrain sampled values
     # over time; a path is per entity). No default: absent, a file reads and saves as before.
-    Section("path_checks", doc="Entity-path checks: rules on the blocks each entity visits "
+    Section("path_checks", tab="Checks", doc="Entity-path checks: rules on the blocks each entity visits "
                                "(order, never, at most N times, always), checked by "
                                "`naga check` on one traced replication.",
             validate="nagasim.core.schema.sections_validation:_validate_path_checks"),
@@ -278,6 +279,7 @@ FAMILIES = ("Flow", "Data", "Logistics", "Dynamics", "Money")
 _FAMILY_OF_TAB = {
     "Resources": "Flow", "Resource sets": "Flow", "Entities": "Flow", "Schedules": "Flow",
     "Failures": "Flow", "Sequences": "Flow", "Orders": "Flow",
+    "Checks": "Flow",
     "Variables": "Data", "Lookup tables": "Data", "Time series": "Data",
     "Data sources": "Data", "Bindings": "Data", "Initial state": "Data", "Dashboard": "Data",
     "Fleets": "Logistics", "Chargers": "Logistics", "Motion profiles": "Logistics",
@@ -304,7 +306,7 @@ DOCUMENT_LISTS = tuple(s for s in SECTIONS if s.item)
 CAPABILITIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "process": ("Blocks that entities flow through: arrivals, queues, resources.", ()),
     "system_dynamics": ("Stocks, flows, auxiliaries and delays on a continuous clock.",
-                        ("levels", "flows", "auxiliaries", "delays", "conversions")),
+                        ("levels", "flows", "auxiliaries", "delays", "conversions", "subscripts")),
     "agents": ("Agent types with statecharts, and their populations.",
                ("agent_types", "populations")),
     "data": ("Data sources, bindings, time series and a warm start: the digital twin.",

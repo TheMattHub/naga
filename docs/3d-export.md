@@ -1,6 +1,6 @@
 # The animated 3D file
 
-A run can be written as one `.glb` file: the model's scene, the items and vehicles that moved through it, and the run's clock, KPIs and block states, all in the one file. Any glTF viewer plays the motion, and a program reads the numbers from the file's `extras` without a viewer. The file's format is named `nagasim-scene/1`.
+A run can be written as one `.glb` file: the model's scene, the items and vehicles that moved through it, the agents that lived in it, and the run's clock, KPIs and block states, all in the one file. Any glTF viewer plays the motion, and a program reads the numbers from the file's `extras` without a viewer. The file's format is named `nagasim-scene/1`.
 
 ## What the file is
 
@@ -8,8 +8,20 @@ The file holds the scene (blocks, assets, belts, robots), an animation of the re
 
 - A rotation is stored as 16-bit integer keys.
 - A pick cell's grips (PICKCELL) are not animated; the cell's own jointed parts are.
-- A window in which nothing appears or moves writes the scene alone: no motion, no `extras` and no embedded floor plan.
+- A window in which nothing appears or moves, and in which no agent stands, writes the scene alone: no motion, no `extras` and no embedded floor plan.
 - A colour the file cannot hold stops the writer with one sentence, never a traceback.
+
+## Agents
+
+Every recorded agent that has a place on the floor is one node of the file, at the place and heading the playback gives it. An agent type's `look_3d` sets the altitude, the scale and the mesh, and an agent whose type never moves gets a small turn and size of its own, so a planted forest does not look stamped. The floor grows to cover the agents' spaces, in the colour the building's `ground_3d` names. A viewer therefore shows the run's agents with no other file.
+
+**Mesh or marker.** The engine alone has no mesh library, so it draws each agent as a 1 m cube in the colour of its state. An installed package that provides meshes (the entry point group `nagasim.scene`) draws the look's own mesh, and an agent type with no look keeps the cube. Agents that look the same share one mesh, so a thousand trees cost a thousand small nodes and one tree.
+
+**State changes.** An agent that changes its look during the window has one child node for each look, and all but one are scaled to zero. The swap falls on the first sample at or after the change, as an item's does. A look with `tint` is written once for each colour. A still agent that keeps one look has no animation at all.
+
+**Fire.** With a mesh library, a state with the effect `"fire"` puts flames over a scorched mesh. The flames rise and thin on four flickers that all burning agents share, so their size in the file depends on the window's length and hardly on how many agents burn. The file has no smoke and no light on the ground, and the engine alone shows a burning agent by its state's colour.
+
+**Large populations.** A run records at most `simulation.agents.trace_agents` agents of a population (2,000 unless the model says otherwise), spread over the whole of a larger one. The file holds the recorded agents only, and a WARNING names each population that was cut. Raise `trace_agents` to record more of them.
 
 ## What is in `extras`
 
@@ -30,7 +42,7 @@ The nodes carry their own `extras`, not under `nagasim`. A block's root node hol
 - `robot`: a robot;
 - `mesh`: an asset whose mesh loaded.
 
-An item node holds `{kind: "item", form}`: `form` is the generated form, else the template's kind. A spec form such as `carrier:{...}` is cut to its kind, and several forms are joined with `+`.
+An agent's node holds `{kind: "agent", population, index}`, the population's name and the agent's number in it, and is named `agent:<population>#<index>`. An item node holds `{kind: "item", form}`: `form` is the generated form, else the template's kind. A spec form such as `carrier:{...}` is cut to its kind, and several forms are joined with `+`.
 
 ## Make one from the command line
 

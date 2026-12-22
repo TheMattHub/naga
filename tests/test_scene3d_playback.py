@@ -353,3 +353,28 @@ def test_a_part_rides_on_its_belts_top_and_a_plain_tile_holds_its_tokens():
     assert heights == {1: scene3d.BELT_HEIGHT_M, 2: 0.0, 3: 0.0}
     desk = next(t for t in frame.tokens if t.id == 3)
     assert desk.kind == "queue" and abs(desk.z - 8.0) < 2.0
+
+
+def test_an_unchanged_agent_keeps_its_row_and_a_reborn_one_does_not():
+    state = {"agents": {("Trees", 0): (1.0, 2.0, "S", ""), ("Trees", 1): (3.0, 4.0, "S", "")}}
+    memo = {}
+
+    def rows(**kw):
+        return scene3d.build_frame(state, scene=scene3d.Scene3D(), agent_memo=memo, **kw).agents
+
+    first, second = rows(), rows()
+    assert second[0] is first[0] and second[1] is first[1]
+    assert first == scene3d.build_frame(state, scene=scene3d.Scene3D()).agents
+    state["agents"]["Trees", 1] = (3.0, 4.0, "Burning", "")
+    third = rows(agent_lives={("Trees", 0): 1})
+    assert (third[0].life, third[1].state) == (1, "Burning")
+
+
+def test_an_agent_past_the_end_of_its_move_stands_exactly_at_the_end():
+    from nagasim.core.playback import Timeline
+    from nagasim.core.trace import TraceEvent
+
+    line = Timeline([TraceEvent(t=1.0, kind="agent_moved", entity_id=0, e_type="", block="", target="T",
+                                x0=0.0, y0=0.0, x1=0.3, y1=4.0, duration=2.0)])
+    places = [line.state_at(t)["agents"]["T", 0][:2] for t in (2.0, 3.0, 9.0)]
+    assert places == [(0.15, 2.0), (0.3, 4.0), (0.3, 4.0)]

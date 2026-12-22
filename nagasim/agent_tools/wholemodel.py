@@ -219,6 +219,8 @@ def _overview() -> str:
         "\"period\": 60} (without period an irregular profile repeats every times[-1] - times[0]); "
         "a TNOW test on an sd grid switches up to dt late.",
         "Other sections (fields: get_model_format(sections=[...])): " + ", ".join(others) + ".",
+        "Looks (colours, 3D meshes) are optional: sections=[\"agent_types\"] or [\"entities\"] has the "
+        "fields and a short style note.",
         "Block types (TYPE: what it does | param=default; detail: get_model_format(blocks=[...])):",
         *(_block_line(name, False, told) for name in sorted(BLOCK_REGISTRY)),
         "Distributions, by name with their dist_params keys (each a number or an expression "
@@ -228,6 +230,21 @@ def _overview() -> str:
         + functions + ".",
     ]
     return "\n".join(parts)
+
+
+# D2149: the one home of the style note. The sections that hold a look end with it, a picture tool may
+# carry it beside its first picture. Advice, never a check: no problem code reads it.
+STYLE_NOTE = """Style note, all of it optional; the user's own style or brand always wins.
+- Natural things in natural colours: green trees, grey concrete, brown earth.
+- Keep the strong colours for what matters: an alarm, a fire, the bottleneck.
+- Make states easy to tell apart, for colour-blind viewers too: never red against green alone. An agent's
+  mesh keeps its own colours, so give a state its own mesh, an effect such as fire, or `tint: true`.
+- Keep the ground and the background quiet, so what moves stands out.
+- Give things their real sizes in metres.
+- Name a mesh of an installed library where one fits; without one an agent is a dot and a block a tile.
+- If a tool can draw the 3D scene, look at a picture, fix what reads badly and look again; two rounds are
+  usually enough."""
+_LOOK_SECTIONS = {"agent_types", "populations", "entities", "graphics", "fleets"}
 
 
 document_args("get_model_format",
@@ -259,6 +276,8 @@ def get_model_format(blocks: list[str] | None = None, sections: list[str] | None
                             f"use one of: {', '.join(sorted(BLOCK_REGISTRY))}")
         lines.append(_block_line(str(name).upper(), True))
     lines += [_section_line(full, str(s), True) for s in sections or ()]
+    if _LOOK_SECTIONS & {str(s) for s in sections or ()}:
+        lines.append(STYLE_NOTE)
     lines += [_distribution_line(str(d)) for d in distributions or ()]
     return {"format": "\n".join(lines), "next_step": _FORMAT_NEXT}
 

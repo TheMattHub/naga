@@ -1111,9 +1111,10 @@ def frames_with_rows(frames: dict, keep_empty: bool = False) -> Results:
     return results
 
 
-def summary_rows(results, *, hide_zero: bool = False) -> list[dict]:
+def summary_rows(results, *, hide_zero: bool = False, prefixes: tuple[str, ...] = ("system/",)) -> list[dict]:
     """One row per system KPI: ``key`` (``system/<metric>``), ``mean``, ``ci95`` (the 95%
-    half-width) and ``n``.
+    half-width) and ``n``. *prefixes* picks other KPI families instead (``"user/"``,
+    ``"agent/"``: ``naga run --json`` adds them, D2142).
 
     *hide_zero* skips the rows `outputs.hidden_row` hides (D1251: the run's own facts, and a
     truncation flag or cost that is 0 in every replication; the printed summary; ``--json``
@@ -1126,8 +1127,9 @@ def summary_rows(results, *, hide_zero: bool = False) -> list[dict]:
     from nagasim.experiments import kpi_table     # late: experiments imports this module
 
     return [{k: row[k] for k in ("key", "mean", "ci95", "n")}
-            for row in kpi_table(results) if row["key"].startswith("system/")
-            and not (hide_zero and hidden_row(row["key"][len("system/"):], row["values"].tolist()))]
+            for row in kpi_table(results) if row["key"].startswith(prefixes)
+            and not (hide_zero and row["key"].startswith("system/")
+                     and hidden_row(row["key"][len("system/"):], row["values"].tolist()))]
 
 
 def _metric(row: dict) -> str:
@@ -1142,6 +1144,45 @@ def replications_needed(mean: float, half_width: float, n: int, rel: float = 0.0
         return None
     from nagasim.core.stats import replications_for
     return replications_for(half_width, n, rel * abs(mean))
+
+
+# Waits printed at most by `naga run`; the rest are counted, and --json has them all.
+WAITS_SHOWN = 12
+
+
+def wait_rows(results) -> list[dict]:
+    """The average wait for each resource (`resource/<name>/Time in Queue Avg`), as
+    `summary_rows` gives a KPI (D2262)."""
+    return [r for r in summary_rows(results, prefixes=("resource/",))
+            if r["key"].endswith("/Time in Queue Avg")]
+
+
+def _own_text(results) -> list[str]:
+    """The model's own statistics and the wait at each resource, below the system rows of
+    `naga run` (#2503, D2262): what a model was asked to measure, and where its entities wait."""
+    lines: list[str] = []
+
+    def section(title, rows, name):
+        width = max(len(title), *(len(name(r)) for r in rows))
+        lines.append("")
+        lines.append(f"{title:<{width}}  {'Mean':>12}  {'+/-95%':>12}  {'n':>4}")
+        lines.extend(f"{name(r):<{width}}  {_num(r['mean']):>12}  {_num(r['ci95']):>12}  {r['n']:>4}"
+                     for r in rows)
+
+    own = summary_rows(results, prefixes=("user/",))
+    if own:
+        section("Recorded statistic", own, lambda r: r["key"][len("user/"):])
+    waits = [r for r in wait_rows(results) if r["mean"] > 0]
+    shown = waits
+    if len(waits) > WAITS_SHOWN:        # the longest ones, in the model's order
+        floor = sorted((r["mean"] for r in waits), reverse=True)[WAITS_SHOWN - 1]
+        shown = [r for r in waits if r["mean"] >= floor][:WAITS_SHOWN]
+    if shown:
+        section("Average wait for", shown,
+                lambda r: r["key"][len("resource/"):-len("/Time in Queue Avg")])
+        if len(waits) > len(shown):
+            lines.append(f"({len(waits) - len(shown)} shorter waits left out; --json has them)")
+    return lines
 
 
 def _precision_target(rows: list[dict]):
@@ -1357,15 +1398,22 @@ def main(argv=None) -> int:
             target["mean"], target["ci95"], target["n"])
         found = RunChecks((), note="skipped") if args.no_checks else results.checks()
         if args.as_json:
+            # D2142: the model's own measures and agent counts too, after the system rows; one
+            # zero in every replication is named under "zero", as run_model does (D2000).
+            # D2262: and the wait for each resource.
+            own = summary_rows(results, prefixes=("user/", "agent/")) + wait_rows(results)
+            zero = [r["key"] for r in own if r["mean"] == 0 and (not r["ci95"] or math.isnan(r["ci95"]))]
             print(json.dumps(_json_safe({
-                "kpis": rows, "checks": found.as_dict(), "log_level": results.log_level,
+                "kpis": rows + [r for r in own if r["key"] not in set(zero)],
+                **({"zero": zero} if zero else {}),
+                "checks": found.as_dict(), "log_level": results.log_level,
                 **({"problems": [p.as_dict() for p in results.run_problems]}
                    if results.run_problems else {}),
                 "replications": None if target is None else {
                     "metric": _metric(target), "n": target["n"], "needed": needed}}),
                 indent=2, default=str))
         else:
-            print("\n".join(_summary_text(rows)))
+            print("\n".join(_summary_text(rows) + _own_text(results)))
             # A fact of the run, not a result row (D1251): said once, in words, when the run has it.
             system = results["system"]
             started = system.loc[system["Metric"] == "Started From State At", "Value"]

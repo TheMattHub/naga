@@ -594,6 +594,8 @@ def _on_belt(belt, entity, entry: dict, asking: dict) -> tuple:
     record = {"stage": stage}
     if until is not None:
         record["until"] = float(until)
+    elif stage == "slot":       # #2396: come due, its part waits for the one ahead
+        record["until"] = float(belt.env.now)
     if entered is not None:
         record["entered"] = float(entered)
     if point is not None:

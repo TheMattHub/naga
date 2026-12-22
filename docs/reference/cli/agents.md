@@ -96,8 +96,8 @@ options:
 ```text
 usage: naga skill [-h] [--copy DIR] [--force]
 
-Show where the simulation-study guide is, or copy the engine's skills so an
-assistant that reads Agent Skills (a skills folder) can use them.
+Show the simulation-study guide and the folder it is in, or copy the engine's
+skills so an assistant that reads Agent Skills (a skills folder) can use them.
 
 options:
   -h, --help  show this help message and exit

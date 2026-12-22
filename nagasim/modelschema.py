@@ -1311,7 +1311,8 @@ def _defs() -> dict:
                                          "description": "A door's threshold on plan and "
                                                         "texture."},
                         "ground_3d": {"type": "string", "default": "#B9BDB6",
-                                      "description": "The 3D ground around the floor."},
+                                      "description": "The 3D ground around the floor; in a 3D "
+                                                     "view that draws agents, the whole ground."},
                         "finish": {"$ref": "#/$defs/wall_finish"},
                     },
                     "additionalProperties": False,
@@ -1761,6 +1762,40 @@ def _defs() -> dict:
             "required": ["from", "to"],
             "additionalProperties": False,
         },
+        "agent_look_3d": {
+            "type": "object",
+            "description": "How the 3D view draws every agent of this type (D2147). Display "
+                           "only: a run never reads it. The mesh keeps its own colours "
+                           "unless tint is true; per-state overrides are optional.",
+            "properties": {
+                "asset": {"type": "string", "pattern": "^[a-z0-9_]+/[a-z0-9_]+$",
+                          "description": "The library mesh, written \"library/asset\" (for "
+                                         "example \"agents/drone_quad\"). Absent: the view's "
+                                         "own default shape."},
+                "altitude": {"type": "number", "minimum": 0, "default": 0,
+                             "description": "Metres above the floor."},
+                "scale": {"type": "number", "exclusiveMinimum": 0, "default": 1,
+                          "description": "Uniform display scale; meshes ship at real scale, "
+                                         "so 1 is real size."},
+                "tint": {"type": "boolean", "default": False,
+                         "description": "true colours the mesh by the state colour; by default "
+                                        "it keeps its own colours."},
+                "states": {"type": "object", "description": "Per state of this type: a mesh, an "
+                                                            "altitude and/or a tint that replace "
+                                                            "the type's own in that state, and an "
+                                                            "effect drawn over the mesh.",
+                           "additionalProperties": {"type": "object", "properties": {
+                               "asset": {"type": "string",
+                                         "pattern": "^[a-z0-9_]+/[a-z0-9_]+$"},
+                               "altitude": {"type": "number", "minimum": 0},
+                               "tint": {"type": "boolean"},
+                               "effect": {"type": "string", "enum": ["fire"],
+                                          "description": "\"fire\": animated flames over the "
+                                                         "mesh, which looks scorched."}},
+                               "additionalProperties": False}},
+            },
+            "additionalProperties": False,
+        },
         "agent_type": {
             "type": "object",
             "description": "A statechart run for every agent of a population; parameters are "
@@ -1869,6 +1904,7 @@ def _defs() -> dict:
                                           "actions call fn(agent, api). Parsed at validation, "
                                           "never run there; a run needs the caller's consent "
                                           "(NAGASIM_ALLOW_AGENT_PYTHON=1)."},
+                "look_3d": {"$ref": "#/$defs/agent_look_3d"},
             },
             "required": ["name", "states"],
             "additionalProperties": False,
@@ -1886,9 +1922,20 @@ def _defs() -> dict:
                     "properties": {"table": {"type": "string", "minLength": 1},
                                    "column": {"type": "string", "minLength": 1}},
                     "required": ["table"], "additionalProperties": False}]},
+                "count_variable": {"type": "string", "minLength": 1,
+                                   "description": "A model variable that sets the population's "
+                                                  "size, instead of count: its initial value "
+                                                  "at run start, then every time it is "
+                                                  "written (a slider, an ASSIGN, an action) "
+                                                  "the population grows by new agents in "
+                                                  "their initial state or shrinks, newest "
+                                                  "agents first. Whole number >= 0; above "
+                                                  "max_count it is held there, with a warning."},
                 "max_count": {
                               "description": "The most agents alive at once when "
-                                             "spawn actions add some (>= count); default count."},
+                                             "spawn actions add some (>= count); default "
+                                             "count (1000 or the initial size, whichever is "
+                                             "larger, with count_variable)."},
                 "tick": {"$ref": "#/$defs/agent_tick"},
                 "network": {
                     "type": "object",
@@ -1953,7 +2000,7 @@ def _defs() -> dict:
                     "additionalProperties": False,
                 },
             },
-            "required": ["name", "type", "count"],
+            "required": ["name", "type"],
             "additionalProperties": False,
         },
         "sequence": {
@@ -2530,7 +2577,10 @@ def _defs() -> dict:
                 "downtime": {"$ref": "#/$defs/duration"},
                 "accrue": {"type": "string", "enum": ["clock", "busy"], "default": "clock",
                            "description": "What the uptime counts: clock time, or only the "
-                                          "time the unit is in service (capacity 1)."},
+                                          "time the unit is in service (capacity 1). A unit "
+                                          "that holds a finished part, or a part waiting for "
+                                          "space, because the next space is full is not in "
+                                          "service."},
                 "interrupt": {"type": "string", "enum": ["none", "leave", "hold"],
                               "default": "none",
                               "description": "none: a job in service finishes first (WAIT). "
@@ -2721,16 +2771,18 @@ def _defs() -> dict:
             "type": "object",
             "description": "A game-mode control: a slider sets a resource's "
                            "capacity (within 0..its declared capacity), a variable or an SD "
-                           "auxiliary over [min, max]; a decision answers the pending decision "
-                           "of a Policy-mode DECIDE, one option label per outgoing link.",
+                           "auxiliary over [min, max]; a button adds \"step\" to a variable "
+                           "at each press (the model resets it when it has acted); a decision "
+                           "answers the pending decision of a Policy-mode DECIDE, one option "
+                           "label per outgoing link.",
             "properties": {
                 "name": {"type": "string", "minLength": 1},
-                "kind": {"type": "string", "enum": ["slider", "decision"]},
+                "kind": {"type": "string", "enum": ["slider", "button", "decision"]},
                 "title": {"type": "string", "description": "Defaults to \"name\"."},
                 "target": {
                     "type": "object",
-                    "description": "slider only: exactly one of capacity (a resource), "
-                                   "variable, constant (an SD auxiliary).",
+                    "description": "slider: exactly one of capacity (a resource), "
+                                   "variable, constant (an SD auxiliary); button: a variable.",
                     "properties": {"capacity": {"type": "string"},
                                    "variable": {"type": "string"},
                                    "constant": {"type": "string"}},
@@ -2740,7 +2792,7 @@ def _defs() -> dict:
                 "min": {"type": "number", "description": "slider only."},
                 "max": {"type": "number", "description": "slider only; greater than min."},
                 "step": {"type": "number", "exclusiveMinimum": 0, "default": 1,
-                         "description": "slider only."},
+                         "description": "slider: the slider's step; button: what a press adds."},
                 "policy": {"type": "string",
                            "description": "decision only: a Policy-mode DECIDE's policy."},
                 "options": {"type": "array", "items": {"type": "string"},
@@ -3568,6 +3620,19 @@ def _defs() -> dict:
                                                      "counts, as the series block/<name>/out "
                                                      "(flattened names). What a twin compares "
                                                      "a plant counter with; none by default."},
+                "agents": {
+                    "type": "object",
+                    "description": "OPTIONAL agent recording: how many agents the player and the views draw.",
+                    "properties": {
+                        "trace_agents": {"type": "integer", "minimum": 0,
+                                         "description": "How many agents of each population a "
+                                                        "recording keeps for the player and the "
+                                                        "views (default 2000); a larger population "
+                                                        "records that many, scattered evenly. "
+                                                        "Results count every agent."},
+                    },
+                    "additionalProperties": False,
+                },
                 "sd": {
                     "type": "object",
                     "description": "OPTIONAL system-dynamics step grid. "
@@ -3717,7 +3782,10 @@ _FILLED_DESCRIPTIONS = {
         "states": "The statechart's states, with the actions they run on entry and exit.",
         "transitions": "The moves between states and what triggers each.",
         "initial_state": "The state every agent starts in.",
-        "space": "Where the agents live: nowhere, a continuous plane, a grid or the model's network."},
+        "space": "Where the agents live: nowhere, a continuous plane, a grid or the model's network.",
+        "look_3d": "How the 3D view draws the type's agents: a mesh, an altitude, a scale, "
+                   "its own or the state's colours, and per-state overrides and effects. "
+                   "Display only."},
     "population": {
         "name": "The population's name.",
         "description": "What the population stands for; the run does not read it.",
@@ -4175,6 +4243,8 @@ def main_validate(argv=None) -> int:
             # "allow_network", and the point of the warning is to say it did nothing.
             problems = (schema_mod.consent_problems(raw)
                         + schema_mod.validate_model_structured(layout))
+            if not schema_mod.fatal_problems(problems):
+                problems += schema_mod.run_length_problems(layout)
             if args.layout:
                 from nagasim.core.layout_checks import overlap_problems
                 problems += overlap_problems(layout)

@@ -71,6 +71,8 @@ class _Point:
         # D1379: an exposed zoned belt's eye edges at this eye, (eye index, covers, item length
         # or None for every item), applied as a part's front gets here (`_zone_eye_run`)
         self.edges: list = []
+        # D2153: (merge, length) of each priority "merge" merge a main part gives way to here
+        self.gives: list = []
 
     def reset_stats(self, t: float) -> None:
         self.waits.reset()
@@ -202,6 +204,37 @@ class _Merge(_Point):
         super().reset_stats(t)
         self.merged = 0
         self.waiting_share.reset(t)
+
+
+class _GiveWay(_Point):
+    """Where a main part gives way to a waiting part, the longer of the two having one length
+    (D2153): that length before a merge with priority "merge". It takes nothing and holds nobody else (`gives`)."""
+
+    code = "E_CONVEYOR_MERGE"
+
+
+def give_way_places(points, merges, lengths) -> list:
+    """D2153: [(place, merge index, length)] where a main part gives way to a part waiting at a
+    merge with priority "merge", the longer of the two being *length*, beyond the place
+    `_pass_merge` stands it at, the shortest length before the merge: for a longer part (#2012), and before a point nearer the merge than that
+    length, where a main part would stand in the merging part's place (#2016). *points*: the
+    places of the belt's points; *merges*: (index, place) of those merges; *lengths*: every
+    belt length an item can take. A place off the belt is left out: there the main part passes."""
+    out, places = [], list(points)
+    wanted = [(index, at, length) for index, at in merges for length in sorted(set(lengths))]
+    found = True
+    while found:            # a place added for one merge may lie just before another
+        found = False
+        for row in list(wanted):
+            index, at, length = row
+            place = at - length
+            if place > _EPS and (length > min(lengths) + _EPS
+                                 or any(place + _EPS < p < at - _EPS for p in places)):
+                out.append((place, index, length))
+                places.append(place)
+                wanted.remove(row)
+                found = True
+    return out
 
 
 class _MergeEntry:

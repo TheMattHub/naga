@@ -16,6 +16,8 @@ from __future__ import annotations
 import itertools
 import logging
 
+import simpy
+
 from nagasim.core import blocking
 from nagasim.core.expressions import ExpressionError, compile_expression
 from nagasim.core.resource_manager import LoggedSimpyResource, ResourceSet, _Resource
@@ -28,7 +30,7 @@ from nagasim.core.utils import timeout_at
 log = logging.getLogger(__name__)
 
 __all__ = ["acquire", "acquire_plain", "plain_target", "acquire_worker", "acquire_together", "release", "QueueBehaviour", "balks", "patience_of", "leave",
-           "preempt_release", "ON_PREEMPT_MODES", "LEAVE_OUTPUT", "QUEUEING_BLOCK_TYPES"]
+           "preempt_release", "raise_if_cut", "ON_PREEMPT_MODES", "LEAVE_OUTPUT", "QUEUEING_BLOCK_TYPES"]
 
 # The blocks that queue for a resource, and so carry the queue behaviours.
 # Kept as a literal: blocks import this module, so it cannot import the block
@@ -183,6 +185,35 @@ def preempt_release(block, entity, target_name) -> None:
     release(block, entity, target_name)
 
 
+def _note_cut(entity, requests, interrupt) -> None:
+    """#2020: an interrupt that reached a job at its seize. When one of its *requests* was granted
+    and has lost its unit again, the job was preempted in the instant of its grant, before its
+    process resumed: noted on the entity for `raise_if_cut`. Any other is a second interrupt of
+    the hold it has already given back (two preemptions of one group job in one instant), which
+    says nothing about this seize."""
+    if any(r.triggered and r not in r.resource.users for r in requests):
+        entity._cut = interrupt.cause
+
+
+def raise_if_cut(entity) -> None:
+    """Called first inside a service's own `try`: a job preempted in the instant of its grant
+    (#2020) is interrupted here, so it takes the way of a job preempted just after it started."""
+    if "_cut" in entity.__dict__:
+        raise simpy.Interrupt(entity.__dict__.pop("_cut"))
+
+
+def _granted_whole(entity, requests):
+    """Generator: wait for every one of *requests*, a preemption in the grant's instant noted
+    (#2020) rather than raised, so the seize is recorded before the unit is given back."""
+    for request in requests:
+        while True:
+            try:
+                yield request
+                break
+            except simpy.Interrupt as interrupt:
+                _note_cut(entity, requests, interrupt)
+
+
 def acquire(block, entity, target_name, quantity=1, priority=0, *,
             patience=None, preempt=False, resumed=False, member=None, held_since=None):
     """Generator: hold *quantity* units of the resource or set *target_name*.
@@ -267,11 +298,20 @@ def acquire(block, entity, target_name, quantity=1, priority=0, *,
         if patience is None:
             # Waited for here, not in `_wait`: the usual seize has no patience
             # and does not need a second generator to yield through.
-            for request in requests:
-                yield request
+            try:
+                for request in requests:
+                    yield request
+            except simpy.Interrupt as interrupt:
+                _note_cut(entity, requests, interrupt)
+                yield from _granted_whole(entity, requests)
             granted = True
         else:
-            granted = yield from _wait(block, target, requests, patience, until)
+            try:
+                granted = yield from _wait(block, target, requests, patience, until)
+            except simpy.Interrupt as interrupt:    # only a granted job is preempted
+                _note_cut(entity, requests, interrupt)
+                yield from _granted_whole(entity, requests)
+                granted = True
     if block.ctx.entity_waits:      # D1232: a granted or a given-up wait is queue time alike
         entity._total_wait = (getattr(entity, "_total_wait", 0.0) + block.env.now
                               - (asked if since is None else since))
@@ -344,7 +384,11 @@ def acquire_plain(block, entity, target_name, resource, priority):
         entity._queued = next(ctx.queue_seq)      # #349
         entity._asked = asked                     # D383
     request = resource.request_plain(priority)
-    yield request
+    try:
+        yield request
+    except simpy.Interrupt as interrupt:
+        _note_cut(entity, [request], interrupt)
+        yield from _granted_whole(entity, [request])
     now = env._now
     if ctx.entity_waits:      # D1232
         entity._total_wait = getattr(entity, "_total_wait", 0.0) + now - asked

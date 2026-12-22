@@ -39,6 +39,7 @@ A CREATE block with `population` set gives each entity an agent. A SEND block or
 | `let` | object |  |  |  | Tick-local values, {name: expression}, evaluated in order once per agent per tick before on_tick; read as a bare name by on_tick and the tick transitions. |
 | `on_tick` | list of agent action |  |  |  | Actions every agent runs at each tick, before its tick transitions. |
 | `python` | string |  |  |  | Def statements only; {python: &lt;fn&gt;} actions call fn(agent, api). Parsed at validation, never run there; a run needs the caller's consent (NAGASIM_ALLOW_AGENT_PYTHON=1). |
+| `look_3d` | agent look 3d |  |  |  | How the 3D view draws the type's agents: a mesh, an altitude, a scale, its own or the state's colours, and per-state overrides and effects. Display only. |
 
 A field of a nested object is described in the JSON Schema (`naga schema`).
 

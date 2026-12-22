@@ -8,7 +8,9 @@ import json
 from pathlib import Path
 
 from nagasim.core import itemlogic, queuerow, sd, stations, submodels
+from nagasim.core.attribute_checks import attribute_problems
 from nagasim.core.block_registry import BLOCK_REGISTRY
+from nagasim.core.calendar import run_horizon
 from nagasim.core.conveyor_checks import static_checks
 from nagasim.core.orders import ORDERS_MODE
 from nagasim.core.problems import Problem, problem
@@ -153,7 +155,23 @@ def validate_model_structured(layout: dict) -> list[Problem]:
     """Every problem a saved model can have, as coded Problems (ROADMAP 3.1
     item 1). `validate_model` is a thin formatter over this, so the strings
     every existing caller reads are unchanged."""
-    return _prepare_structured(layout)[1]
+    flat, problems = _prepare_structured(layout)
+    if not fatal_problems(problems):    # what only the run would refuse, on a model that can run
+        problems = problems + attribute_problems(flat)
+    return problems
+
+
+def run_length_problems(layout: dict) -> list[Problem]:
+    """#2501: a model that never ends on its own, with no run length; for a model without errors.
+    A warning, not an error: a run may be given its length (`naga run --run-length`). Said by
+    `naga validate` only: the editor asks for the length at Run, and the `validate_model` tool
+    answers `requires_run_length`."""
+    if (run_horizon(layout) or 0) > 0 or not requires_run_length(layout):
+        return []
+    return [problem("W_NO_RUN_LENGTH", "the model never ends on its own and has no run length, so "
+                    "a run must be given one", "/simulation/time_limit",
+                    hint="set simulation.time_limit; arrivals that stop on a schedule still count "
+                         "as endless", fields={"case": "none"})]
 
 
 def read_layout(path_or_dict) -> dict:

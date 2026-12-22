@@ -393,11 +393,9 @@ def _floor_pieces(document, places: dict, links: list, units, notes: list) -> di
 
     A typed, placed CONVEYOR with a `length` and no path or nodes is drawn by its type's kit
     too (D1595), though it is no floor piece (#2035): its place is its centre, as the engine's
-    robot picks read it (`moves.places_of`), so its run starts half its length back, and its
-    entry is marked `centred`. Its `intercept` diverts are where a robot picks, so they draw no
-    divert module."""
-    import math
-
+    robot picks read it (`moves.places_of`), so its run starts half its length back
+    (`belt_geometry`), and its entry is marked `centred`. Its `intercept` diverts are where a
+    robot picks, so they draw no divert module."""
     from nagasim.core import conveyor_look
     from nagasim.core.blocks.conveyor import belt_geometry, length_factor
     from nagasim.core.blocks.transfer_piece import SPEC as TRANSFER
@@ -435,8 +433,6 @@ def _floor_pieces(document, places: dict, links: list, units, notes: list) -> di
             if centred:
                 if not segments:
                     continue
-                half, h = segments[0].length / 2.0, math.radians(start.heading)
-                start = start._replace(x=start.x - half * math.cos(h), y=start.y - half * math.sin(h))
                 diverts = [d for d in diverts if not (isinstance(d, dict) and d.get("intercept") is True)]
             kind = kind_of(name)
             # The type as the kit reads it (trimmed, lower case), so the look is that type's.

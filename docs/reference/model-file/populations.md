@@ -28,8 +28,9 @@ A CREATE block with `population` set gives each entity an agent. A SEND block or
 | `name` | string | yes |  |  | The population's name. |
 | `description` | string |  |  |  | What the population stands for; the run does not read it. |
 | `type` | string | yes |  |  | The agent type its agents follow. |
-| `count` | integer or object | yes | `0` | count | How many agents start: a number, or the rows of a table. |
-| `max_count` | integer |  |  | count | The most agents alive at once when spawn actions add some (&gt;= count); default count. |
+| `count` | integer or object |  | `0` | count | How many agents start: a number, or the rows of a table. |
+| `count_variable` | string |  |  |  | A model variable that sets the population's size, instead of count: its initial value at run start, then every time it is written (a slider, an ASSIGN, an action) the population grows by new agents in their initial state or shrinks, newest agents first. Whole number &gt;= 0; above max_count it is held there, with a warning. |
+| `max_count` | integer |  |  | count | The most agents alive at once when spawn actions add some (&gt;= count); default count (1000 or the initial size, whichever is larger, with count_variable). |
 | `tick` | agent tick |  |  |  | A fixed-step schedule, ticks at phase + k * dt (k an integer, strictly after the run start). synchronous: every agent reads the tick-start state (on_tick for all, then tick transitions for all); random: a fresh permutation per tick; sequential: index order. A population's keys override its type's. |
 | `network` | object |  |  |  | The initial links between this population's agents, drawn at run start from its own network stream. random: G(n, p) (p, or mean_degree = p (n - 1)); small_world: Watts-Strogatz ring of k neighbours, each link rewired with probability beta; scale_free: Barabasi-Albert, m links per new agent; table: a model table's "from"/"to" columns (agent indices); none: no initial links. |
 | `color_by` | string |  |  |  | A declared categorical attribute; playback colours the population's tokens by its current category instead of by state (2D and 3D). |

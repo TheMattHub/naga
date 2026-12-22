@@ -40,7 +40,7 @@ from nagasim.core.quantities import field_factor, param, scaled
 from nagasim.core.seizing import (ON_PREEMPT_MODES, QueueBehaviour, _accrue_busy_cost,
                                   _accrue_usage_cost, acquire, acquire_plain, acquire_together,
                                   acquire_worker, balks, leave, patience_of, plain_target,
-                                  preempt_release, release)
+                                  preempt_release, raise_if_cut, release)
 from nagasim.core.seizing import log as _seize_log
 from nagasim.core.stats import TimeWeighted
 
@@ -295,6 +295,7 @@ class Process(QueueBehaviour, BaseProcess):
             entity._station = station
             _work(entity, True, self.env._now)
         try:
+            raise_if_cut(entity)        # #2020: preempted in the instant of its grant
             # Inside the try since DEVLOG #105: a preemption landing during
             # the CHANGEOVER used to escape as an uncaught simpy.Interrupt
             # and crash the whole run. Since PHASE4 T7 the setup phase obeys
@@ -383,6 +384,7 @@ class Process(QueueBehaviour, BaseProcess):
             _work(entity, True, self.env._now)
             started = None
             try:
+                raise_if_cut(entity)
                 if self.setup or self.setup_cost:
                     yield from self._changeover(entity)
                 started = self.env._now
@@ -528,7 +530,11 @@ class Process(QueueBehaviour, BaseProcess):
             entity._queued = next(ctx.queue_seq)      # #349
             entity._asked = asked                     # D383
         request = resource.request_plain(self.priority)
-        yield request
+        try:
+            yield request
+        except simpy.Interrupt as interrupt:        # #2020: preempted in the instant of its grant
+            entity._cut = interrupt.cause
+            yield request                           # its grant is booked, then it goes on below
         now = env._now
         if ctx.entity_waits:      # D1232
             entity._total_wait = getattr(entity, "_total_wait", 0.0) + now - asked
@@ -547,7 +553,9 @@ class Process(QueueBehaviour, BaseProcess):
         active = self._active_entity
         active.append(entity)
         service = self.sample_duration(self.delay, entity)
+        started = None
         try:
+            raise_if_cut(entity)
             started = env._now
             entity._ends = started + service        # D235: what a state reads
             yield env.timeout(service)

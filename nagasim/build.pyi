@@ -1689,6 +1689,7 @@ class Model(Level):
         timeseries_points: int | None = ...,
         timeseries_interval: float | None = ...,
         timeseries_counts: list[Any] = ...,
+        agents: dict[str, Any] = ...,
         sd: dict[str, Any] = ...,
         calendar: dict[str, Any] = ...,
         network: None | dict[str, Any] = ...,
@@ -1730,6 +1731,7 @@ class Model(Level):
         timeseries_points: How many samples the time-series OUTPUT sampler takes over a time-limited run (default 200).
         timeseries_interval: Fixed sampling interval for a draining run, which has no horizon to divide.
         timeseries_counts: Blocks whose departures the sampler counts, as the series block/<name>/out (flattened names). What a twin compares a plant counter with; none by default.
+        agents: OPTIONAL agent recording: how many agents the player and the views draw.
         sd: OPTIONAL system-dynamics step grid. Absent, rates change only at events. Present, every rate reading LEVEL(), FRACTION() or TNOW is re-integrated at each multiple of "dt"; static rates and events inside a step stay exact.
         calendar: OPTIONAL real dates. Absent, the clock is a plain number and nothing changes. Present, model time 0 is "start" and weekday schedules, dated series and dated orders resolve against it.
         """
@@ -1876,7 +1878,7 @@ class Model(Level):
         resources: The resources that fail; each one fails and recovers on its own, drawing its own times.
         uptime
         downtime
-        accrue: What the uptime counts: clock time, or only the time the unit is in service (capacity 1).
+        accrue: What the uptime counts: clock time, or only the time the unit is in service (capacity 1). A unit that holds a finished part, or a part waiting for space, because the next space is full is not in service.
         interrupt: none: a job in service finishes first (WAIT). leave: the job in a PROCESS service ends at once and moves on with `failed` = the failure's name. hold: it keeps its units, waits for the repair and runs its whole service again.
         repair_by: A resource whose unit repairs: the one the job holds, else one seized at repair_priority.
         repair_fixed: Added to each drawn downtime, in its unit.
@@ -2493,6 +2495,7 @@ class Model(Level):
         let: dict[str, Any] = ...,
         on_tick: list[Any] = ...,
         python: str = ...,
+        look_3d: dict[str, Any] = ...,
     ) -> Any:
         """Add one entry to `agent_types` and return its name. Statecharts run for every agent of a population: parameters, states, transitions.
 
@@ -2510,6 +2513,7 @@ class Model(Level):
         let: Tick-local values, {name: expression}, evaluated in order once per agent per tick before on_tick; read as a bare name by on_tick and the tick transitions.
         on_tick: Actions every agent runs at each tick, before its tick transitions.
         python: Def statements only; {python: <fn>} actions call fn(agent, api). Parsed at validation, never run there; a run needs the caller's consent (NAGASIM_ALLOW_AGENT_PYTHON=1).
+        look_3d: How the 3D view draws the type's agents: a mesh, an altitude, a scale, its own or the state's colours, and per-state overrides and effects. Display only.
         """
 
     def add_population(
@@ -2519,6 +2523,7 @@ class Model(Level):
         description: str = ...,
         type: str = ...,
         count: int | dict[str, Any] = ...,
+        count_variable: str = ...,
         max_count: int = ...,
         tick: dict[str, Any] = ...,
         network: dict[str, Any] = ...,
@@ -2533,7 +2538,8 @@ class Model(Level):
         description: What the population stands for; the run does not read it.
         type: The agent type its agents follow.
         count: How many agents start: a number, or the rows of a table.
-        max_count: The most agents alive at once when spawn actions add some (>= count); default count.
+        count_variable: A model variable that sets the population's size, instead of count: its initial value at run start, then every time it is written (a slider, an ASSIGN, an action) the population grows by new agents in their initial state or shrinks, newest agents first. Whole number >= 0; above max_count it is held there, with a warning.
+        max_count: The most agents alive at once when spawn actions add some (>= count); default count (1000 or the initial size, whichever is larger, with count_variable).
         tick
         network: The initial links between this population's agents, drawn at run start from its own network stream. random: G(n, p) (p, or mean_degree = p (n - 1)); small_world: Watts-Strogatz ring of k neighbours, each link rewired with probability beta; scale_free: Barabasi-Albert, m links per new agent; table: a model table's "from"/"to" columns (agent indices); none: no initial links.
         color_by: A declared categorical attribute; playback colours the population's tokens by its current category instead of by state (2D and 3D).

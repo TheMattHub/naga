@@ -4,9 +4,48 @@ This page gives the major changes of each minor release, newest first: what you 
 that you could not before, and what changes when you upgrade. Small fixes and details are left
 out on purpose. Every change, fixes included, is in the [release notes](changelog.md).
 
-## 0.24: runs in 3D, warehouses and test plants
+## 0.25: agents in the 3D file, and mistakes found before the run
 
 <!-- --8<-- [start:latest] -->
+- **Agents in the animated 3D file.** The `.glb` of a run now holds the agents too, each at its
+  place and heading, and shows a state change as it happens. An agent type's `look_3d` names a
+  mesh, an altitude, a scale and an effect such as fire for each state; the engine alone draws a
+  cube in the colour of the state. A run records up to 2000 agents of a population, spread over
+  all of it, where it used to record the first 200.
+- **Fleets that change size.** A population can take its size from a model variable through
+  `count_variable`, and grows or shrinks whenever the variable is written. A dashboard `button`
+  adds a step to a variable at each press, so a live run can add a drone at a time.
+- **Mistakes found earlier.** `naga validate` warns when a model has no end and no run length, and
+  every check warns when an expression reads an entity attribute that nothing sets. Before, only
+  the run stopped on them.
+- **More in the summary.** `naga run` prints the statistics the model records and the average wait
+  for each resource, and `--json` carries both. `naga skill` prints the study guide itself, below
+  the folder it is in.
+- **Before you upgrade.** Some models give different numbers, because faults were corrected: belts
+  with merge priority "merge" or with mixed item lengths at a merge, zoned belts with a divert
+  and an eye, jobs preempted in the instant they get their resource, and `accrue: "busy"` failures
+  on a machine that a full buffer can hold. An agent now also reads its own writes within one
+  firing. The bundled models give the same numbers, and the model schema stays 34.
+
+```python
+from nagasim.core.session import SimSession
+
+# A fleet of three whose size follows the variable `fleet`.
+model = {"simulation": {"time_limit": 100},
+         "variables": [{"name": "fleet", "initial": 3}],
+         "agent_types": [{"name": "Drone", "initial_state": "Idle", "states": [{"name": "Idle"}]}],
+         "populations": [{"name": "Drones", "type": "Drone", "count_variable": "fleet"}],
+         "blocks": [], "links": []}
+session = SimSession(model, seed=1)
+session.advance(to=50)
+session.set_variable("fleet", 5)      # two more from here on
+results = session.finish()
+print(results["agent_summary"])
+```
+<!-- --8<-- [end:latest] -->
+
+## 0.24: runs in 3D, warehouses and test plants
+
 - **A run as an animated 3D file.** `naga run MODEL --export gltf:PATH` writes the recorded run
   as one `.glb` that any glTF viewer plays, and the `study_animation` tool writes one beside its
   GIF. The file also holds the run's clock, its WIP and counts, and each block's state, so a
@@ -46,8 +85,6 @@ for rule in pickroute.RULES:
     by_class = pickroute.mean_distance(4, rule, 3, 10, 10, 4, fast_slots=0.2, fast_lines=0.8)
     print(f"{rule:12} {spread:5.1f} m  {by_class:5.1f} m")
 ```
-<!-- --8<-- [end:latest] -->
-
 ## 0.23: compare policies, pick lines and vehicle room
 
 - **Compare policies.** A policy is a scenario: `naga scenarios --policies MODULE[:NAME]

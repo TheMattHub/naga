@@ -402,3 +402,27 @@ def test_the_writer_never_names_a_trace_event():
              if re.search(rf"\b{kind}\b", source)]
     assert named == []
     assert ".kind" not in source
+
+
+def test_a_frame_shares_its_agent_budget_and_names_a_thinned_population():
+    """D2143: past the frame's budget a small population is drawn whole and the large ones share
+    the rest, the same agents from frame to frame; a thinned population gets [pop, drawn, total],
+    its total the run's own live count (#2381), or what was recorded where that is everyone."""
+    agents = {("Scouts", i): (0, 0, "Patrol", None) for i in range(10)}
+    agents.update({("Trees", i): (0, 0, "Healthy", None) for i in range(1600)})
+    agents.update({("Water", i): (0, 0, "Ready", None) for i in range(10)})
+    kept = tape._shared(agents, 250)
+    counts = {pop: sum(1 for (p, _), _row in kept if p == pop) for pop in ("Scouts", "Trees", "Water")}
+    assert counts == {"Scouts": 10, "Trees": 230, "Water": 10}
+    assert tape._shared(dict(reversed(list(agents.items()))), 250) == kept       # stable
+    trees = sorted(i for (p, i), _row in kept if p == "Trees")
+    assert len({i // 40 for i in trees}) == 40          # every row of a 40-wide grid, not the first ones
+    writer = tape.TapeWriter({"blocks": [], "links": [], "populations": [
+        {"name": "Trees", "type": "Tree", "count": 1600}], "simulation": {"agents": {"trace_agents": 200}}},
+        "layout")
+    recorded = {("Trees", i): row for (pop, i), row in agents.items() if pop == "Trees" and i < 200}
+    writer._pops.index("Trees")
+    drawn = sorted(recorded.items())[:150]
+    assert writer._thinned(recorded, drawn, {"Trees": 1600}) == [[0, 150, 1600]]
+    assert writer._thinned(recorded, drawn, {}) == [[0, 150, 200]]
+    assert writer._thinned(dict(drawn), drawn, {}) == []

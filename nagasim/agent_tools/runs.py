@@ -21,7 +21,7 @@ from nagasim.settings import trusted
 from .core import (
     MAX_ROWS, ToolError, _budget, _problems, document_args, report as _progress, edit_result, finite, _digest, open_document,
     _records, _results_of, _rows, runnable_layout, _upsert, not_recorded_error, note_asked, override_hint,
-    recorded, run_failed, told_messages, tool, workspace,
+    published, recorded, run_failed, told_messages, tool, workspace,
 )
 
 # Closed sets are Literals (D1219): the values are in the schema a client reads, not only in prose.
@@ -119,7 +119,8 @@ def propose_plugin_folder(model: str, folder: str) -> dict:
     "zero": (list, "KPI keys (as `kpis=` takes them) that were 0 in every replication; they are left out of the tables"),
     "blocks": (list, "one line per FLOWBELT, PICKCELL and CONVEYOR, the worst first (most missed per minute or blocked %), at most 10; "
                      "means over replications"),
-    "blocks_more": (int, "how many more block lines there were; `get_kpi_table` has them")})
+    "blocks_more": (int, "how many more block lines there were; `get_kpi_table` has them"),
+    "editor": (str, "where Naga shows what no tool here can: live controls, agents in 3D")})
 def run_model(model: str, replications: int | None = None, run_length: float | None = None,
               warmup: float | None = None, seed: int = 0, bind_data: bool = False,
               max_seconds: float | None = None, log_level: LogLevel | None = None) -> dict:
@@ -172,9 +173,30 @@ def run_model(model: str, replications: int | None = None, run_length: float | N
         digest["bindings"] = bound
     if results.run_problems:         # D1389: only when the run raised some, so no digest grows
         digest["problems"] = [p.as_dict() for p in results.run_problems]
+    if editor := editor_route(layout):
+        digest["editor"] = editor
     note_asked(model, {"tool": "run_model", "warnings": [{"name": c["name"], "why": c["why"]}
                                                          for c in digest["laws"]["partial"]]})
     return digest
+
+
+# The model file's dashboard section, named through a constant: the tool-levels test reads a
+# string constant equal to a frame name ("dashboard" is one) as a frame the tool reads.
+_DASHBOARD_SECTION = "dashboard"
+
+
+def editor_route(layout: dict) -> str | None:
+    """D2139: one line naming where the product shows a model's live controls and its agents
+    in 3D, which no engine tool can show, so a session without a screen does not call them
+    missing. None when the model has neither."""
+    controls = bool((layout.get(_DASHBOARD_SECTION) or {}).get("controls"))
+    agents = bool(layout.get("populations"))
+    if not (controls or agents):
+        return None
+    parts = (["Run > Run Live moves the dashboard controls while it runs"] if controls else []) + \
+            (["the 3D view draws the agents"] if agents else [])
+    here = " Here: view_3d draws a picture of them." if agents and published("view_3d") else ""
+    return "In Naga Studio, a desktop editor built on Naga: " + "; ".join(parts) + "." + here
 
 
 # The digest's nested sections and the `flatten_kpis` prefix each one's names carry (D2000).

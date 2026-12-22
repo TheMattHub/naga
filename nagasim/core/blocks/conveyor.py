@@ -187,7 +187,7 @@ _ARRIVED = frozenset(("dwell", "wait", "blocked", "stop", "handover", "divert", 
 from nagasim.core.blocks._belt_points import (  # noqa: E402,F401 (R37: moved, still importable here)
     _EPS, _BOUND_MARGIN, _DEFAULT_CELL, DivertSpec, _divert_params, _Stop, _Divert, _MeetPoint,
     _Eye, _Merge, _MergeEntry, _Left, _Section, _CellSection, _CellSpace, zone_hold_delay,
-    write_exposed, _stage_reach, _stage_x)
+    write_exposed, _stage_reach, _stage_x, _GiveWay, give_way_places)
 
 
 class Conveyor(BaseProcess):
@@ -564,6 +564,7 @@ class Conveyor(BaseProcess):
                                and eyes_blocked(self._zone_count, self._diverts))
         self._points = sorted([*self._stops, *self._diverts, *self._merges, *self._eye_points,
                                *self._meets, *ghosts], key=lambda p: p.at)
+        self._build_give_ways()
         # The gap behind the part that last left a point or the end (D1355): until one has,
         # it is read with a `left` of -inf or a state's, so the cell, as before.
         for point in self._points:
@@ -597,6 +598,48 @@ class Conveyor(BaseProcess):
             section = _CellSection if self.type else _Section
             self._sections = [section(self.env, b - a, self.cell_length, self.speed)
                               for a, b in zip(ends, ends[1:])]
+
+    def _build_give_ways(self) -> None:
+        """D2153: the places where a main part gives way to a part waiting at a merge with
+        priority "merge" (`give_way_places`): a point of its own, or on the stop, divert or eye
+        already there. None at another merge's point: the main part is then in the merging
+        part's place and passes first. A one-load piece needs none."""
+        lengths = {self.cell_length}
+        if self.type:
+            types = self.ctx.entity_manager.all()
+            lengths = {self.cells_of(_OfType(name)) * self.cell_length for name in types} or lengths
+        self._claim_occ = min(lengths)      # #2395: where a main part claims a merge, `_pass_merge`
+        merges = {m.index: m for m in self._merges if m.priority == "merge"}
+        if not merges or self.one_load:
+            return
+        for place, index, length in give_way_places(
+                [p.at for p in self._points], [(m.index, m.at) for m in merges.values()], lengths):
+            at = next((p for p in reversed(self._points) if abs(p.at - place) <= _EPS), None)
+            if isinstance(at, _Merge):
+                continue
+            if at is None:
+                at = _GiveWay(-1, place)
+                self._points.append(at)
+                self._points.sort(key=lambda p: p.at)
+            at.gives.append((merges[index], length))
+
+    def _gives_way(self, entity, point, entered_at, blocked=None):
+        """Generator, D2153: a main part done at *point* stands there while a part waits at that
+        merge and the longer of the two has that length (as at the merge's own place,
+        `_pass_merge`)."""
+        while True:
+            merge = next((m for m, length in point.gives
+                          if m.waiting and abs(max(m.joiner_occ, self._occ(entity)) - length) <= _EPS), None)
+            if merge is None:
+                break
+            self._at(entity, "packed", point.at)
+            # done at the point: a state puts it back there, then it looks again
+            entity._belt = ("blocked", None, entered_at, point.slot)
+            if blocked is not None:
+                blocked.set(1.0, self.env.now)
+            yield merge.joined
+        if blocked is not None:
+            blocked.set(0.0, self.env.now)
 
     def _build_reverse(self) -> None:
         """D1368: a reversible belt has no points, zones or release rule (two-way lines are
@@ -1246,8 +1289,8 @@ class Conveyor(BaseProcess):
         due, by, lengths = now, None, 0.0
         # A2 task 2: the walk also stops at a part that once arrived (`rec[11]`) at least
         # `_BOUND_MARGIN` past *z*: its nose is no nearer since, so, as at the break below, the
-        # parts beyond it are past their terms now. Not on a belt with merges, where a merging
-        # part can still land on a part (#2012, #2016 with priority "merge")
+        # parts beyond it are past their terms now. Not on a belt with merges, where a part
+        # lands between two others
         bounded = not self._merges
         # speed review D: the walk steps over a leaf of the index (a run of parts next to each
         # other in belt order) when the index shows each of its terms plainly holds, the
@@ -1527,7 +1570,8 @@ class Conveyor(BaseProcess):
             # #2014: boarding puts the front at the entry: the last part on is its length on
             due = self._late(math.inf, 0.0)
             if due is not False:
-                entity._belt = ("entry", None, None, None)
+                # #2396: its place and its slot are its own; no time: the slot has come due
+                entity._belt = ("slot", None, None, None)
                 yield from self._behind(math.inf, 0.0, False, due)
         self._check_entry(entity)
         accept(entity)                              # on the belt: the machine is free
@@ -1674,6 +1718,8 @@ class Conveyor(BaseProcess):
                 yield from self._divert(entity, point, cell, entered_at, section, clear,
                                         resume if stage == "push" else None)
                 return None, True
+            if point.gives:
+                yield from self._gives_way(entity, point, entered_at)
             section = yield from self._room_ahead(entity, point, section, None, entered_at,
                                                   request)
             point.left, point.occ = self.env.now, self._occ(entity)
@@ -1714,6 +1760,8 @@ class Conveyor(BaseProcess):
             yield from self._wait_until(entity, "dwell", resume["until"], entered_at, slot, at)
         if stage != "blocked" and stop.resource:
             release(self, entity, stop.resource)
+        if stop.gives:
+            yield from self._gives_way(entity, stop, entered_at, stop.blocked)
         section = yield from self._room_ahead(entity, stop, section, stop.blocked, entered_at,
                                               request)
         stop.busy.set(0.0, self.env.now)
@@ -2020,11 +2068,12 @@ class Conveyor(BaseProcess):
             return False
         # #2014: and the part it lands behind is its length past the point
         seq = self._join_seq(self._merge_ahead(merge))
-        if merge.priority != "merge" and self._in_the_way(merge, merge.at - merge.joiner_occ):
-            # #2016: nor may it land on the main part behind it, which `claims` sees only
-            # within a spacing of the point: from a point nearer than that, it has its nose
-            # in the merging part's place before it gets there. It passes first (priority
-            # "belt"), or leaves the belt by a divert; either wakes the merging part
+        if self._in_the_way(merge):
+            # #2016, #2012: nor may it land on the main part behind it, which `claims` sees only
+            # within its own length of the point: with a point nearer than that, or a longer
+            # merging part, its nose is in the merging part's place before it claims. It passes
+            # first, or leaves the belt by a divert; either wakes the merging part. (Priority
+            # "merge": a main part not yet that far gives way where the place starts, D2153)
             merge.behind = True
             return False
         late = self._late(seq, merge.at)
@@ -2044,16 +2093,17 @@ class Conveyor(BaseProcess):
                 return rec[8].id
         return -1
 
-    def _in_the_way(self, merge, back: float) -> bool:
+    def _in_the_way(self, merge) -> bool:
         """#2016: the main part right behind *merge*'s point (the front-most part not past it)
-        has its nose (the R63 clamp) past *back*, so a part landing there with its back at
-        *back* would land on it."""
+        has its nose (the R63 clamp) past where the waiting part's back would land, so it would
+        land on it, or is within its own length of the point, where the way is its own (D1355)."""
         order, slot = self._order, merge.slot
         k = next((i for i, rec in enumerate(order)
                   if getattr(rec[8], "_section", (slot,))[0] <= slot), None)
         if k is None:
             return False
         rec, now = order[k], self.env.now
+        back = merge.at - max(merge.joiner_occ, rec[0])
         x = _stage_x(rec, now)
         if x <= back + _EPS:
             return False
@@ -2106,6 +2156,8 @@ class Conveyor(BaseProcess):
         events = [merge.changed]
         if until is not None:
             events.append(timeout_at(self.env, until))
+        if merge.behind:                        # #2016, as `_join_wakeup`
+            events.append(self._reshaped_event())
         due, _lag = self._sections[merge.slot + 1].due_lag()
         if due is not None and not due.triggered:
             events.append(due)
@@ -2119,12 +2171,14 @@ class Conveyor(BaseProcess):
     def _pass_merge(self, entity, merge, at, section, entered_at=None, resume=None):
         """Generator: a main part goes past a merge (D854). It rides to a spacing before
         the point, keeps a spacing behind the part that passed last, gives way to a
-        merging part that may join (always, with priority "merge"), then claims the point
-        while its front is within a spacing of it, and passes. *resume*: the stage a state
-        put it back at (`claim`, `due`, `move`, `blocked` hold a claim `restore` counted)."""
+        merging part that may join (with priority "merge", to any that waits, unless it stands
+        in that part's place already, D2153), then claims the point while its front is within a
+        spacing of it, and passes. *resume*: the stage a state put it back at (`claim`, `due`, `move`, `blocked` hold a claim `restore` counted)."""
         slot = merge.slot
         # D1355: a main part claims the point within its own occupied length (the spacing)
-        pre = max(merge.at - self._occ(entity), at)
+        # (#2395: the shortest item's, the same place for all, so parts get there in belt order;
+        # the way before it, a longer part's own length, is kept free by `_in_the_way`)
+        pre = max(merge.at - self._claim_occ, at)
         stage = resume["stage"] if resume else "ride"
         if stage == "ride":
             if self.type and resume is None:
@@ -2153,7 +2207,9 @@ class Conveyor(BaseProcess):
             yield from self._wait_until(entity, "gap", resume["until"], entered_at, slot, pre)
         if stage in ("packed", "gap"):
             while True:
-                if merge.waiting and (merge.priority == "merge" or self._may_join(merge)):
+                longer = max(merge.joiner_occ, self._occ(entity))
+                if merge.waiting and (pre <= merge.at - longer + _EPS
+                                      if merge.priority == "merge" else self._may_join(merge)):
                     self._at(entity, "packed", pre)
                     entity._belt = ("packed", None, entered_at, slot)
                     yield merge.joined
@@ -3075,8 +3131,8 @@ SPEC = BlockSpec(
 
 def eyes_blocked(zones: int, diverts) -> bool:
     """D1390: an exposed belt writes its eyes' levels unless it has both zones and diverts:
-    there a part can reach a point through the part ahead standing in the zone chain (#2018),
-    so no stage gives its nose. D1379 on a zoned all-eye belt, the nose rule elsewhere."""
+    the nose rule is unproven there (until #2018 a part's stand in the zone chain was no stage
+    of it, so no stage gave its nose). D1379 on a zoned all-eye belt, the nose rule elsewhere."""
     return not (zones and diverts)
 
 
@@ -3126,7 +3182,9 @@ def belt_geometry(block: dict, units) -> tuple[Pose, list, list]:
     """A CONVEYOR block dict's floor geometry: (start pose, segments, diverts), with the
     segments' lengths and radii and the diverts' `at` in metres, the floor plan's unit. A belt
     with no `path` is one straight piece of its `length` (none when the length comes from
-    network nodes). *units* is the model's `ModelUnits` (`timeunits.units_of(simulation)`);
+    network nodes) through its floor place, its centre, as the robot picks and the 3D view read
+    it (D2154, `moves.places_of`); a path starts at the place. *units* is the model's
+    `ModelUnits` (`timeunits.units_of(simulation)`);
     a path `conveyor_path.parse_path` refuses raises its ValueError. One rule for the agent
     tools, the static checks and the editor."""
     params = block.get("params") or {}
@@ -3143,8 +3201,11 @@ def belt_geometry(block: dict, units) -> tuple[Pose, list, list]:
                if isinstance(d, dict) and isinstance(d.get("at"), (int, float))
                and not isinstance(d.get("at"), bool) else d
                for d in params.get("diverts") or []]
-    return (_start_pose(block.get("layout_position"), block.get("layout_rotation")),
-            segments, diverts)
+    start = _start_pose(block.get("layout_position"), block.get("layout_rotation"))
+    if segments and not params.get("path"):
+        half, h = segments[0].length / 2.0, math.radians(start.heading)
+        start = start._replace(x=start.x - half * math.cos(h), y=start.y - half * math.sin(h))
+    return start, segments, diverts
 
 
 def belt_ports(block: dict, units) -> list:

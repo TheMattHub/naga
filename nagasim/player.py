@@ -619,7 +619,8 @@ function frameAt(run, t) {
           }),
           r: a.r || [], kpi: a.k, lv: blendLevels(a.lv, b.lv, f),
           tok: blend(a.tok, b.tok, f, 1), veh: blend(a.veh, b.veh, f, 2),
-          ag: blend(a.ag, b.ag, f, 2), more: (a.tokx || 0) + (a.agx || 0), skipped: a.mvx || 0};
+          ag: blend(a.ag, b.ag, f, 2), agn: a.agn || [], more: (a.tokx || 0) + (a.agx || 0),
+          skipped: a.mvx || 0};
 }
 
 /* Where scene coordinates land on a canvas of w by h pixels: the middle of the box in
@@ -1547,6 +1548,14 @@ function boot() {
     var scene = run().scene, t = state.t, text = "";
     el("clock").textContent = clockTime(t, duration()) + " / " + clockTime(duration(), duration()) + " " + unit;
     if (frame.more) { text += tr("player.not_drawn", {n: frame.more}); }
+    /* D2143: a thinned population says how many it draws of how many there are, "200/1600". */
+    var thin = el("thin"), thinned = frame.agn || [];
+    if (thin) {
+      thin.hidden = !thinned.length;
+      thin.textContent = thinned.map(function (row) {
+        return (scene.pops.length > 1 ? scene.pops[row[0]].split("/").pop() + " " : "") + row[1] + "/" + row[2];
+      }).join(", ");
+    }
     if (frame.skipped) { text += tr("player.not_animated", {n: frame.skipped}); }
     el("clock").title = text;
     if (document.activeElement !== el("seek")) {
@@ -2045,7 +2054,7 @@ __HEAD__</head>
 <button id="back" type="button" aria-label="{{player.back}}">&lt;|</button>
 <button id="step" type="button" aria-label="{{player.step}}">|&gt;</button>
 <select id="speed" aria-label="{{player.speed}}"></select>
-<span id="clock"></span><span id="cut" class="cut" hidden></span>
+<span id="clock"></span><span id="cut" class="cut" hidden></span><span id="thin" class="cut" hidden></span>
 </div>
 <button id="theme" type="button" aria-label="{{theme.aria}}">{{theme_auto}}</button>
 </header>

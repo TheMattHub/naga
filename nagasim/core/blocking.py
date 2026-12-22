@@ -170,6 +170,12 @@ class Space:
         self.full.set(0.0 if self.has_room() else 1.0, self.env.now)
 
     @property
+    def taken(self) -> bool:
+        """Every place is asked for: a part that asks now waits, also in the instant places
+        were asked for but not yet counted in `content`."""
+        return self._pool is None or self._pool.count >= self.capacity
+
+    @property
     def waiting(self) -> int:
         """Entities queued for a place -- upstream that is not itself blocking."""
         return len(self._pool.queue) if self._pool is not None else 0
@@ -251,11 +257,13 @@ def hold_until_accepted(block, entity, index: int = 0, forward: bool = True):
     if token.triggered:
         return
     block.blocked.add(1, block.env.now)
+    _mark_held(block, entity, True)
     _emit_blocked(block, 1)
     _notify_bottleneck_blocked(block)
     check_deadlock(block)
     yield token
     block.blocked.add(-1, block.env.now)
+    _mark_held(block, entity, False)
     _emit_blocked(block, 0)
     _notify_bottleneck_blocked(block)
 
@@ -273,11 +281,13 @@ def reserve(block, entity):
     request = space._pool.request()
     if not request.triggered:          # SimPy grants a free place synchronously
         block.blocked.add(1, block.env.now)
+        _mark_held(block, entity, True)
         _emit_blocked(block, 1)
         _notify_bottleneck_blocked(block)
         check_deadlock(block)
         yield request
         block.blocked.add(-1, block.env.now)
+        _mark_held(block, entity, False)
         _emit_blocked(block, 0)
         _notify_bottleneck_blocked(block)
     space._granted()
@@ -305,6 +315,20 @@ def resource_name_of(block) -> str:
     the name, SEIZE and RELEASE the resolved object)."""
     return (getattr(block, "target_name", "")
             or getattr(getattr(block, "resource", None), "name", "") or "")
+
+
+def _mark_held(block, entity, held: bool) -> None:
+    """Note that a full space holds *entity* (or no longer does) and wake the failures that count
+    working time on a unit it has (`resource_manager._busy_wait`). Their key is their own, so no
+    HOLD condition wakes with them."""
+    ctx = block.ctx
+    if held:
+        ctx.held_blocked[entity.id] = entity
+    else:
+        ctx.held_blocked.pop(entity.id, None)
+    if ctx.watched:
+        for info in (entity.__dict__.get("req_params") or {}).values():
+            ctx.touch(("work", getattr(info.get("resource"), "name", "")))
 
 
 def _emit_blocked(block, value: int) -> None:

@@ -1928,6 +1928,10 @@
           "description": "how many more block lines there were; `get_kpi_table` has them",
           "type": "integer"
         },
+        "editor": {
+          "description": "where Naga shows what no tool here can: live controls, agents in 3D",
+          "type": "string"
+        },
         "entities": {
           "type": "object"
         },

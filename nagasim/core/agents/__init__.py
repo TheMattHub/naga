@@ -93,7 +93,7 @@ r[, state])` / `NEAREST(pop[, state])` read `self`'s position and a
 most once per distinct instant (a one-slot cache: repeat queries at the same t
 reuse it). Trace: `agent_state` (every firing, `_take`) and `agent_moved`
 (every placement and `move_to`) are emitted only for `index <
-simulation.agents.trace_agents` (default 200, D75-style budget); 2D/3D
+simulation.agents.trace_agents` (default 2000, D75-style budget, spread past it: D2143); 2D/3D
 playback read them through `Timeline.state_at()["agents"]`.
 
 BIRTHS AND DEATHS (PHASE6 C5, D98). The columns are a CAPACITY: slot i is
@@ -231,11 +231,12 @@ from nagasim.core.agents.python import (PYTHON_CONSENT, AgentApi, AgentView, Pyt
 from nagasim.core.agents.runtime import AgentRef, AgentSystem, _Population, build_agent_system
 from nagasim.core.agents.space import _Links
 from nagasim.core.agents.validation import (bad_aggregates, entered_blocks, literal_problems,
-                                            rewrite_state_literal, rewrite_state_references,
+                                            rewrite_own_state, rewrite_state_literal,
+                                            rewrite_state_references,
                                             target_problems, validate_structured)
 
 __all__ = ["AgentType", "Attribute", "State", "Transition", "Action", "Population", "Space",
            "Tick", "AgentRef", "add", "TRIGGERS", "ACTIVATIONS", "MAX_FIRINGS_PER_INSTANT", "AgentSystem", "build_agent_system",
            "rate_parts", "timing", "validate_structured", "bad_aggregates", "compile_target",
-           "target_problems", "literal_problems", "rewrite_state_literal", "rewrite_state_references",
+           "target_problems", "literal_problems", "rewrite_own_state", "rewrite_state_literal", "rewrite_state_references",
            "vectorise", "Network", "NETWORK_KINDS"]

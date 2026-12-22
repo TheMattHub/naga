@@ -1628,6 +1628,25 @@ class ModelDocument:
         self.dirty = True
         self._notify("simulation", **kwargs)
 
+    def replace_settings(self, section: str, value: dict | None, *, label: str | None = None) -> None:
+        """Write the whole `simulation` or `dispatch` section, one undo step (D2252): a form gives
+        back every key, and a key it left out is removed, which `set_simulation` cannot do.
+        None clears `dispatch`."""
+        if section not in ("simulation", "dispatch"):
+            raise ValueError(f"replace_settings writes simulation or dispatch, not {section!r}")
+        value = copy.deepcopy(value)
+        if section == "simulation":
+            value = value or {}
+        if value == getattr(self, section):
+            return
+        self._push_undo(label or f"Edit {'run settings' if section == 'simulation' else section}")
+        setattr(self, section, value)
+        self.dirty = True
+        if section == "simulation":
+            self._notify("simulation", **value)
+        else:
+            self._notify("tables", table=section)
+
     def set_model_units(self, *, time_unit: str | None = None, length_unit: str | None = None,
                         currency: str | None = None) -> list[str]:
         """Model settings (D160), one undo step. Every unit a field leaves
@@ -1938,6 +1957,28 @@ class ModelDocument:
             return
         self._push_undo(f"Edit {name} parameters")
         meta["parameters"] = copy.deepcopy(parameters)
+        self.dirty = True
+        self._notify("submodels", action="parameters", name=name)
+
+    def definition_settings(self, name: str) -> dict:
+        """What a definition holds beside its drawing: its parameters, `scoped`, `repeat`, `extends`
+        and `remove`, each only when it is set."""
+        meta = self.submodels.get(name, {})
+        return {k: copy.deepcopy(meta[k]) for k in ("parameters", "scoped", *_INHERIT_KEYS) if meta.get(k)}
+
+    def set_definition_settings(self, name: str, settings: dict) -> None:
+        """Replace all of `definition_settings` (a key left out is removed): one undo step."""
+        meta = self.submodels.get(name)
+        if meta is None:
+            raise ValueError(f"unknown submodel definition: {name}")
+        if self.definition_settings(name) == settings:
+            return
+        self._push_undo(f"Edit {name} settings")
+        for key in ("parameters", "scoped", *_INHERIT_KEYS):
+            meta.pop(key, None)
+            if settings.get(key):
+                meta[key] = copy.deepcopy(settings[key])
+        meta.setdefault("parameters", [])
         self.dirty = True
         self._notify("submodels", action="parameters", name=name)
 

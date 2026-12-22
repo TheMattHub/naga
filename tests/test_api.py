@@ -366,7 +366,7 @@ def test_interval_and_json_keys_agree(capsys):
     assert api.main([path, *argv, "--json"]) == 0
     rows = json.loads(capsys.readouterr().out)["kpis"]
     results = api.run_model(path, replications=4, run_length=300)
-    assert rows and all(r["key"].startswith("system/") for r in rows)
+    assert rows and all(r["key"].startswith(("system/", "resource/")) for r in rows)
     row = rows[0]
     got = results.interval(row["key"])
     assert (got.mean, got.half_width, got.n) == (row["mean"], row["ci95"], row["n"])

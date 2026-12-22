@@ -15,6 +15,7 @@ Given a recorded trace, the exporter's writer writes the run's animated file ins
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
 import math
 from pathlib import Path
@@ -23,11 +24,11 @@ import numpy as np
 
 from nagasim.core.document import ModelDocument
 from nagasim.scene.glb import parse_glb, read_glb, write_glb
-from nagasim.scene.gather import editor_rows
+from nagasim.scene.gather import editor_rows, scene_inputs
 from nagasim.scene.provider import provider
 
 __all__ = ["write_scene", "scene_nodes", "credit_note", "linear_rgb", "linear_rgba", "floor_box", "quad_face",
-           "kit_part_mesh", "FLOOR_MATERIAL"]
+           "kit_part_mesh", "agents_floor", "FLOOR_MATERIAL"]
 
 log = logging.getLogger(__name__)
 
@@ -239,7 +240,8 @@ def scene_nodes(scene, blobs: dict) -> tuple[list[dict], list[list[tuple]], list
     x0, x1, z0, z1 = g.x - g.w / 2.0, g.x + g.w / 2.0, g.z - g.d / 2.0, g.z + g.d / 2.0
     quad, norms = quad_face([(x0, 0, z0), (x0, 0, z1), (x1, 0, z1), (x1, 0, z0)], (0, 1, 0))
     floor = (np.array(quad, np.float32), np.array(norms, np.float32),
-             np.array([[0, 1, 2], [0, 2, 3]], np.uint32), FLOOR_MATERIAL)
+             np.array([[0, 1, 2], [0, 2, 3]], np.uint32),
+             {**FLOOR_MATERIAL, "color": linear_rgba(scene.ground_color)} if scene.ground_color else FLOOR_MATERIAL)
     gl_nodes.append({"name": "floor", "mesh": add_mesh([floor])})
     credits = sorted({c for mesh, parts in by_file.items() if parts and mesh not in blobs
                       for c in [provider().thirdparty_credit(mesh)] if c})
@@ -253,11 +255,26 @@ def credit_note(credits) -> str:
             + " Licence: https://creativecommons.org/licenses/by/4.0/") if credits else ""
 
 
+def agents_floor(document, inputs, scene) -> None:
+    """Give *scene* (built from *inputs*) the floor the 3D view draws under a model's agents
+    (D2148): grown over their spaces, in the building's `ground_3d` colour. A model with no such
+    space keeps its floor."""
+    from nagasim.scene import scene3d
+
+    areas = scene3d.agent_areas(scene3d.agent_layout(document))
+    if areas:
+        grown = scene3d.Scene3D.from_inputs(dataclasses.replace(inputs, agent_areas=areas))
+        scene.ground, scene.ground_color = grown.ground, grown.ground_color
+
+
 def write_scene(document: ModelDocument, path) -> Path:
     """The scene of *document* as one GLB at *path*, the 3D view's rows (D1298): a root
     node per placed asset and robot (its mesh's nodes as children, or one box or floor pad),
-    per tile and belt, and a `floor` node (`scene_nodes`)."""
-    scene, blobs = editor_rows(document)      # robots' solids in memory: no cache file
+    per tile and belt, and a `floor` node (`scene_nodes`). The agents are a run's, so they are
+    not in it; the floor covers their spaces."""
+    inputs = scene_inputs(document, links=())      # as `editor_rows` alone gathers them
+    scene, blobs = editor_rows(document, inputs=inputs)      # robots' solids in memory: no cache file
+    agents_floor(document, inputs, scene)
     gl_nodes, gl_meshes, credits = scene_nodes(scene, blobs)
     # A CC BY mesh travels with its credit (D1573): the file names whose models it carries.
     return write_glb(path, gl_nodes, gl_meshes, copyright=credit_note(credits))

@@ -440,7 +440,7 @@ def run_reality_checks(layout, *, seed: int = 0, run_length=None, warmup=None,
 
 # ---------------------------------------------------------------------- assertions + reality checks
 
-def check(layout, *, workers: int = 1, runs: dict | None = None) -> list[Result]:
+def check(layout, *, workers: int = 1, runs: dict | None = None, should_stop=None) -> list[Result]:
     """Every "assertions", "reality_checks" and "path_checks" entry, as `Result`s.
 
     Assertions sharing a "replications" count run in ONE batch of
@@ -449,8 +449,16 @@ def check(layout, *, workers: int = 1, runs: dict | None = None) -> list[Result]
     `workers` is passed straight through to that run. *runs*, when given, receives each
     batch's results by replication count, so the law check can reuse one (seed 0 here too), and
     a run already in it at a batch's count (the gate's, `open_and_run`) is used, not repeated.
+
+    *should_stop*, asked between runs, ends the check early with InterruptedError: the answers so
+    far are not the model's, so none are returned.
     """
     base = api.load_layout(layout)
+
+    def go_on() -> None:
+        if should_stop is not None and should_stop():
+            raise InterruptedError("The checks were stopped.")
+
     results: list[Result] = []
 
     by_reps: dict[int, list[dict]] = {}
@@ -461,7 +469,9 @@ def check(layout, *, workers: int = 1, runs: dict | None = None) -> list[Result]
         group = by_reps[reps]
         run_results = (runs or {}).get(reps)        # the gate's run at this count (U5)
         if run_results is None:
-            run_results = api.run_model(base, replications=reps, seed=0, workers=workers)
+            run_results = api.run_model(base, replications=reps, seed=0, workers=workers,
+                                        **({"should_stop": should_stop} if should_stop else {}))
+            go_on()
         if runs is not None:
             runs[reps] = run_results
         flat = experiments.flatten_kpis(run_results) if run_results is not None else None
@@ -469,10 +479,12 @@ def check(layout, *, workers: int = 1, runs: dict | None = None) -> list[Result]
         for entry in group:
             results.append(_check_assertion(entry, flat, available))
 
+    go_on()
     reality = run_reality_checks(base)
     for _, row in reality.iterrows():
         results.append(_reality_result(row))
 
+    go_on()
     if base.get("path_checks"):
         results.extend(_path_result(row) for row in pathcheck.check_paths(base))
 

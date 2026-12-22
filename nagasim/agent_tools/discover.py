@@ -39,10 +39,30 @@ def find_tool(query: str, limit: int = 5) -> dict:
     # #1798: the session's own list (the dock's offer) first, else what the MCP server publishes.
     choices = core._OFFERED.get() or exposed
     tools = toolsearch.search(catalogue_index(), query, limit=max(1, min(int(limit), 20)), choices=choices, rerank=picker)
+    answer = {"tools": tools}
+    if editor := _editor_route(query):
+        answer["editor"] = editor
     if picker is None:
-        return {"tools": tools}
+        return answer
     from nagasim.toolpicker import GUIDANCE
-    return {"tools": tools, "guidance": GUIDANCE}
+    return {**answer, "guidance": GUIDANCE}
+
+
+# D2139: what only the product does, by the words a query about it uses (stemmed as the search
+# stems them), so a session without a screen hears where it is instead of nothing.
+_EDITOR_ROUTES = (
+    (("play", "game", "slider"),
+     "Live controls during a run: Run > Run Live in Naga Studio, a desktop editor built on Naga."),
+    (("3d", "camera", "follow"),
+     "Agents and the model in 3D: the 3D view of Naga Studio, a desktop editor built on Naga; "
+     "its Follow button, also on a 3D page, "
+     "rides behind a vehicle, an agent or an item."),
+)
+
+
+def _editor_route(query: str) -> list[str]:
+    words = set(toolsearch.tokens(query))
+    return [text for keys, text in _EDITOR_ROUTES if words & {toolsearch.tokens(k)[0] for k in keys}]
 
 
 def use_picker(name: str | None, backup: str | None = None) -> None:

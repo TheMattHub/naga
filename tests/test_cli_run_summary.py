@@ -130,3 +130,14 @@ def test_zero_rows_hidden_in_the_summary_but_not_in_json(capsys):
     _, out = run(capsys, SINGLE, *QUICK, "--json")
     metrics = {row["key"].removeprefix("system/") for row in json.loads(out.out)["kpis"]}
     assert {"Entity Log Truncated", "Total Cost"} <= metrics
+
+
+def test_run_json_carries_the_models_own_and_agent_rows(capsys):
+    """D2142: an agent model's --json answer has its agent counts, not only system rows that are
+    all zero; a row zero in every replication is named under "zero"."""
+    walker = str(Path(nagasim.__file__).parent / "models" / "agents_random_walker.json")
+    code, out = run(capsys, walker, "--replications", "2", "--run-length", "50", "--json")
+    answer = json.loads(out.out)
+    keys = [row["key"] for row in answer["kpis"]]
+    assert code == 0 and any("/Walkers/" in key and key.startswith("agent/") for key in keys), keys
+    assert all(key not in keys for key in answer.get("zero", []))

@@ -19,13 +19,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-__all__ = ["export_dataset", "fit_surrogate", "Surrogate"]
+__all__ = ["export_dataset", "fit_surrogate", "has_sklearn", "Surrogate"]
 
 LINEAR_KINDS = ("linear", "quadratic")
 SKLEARN_KINDS = ("gp", "forest")
 
 
-def _has_sklearn() -> bool:
+def has_sklearn() -> bool:
     try:
         import sklearn  # noqa: F401
         return True
@@ -409,7 +409,7 @@ def fit_surrogate(design_result, response: str, *, kind: str = "quadratic", cv_f
         model, r2, r2_adj, cv = _fit_sklearn_kind(kind, encodings, rows, y, w, cv_folds, seed)
         coef, se = np.array([]), np.array([])
     else:
-        offered = LINEAR_KINDS + (SKLEARN_KINDS if _has_sklearn() else ())
+        offered = LINEAR_KINDS + (SKLEARN_KINDS if has_sklearn() else ())
         raise ValueError(f"unknown surrogate kind: {kind!r} (expected one of {offered})")
 
     noise = _pooled_replication_noise(rows)

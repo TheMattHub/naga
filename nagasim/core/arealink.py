@@ -153,9 +153,14 @@ class AreaLink(BaseProcess):
     def self_process(self, entity):
         # here, not at module level: the blocks package imports this module (real_target)
         from nagasim.core.blocks._belt_points import zone_hold_delay
+        waits = self.space.taken
+        if waits:
+            self._waits(entity, "in")
         place = yield from self.space.take(entity, accepts=False)
         delay = zone_hold_delay(entity, self.env.now)
         if delay > 0:
+            if not waits:
+                self._waits(entity, "in")
             # R23: a zoned belt's held lead part waits its zone-1 delay before any hand-off
             yield self.env.timeout(delay)
         blocking.accept(entity)             # in the link: the block feeding it is free
@@ -172,14 +177,23 @@ class AreaLink(BaseProcess):
         token = blocking.arm(self, entity)
         self._hand_on(entity)
         if not token.triggered:
+            self._waits(entity, "out")
             self._waiting += 1
             self.blocked.add(1, self.env.now)
             blocking.check_deadlock(self)
             yield token
             self._waiting -= 1
             self.blocked.add(-1, self.env.now)
+            self._waits(entity, "taken")
         self._left(entity, entered)
         self.space.give_back(place)
+
+    def _waits(self, entity, state: str) -> None:
+        """#2062, trace only: where a part waits, which the source's `entity_moved` (it came as
+        the source forwarded the part, and feeds run results) does not say: "in" at the source,
+        "out" at the link's end, "taken" once the target has it."""
+        self.source.emit("link_wait", entity=entity, target=self.shown_name, state=state,
+                         next_index=self._branch)
 
     def _hand_on(self, entity) -> None:
         """Into the target, with no move of its own: the source already reported the move to

@@ -299,7 +299,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 
 ## Problem codes
 
-- [Problem codes](https://thematthub.github.io/naga/reference/problems/index.html): The 551 codes that a check of a model can report, from nagasim/core/problems.py.
+- [Problem codes](https://thematthub.github.io/naga/reference/problems/index.html): The 554 codes that a check of a model can report, from nagasim/core/problems.py.
 - [Agents](https://thematthub.github.io/naga/reference/problems/agents.html): Agent types, populations and their messages.
 - [Submodels and libraries](https://thematthub.github.io/naga/reference/problems/submodels-and-libraries.html): Submodel definitions and instances, asset libraries and catalogues.
 - [Data, live feeds and the twin](https://thematthub.github.io/naga/reference/problems/data-and-twin.html): Data sources and bindings, network access limits, live feeds, warm starts, saved states, plant mappings, the twin cycle and the MES.
@@ -405,7 +405,7 @@ The whole site as one file: llms-full.txt. Every page has a Markdown copy at its
 
 - [System dynamics](https://thematthub.github.io/naga/system-dynamics.html): Stocks and flows with feedback, alongside the ordinary block flow chart -- the same model file, the same run_model.
 - [Agent-based modelling](https://thematthub.github.io/naga/agent-based-modelling.html): Populations of agents, each running its own small statechart, alongside the ordinary block flow chart and system dynamics -- the same model file, the same run_model.
-- [The animated 3D file](https://thematthub.github.io/naga/3d-export.html): A run can be written as one .glb file: the model's scene, the items and vehicles that moved through it, and the run's clock, KPIs and block states, all in the one file.
+- [The animated 3D file](https://thematthub.github.io/naga/3d-export.html): A run can be written as one .glb file: the model's scene, the items and vehicles that moved through it, the agents that lived in it, and the run's clock, KPIs and block states, all in the one file.
 - [Security](https://thematthub.github.io/naga/security.html): A model file (.json) is untrusted data, exactly like a document someone emailed you.
 - [Tools or code, an LLM case study](https://thematthub.github.io/naga/llm-study.html): The agent tools rest on a claim: a language model that builds a simulation through them gets a model that is valid, runs and gives the right answer more often than the same model writing SimPy code for the same request.
 - [Stability and deprecation](https://thematthub.github.io/naga/stability.html): Before version 1.0 the Python API may change between minor versions, and every such change has a line in the release notes.

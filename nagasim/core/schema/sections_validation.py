@@ -685,7 +685,9 @@ def _validate_dashboard_controls(layout: dict, problems: list, variables: set[st
     resource's capacity (within 0..declared capacity), a variable or an SD
     auxiliary over [min, max]; a decision answers a Policy-mode DECIDE, one
     option label per outgoing link. Everything is E_DASHBOARD_CONTROL."""
-    numeric = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    numeric = is_finite_number
+    initials = {v.get("name"): v.get("initial", 0) for v in layout.get("variables") or []
+                if isinstance(v, dict) and isinstance(v.get("name"), str)}
     capacities = {r.get("name"): r.get("capacity", 1) for r in layout.get("resources", []) or []}
     outs: dict[str, int] = {}
     for src, _tgt in _link_pairs(layout):
@@ -712,7 +714,7 @@ def _validate_dashboard_controls(layout: dict, problems: list, variables: set[st
         kind = control.get("kind")
         if kind == "decision":
             policy, options = control.get("policy", ""), control.get("options") or []
-            counts = policies.get(policy) if policy else None
+            counts = policies.get(policy) if policy and isinstance(policy, str) else None
             if counts is None:
                 bad(f"no Policy-mode DECIDE uses policy '{policy}'", "/policy",
                     f"declared policies: {', '.join(sorted(p for p in policies if p)) or '(none)'}")
@@ -721,8 +723,22 @@ def _validate_dashboard_controls(layout: dict, problems: list, variables: set[st
                     f"{'/'.join(str(n) for n in sorted(counts))} outgoing links", "/options",
                     "one option label per outgoing link, in link order")
             continue
+        if kind == "button":       # D2141: a press adds "step" to a variable
+            target = control.get("target")
+            if not (isinstance(target, dict) and list(target) == ["variable"]):
+                bad("a button's \"target\" is {\"variable\": name}", "/target")
+            elif not isinstance(target["variable"], str) or target["variable"] not in variables:
+                bad(f"unknown variable '{target['variable']}'", "/target")
+            elif not isinstance(start := initials.get(target["variable"], 0), bool) \
+                    and not numeric(start):         # #2378: the press adds to it
+                bad(f"variable '{target['variable']}' starts at {start!r}, and a button adds to a "
+                    "number", "/target", "give the variable a number as its initial value")
+            step = control.get("step", 1)
+            if not numeric(step) or step <= 0:
+                bad("\"step\" must be a number greater than 0", "/step")
+            continue
         if kind != "slider":
-            bad(f"unknown kind {kind!r}", "/kind", "use slider or decision")
+            bad(f"unknown kind {kind!r}", "/kind", "use slider, button or decision")
             continue
         target = control.get("target")
         target_kind = target_name = None
@@ -733,9 +749,10 @@ def _validate_dashboard_controls(layout: dict, problems: list, variables: set[st
         if known is None:
             bad("\"target\" must be one of {\"capacity\"|\"variable\"|\"constant\": name}",
                 "/target")
-        elif target_name not in known:
+        elif not isinstance(target_name, str) or target_name not in known:
             bad(f"unknown {'resource' if target_kind == 'capacity' else target_kind} "
                 f"'{target_name}'", "/target")
+            target_name = None
         low, high, step = control.get("min"), control.get("max"), control.get("step", 1)
         if not (numeric(low) and numeric(high) and numeric(step)):
             bad("\"min\", \"max\" and \"step\" must be numbers", "/min")

@@ -232,3 +232,22 @@ def test_a_valid_grid_model_has_no_errors():
         A.Action.set("patch.food", 'PATCH("food", 0, 1) * 0.5'),
         A.Action.step(1, "self.id"), A.Action.move_random(free=True),
         A.Action.move_to([0, 0])])
+
+
+def test_a_population_past_the_trace_cap_records_a_spread_not_its_first_agents():
+    """D2143, D2144: 1,600 agents on a 40 x 40 table with a cap of 200 record about 200 of them,
+    scattered over every row (agents 0..199 were the first five rows)."""
+    from nagasim.core.session import SimSession
+    from nagasim.core.trace import TraceRecorder
+    points = [[x, y] for y in range(40) for x in range(40)]
+    model = {"schema_version": 34, "blocks": [], "links": [],
+             "agent_types": [{"name": "Tree", "space": {"kind": "continuous", "bounds": [0, 0, 40, 40]},
+                              "states": [{"name": "Healthy"}], "initial_state": "Healthy"}],
+             "populations": [{"name": "Trees", "type": "Tree", "count": 1600,
+                              "placement": {"kind": "table", "points": points}}],
+             "simulation": {"time_limit": 1, "replications": 1, "agents": {"trace_agents": 200}}}
+    recorder = TraceRecorder()
+    SimSession(model, seed=0, trace=recorder).finish()
+    traced = {e.entity_id for e in recorder.events if e.kind == "agent_moved"}
+    assert 195 <= len(traced) <= 205
+    assert len({i // 40 for i in traced}) == 40

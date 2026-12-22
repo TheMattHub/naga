@@ -10,6 +10,7 @@ counts, the resource rows, the KPI snapshot.
 from __future__ import annotations
 
 import dataclasses
+import math
 import re
 from bisect import bisect_right, insort_right
 
@@ -43,6 +44,17 @@ def _progress(t: float, t0: float, span: float) -> float:
     return min(max((t - t0) / span, 0.0), 1.0)
 
 
+def _held_move(moves: list, event) -> int | None:
+    """#2062: the index in *moves* of the move the `link_wait` *event* takes back (the same part
+    at the same instant), None when there is none."""
+    for at in range(len(moves) - 1, -1, -1):
+        if moves[at][4] < event.t:
+            return None
+        if moves[at][0] == event.entity_id:
+            return at
+    return None
+
+
 def _attribute(events, view: str) -> list:
     """Rewrite every event's block/target to the visible ancestor, dropping the
     ones that belong to another instance."""
@@ -51,6 +63,7 @@ def _attribute(events, view: str) -> list:
         if event.kind in ("resource_state", "mover_moved", "level_changed", "variable_changed",
                           "agent_state",
                           "agent_moved", "agent_removed", "agent_linked", "agent_unlinked",
+                          "agent_count",
                           "battery", "charge_start", "charge_end", "tend"):
             # None is a block-hierarchy path: a resource, a fleet, a level and
             # a population name are visible at every level (such a name may
@@ -133,9 +146,13 @@ class Timeline:
         self._times = [e.t for e in self._events]
         # A move between two blocks of the same instance is invisible from
         # outside it: both ends attribute to the instance itself.
+        # A part an area link keeps waiting at its source (#2062) has not moved yet.
+        kept = {(e.entity_id, e.t) for e in self._events
+                if e.kind == "link_wait" and e.state == "in"}
         self._moves = [(e.entity_id, e.e_type, e.block, e.target, e.t, e.branch)
                        for e in self._events
-                       if e.kind == "entity_moved" and e.target and e.target != e.block]
+                       if e.kind == "entity_moved" and e.target and e.target != e.block
+                       and (e.entity_id, e.t) not in kept]
         self._move_times = [m[4] for m in self._moves]
         self._created_times = [e.t for e in self._events if e.kind == "entity_created"]
         self._disposed_times = [e.t for e in self._events if e.kind == "entity_disposed"]
@@ -209,6 +226,10 @@ class Timeline:
             if e.kind == "entity_moved" and e.target and e.target != e.block:
                 self._moves.append((e.entity_id, e.e_type, e.block, e.target, e.t, e.branch))
                 self._move_times.append(e.t)
+            elif e.kind == "link_wait" and e.state == "in":
+                at = _held_move(self._moves, e)
+                if at is not None:
+                    del self._moves[at], self._move_times[at]
             elif e.kind == "entity_created":
                 self._created_times.append(e.t)
             elif e.kind == "entity_disposed":
@@ -252,6 +273,10 @@ class Timeline:
             self._apply(e)
             if e.kind == "entity_moved" and e.target and e.target != e.block:
                 live_moves.append((e.entity_id, e.e_type, e.block, e.target, e.t, e.branch))
+            elif e.kind == "link_wait" and e.state == "in":
+                at = _held_move(live_moves, e)
+                if at is not None:
+                    del live_moves[at]
             elif e.kind == "level_changed" and e.resource:
                 # Live mode never interpolates a level's past trajectory (a
                 # canvas query is always "now"), so the latest breakpoint is
@@ -362,6 +387,10 @@ class Timeline:
         never seizes (DELAY, HOLD, BATCH, MATCH) that is just its full
         occupant list, which is exactly a HOLD/BATCH/MATCH store's contents.
 
+        `agent_yaw` (D2147) is `{(population, index): yaw}` in degrees about the up axis, the
+        vehicles' convention: set when a move of non-zero length starts, from its endpoints, and
+        kept after it ends; an agent that never moved has no entry (yaw 0).
+
         `entity_agents` (PHASE6 H4) is `{id: (state, category)}` for a live
         entity created with `entity.agent` set -- read straight from the
         agent's own `agent_state` trace (the same one `agents["category"]`
@@ -417,7 +446,10 @@ class Timeline:
                 "variables": dict(self._variables),
                 "belts": self._belts_state(t),
                 "agents": self._agents_state(t),
+                "agent_yaw": {key: self._agent_yaw[key] for key in self._agent_moves
+                              if key in self._agent_yaw},
                 "agent_links": sorted(self._agent_links),
+                "agent_totals": dict(self._agent_totals),
                 "entity_agents": self._entity_agents_state()}
 
     def level_at(self, name: str, t: float) -> float | None:
@@ -524,7 +556,11 @@ class Timeline:
         self._agent_moves: dict[tuple, tuple] = {}
         self._agent_states: dict[tuple, str] = {}
         self._agent_categories: dict[tuple, str] = {}   # PHASE6 A2: color_by's current value
+        # D2147: (pop, index) -> the scene yaw of its last move of non-zero length, kept after it.
+        self._agent_yaw: dict[tuple, float] = {}
         self._agent_links: set[tuple] = set()           # PHASE6 A5: (population, i, j)
+        # #2381: population -> its live agents, only for one the trace budget records in part.
+        self._agent_totals: dict[str, int] = {}
         self._entity_agents: dict[int, tuple] = {}      # PHASE6 H4: entity id -> (population, index)
         self._variables: dict[str, float] = {}          # D608: a traced variable's last value
         # D734: belt -> {entity: (started, x0, x1, duration, stage, spacing)}, boarding order
@@ -598,12 +634,31 @@ class Timeline:
             self._belt_stage(e)
         elif e.kind == "link_transit":
             # #2061: the part entered an area link (D1369). Its `entity_moved` put it in the
-            # target at once; it rides the link for `duration` first, as a delayed link's part.
-            if (e.duration > 0 and e.target != e.block
-                    and self._entities.get(e.entity_id, ("",))[0] == e.target):
+            # target at once (or a wait for a place back in the source, #2062); it rides the link
+            # for `duration` first, as a delayed link's part.
+            at = self._entities.get(e.entity_id, ("",))[0]
+            if e.duration <= 0 and e.target != e.block and at == e.block:
+                self._leave(e.entity_id)
+                self._enter(e.entity_id, e.e_type, e.target)
+            elif e.duration > 0 and e.target != e.block and at in (e.target, e.block):
                 self._leave(e.entity_id)
                 self._in_transit[e.entity_id] = (e.block, e.target, e.t, e.duration, e.e_type,
                                                  (), e.branch, e.duration)
+        elif e.kind == "link_wait":
+            # #2062: "in": the part is still at the source; "out": it stands at the link's end
+            # (a transit over its way that no time ends); "taken": the target has it.
+            if e.target != e.block:
+                at = self._entities.get(e.entity_id, ("",))[0]
+                if e.state == "in" and at == e.target:
+                    self._leave(e.entity_id)
+                    self._enter(e.entity_id, e.e_type, e.block)
+                elif e.state == "out" and (at == e.target or e.entity_id in self._in_transit):
+                    self._leave(e.entity_id)
+                    self._in_transit[e.entity_id] = (e.block, e.target, e.t, 0.0, e.e_type,
+                                                     (), e.branch, math.inf)
+                elif e.state == "taken" and self._in_transit.get(e.entity_id, (0,))[-1] == math.inf:
+                    self._leave(e.entity_id)
+                    self._enter(e.entity_id, e.e_type, e.target)
         elif e.kind == "tend":
             self._tends[(e.target, e.entity_id)] = (e.t, e.duration, e.resource, e.state)
             if e.state == "place":
@@ -614,6 +669,11 @@ class Timeline:
             # point, `_progress`'s span<=0 rule already covers it.
             self._agent_moves[(e.target, e.entity_id)] = (e.t, e.t + e.duration,
                                                           e.x0, e.y0, e.x1, e.y1)
+            if (e.x1, e.y1) != (e.x0, e.y0):
+                # D2147: the vehicles' convention (`scene3d._heading_yaw`), plan y being scene z:
+                # a +X-facing mesh turned by this yaw about +Y points along the move.
+                self._agent_yaw[(e.target, e.entity_id)] = math.degrees(
+                    math.atan2(-(e.y1 - e.y0), e.x1 - e.x0))
         elif e.kind == "agent_state":
             self._agent_states[(e.target, e.entity_id)] = e.state
             self._agent_categories[(e.target, e.entity_id)] = e.resource or ""  # PHASE6 A2
@@ -623,11 +683,14 @@ class Timeline:
             self._agent_moves.pop((e.target, e.entity_id), None)
             self._agent_states.pop((e.target, e.entity_id), None)
             self._agent_categories.pop((e.target, e.entity_id), None)
+            self._agent_yaw.pop((e.target, e.entity_id), None)
             # PHASE6 A5: the engine drops a dead agent's links without an event.
             self._agent_links = {link for link in self._agent_links
                                  if link[0] != e.target or e.entity_id not in link[1:]}
         elif e.kind == "agent_linked":
             self._agent_links.add((e.target, e.entity_id, int(e.value)))
+        elif e.kind == "agent_count":
+            self._agent_totals[e.target] = int(e.value)
         elif e.kind == "agent_unlinked":
             self._agent_links.discard((e.target, e.entity_id, int(e.value)))
         elif e.kind == "entity_moved":
@@ -897,7 +960,7 @@ class Timeline:
         current value, or "" without one."""
         out = {}
         for key, (t0, t1, x0, y0, x1, y1) in self._agent_moves.items():
-            f = _progress(t, t0, t1 - t0)
+            f = 1.0 if t >= t1 else _progress(t, t0, t1 - t0)
             out[key] = (x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, self._agent_states.get(key, ""),
                        self._agent_categories.get(key, ""))
         return out

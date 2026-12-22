@@ -109,7 +109,7 @@
     {
       "id": "text_2",
       "kind": "text",
-      "text": "Customers buy 10 units a week, 16 from week 5. What you order\narrives about 3 weeks later. Play it with Run > Play as game;\na plain Run orders Low (8 a week) every week.",
+      "text": "Customers buy 10 units a week, 16 from week 5. What you order\narrives about 3 weeks later. Play it with Run > Run Live;\na plain Run orders Low (8 a week) every week.",
       "position": [-120, -35],
       "font_size": 14
     },

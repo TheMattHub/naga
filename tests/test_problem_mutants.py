@@ -339,6 +339,7 @@ MUTANTS = {
     "E_DECIDE_FALLBACK": _insert("DECIDE", {"mode": "Policy", "policy": "p", "fallback": "ghost"}, "dispose_1"),
     "E_DECIDE_QUEUE_EXPRS": _insert("DECIDE", {"mode": "Policy", "policy": "p", "fallback": "shortest",
                                                "queue_exprs": ["NQ(\"Server\")"]}, "dispose_1"),
+    "W_ATTRIBUTE_UNKNOWN": _insert("RECORD", {"stat_name": "s", "kind": "tally", "expr": "entity.ghost"}),
     "W_DECIDE_NO_ELSE": _insert("DECIDE", {"mode": "Condition", "conditions": ["TNOW > 1"]}),
     "E_ASSIGN_KEY": _insert("ASSIGN", {"assignments": [{"target": "entity.x", "expr": "1", "bogus": 1}]}),
     "E_UNDECLARED_VARIABLE": _insert("ASSIGN", {"assignments": [{"target": "ghost", "expr": "1"}]}),
@@ -449,7 +450,7 @@ def codes_of(layout) -> set:
 WITHOUT_A_MUTANT = {
     "E_AGENT_ACTION", "E_AGENT_ATTRIBUTE", "E_AGENT_EXPRESSION", "E_AGENT_GRID", "E_AGENT_NETWORK",
     "E_AGENT_PATCH", "E_AGENT_PLACEMENT", "E_AGENT_PYTHON", "E_AGENT_RATE_FORM", "E_AGENT_SPACE",
-    "E_AGENT_STATE", "E_AGENT_TICK", "E_AGENT_TRANSITION", "E_AGENT_TYPE_NAME",
+    "E_AGENT_LOOK", "E_AGENT_STATE", "E_AGENT_TICK", "E_AGENT_TRANSITION", "E_AGENT_TYPE_NAME",
     "E_AGGREGATE_AGENTS", "E_BATCH_MEMBER_TIME", "E_BATTERY", "E_BATTERY_SCHEDULE",
     "E_BUFFER_CAPACITY", "E_BUFFER_LEVEL", "E_BUILDING", "E_CALENDAR_DATE", "E_CALENDAR_START",
     "E_CALENDAR_TIMEZONE", "E_CHARGE", "E_CHARGER", "E_CHARGER_UNKNOWN", "E_CONVERSION_CURVE",

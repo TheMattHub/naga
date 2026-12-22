@@ -1777,3 +1777,14 @@ def test_the_product_seam_names_are_public_and_callable():
     assert not [old for old in ("_document_args", "_open", "_edit_result", "_runnable_layout", "_close", "_finite")
                 if hasattr(core, old)]
     assert callable(cli.dispatch) and not hasattr(cli, "_dispatch")
+
+
+def test_run_model_and_find_tool_name_the_editor_route_only_when_it_applies(ws):
+    """D2139: a model with agents gets one line on where Studio draws them; a flow model gets none,
+    and find_tool adds the route only to a query about playing live or 3D."""
+    ok(T.call("open_model", path="agents_random_walker.json", name="walker"))
+    assert "3D view" in ok(T.call("run_model", model="walker", run_length=5))["editor"]
+    ok(T.call("open_model", path="single_server.json", name="flow"))
+    assert "editor" not in ok(T.call("run_model", model="flow", run_length=200))
+    assert "Run Live" in ok(T.call("find_tool", query="play the model live with sliders"))["editor"][0]
+    assert "editor" not in ok(T.call("find_tool", query="validate a model"))

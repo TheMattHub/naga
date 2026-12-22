@@ -101,7 +101,7 @@ from nagasim.core.utils import is_finite_number, timeout_at
 import simpy
 
 from nagasim.core import blocking, tending
-from nagasim.core.seizing import acquire, preempt_release, release
+from nagasim.core.seizing import acquire, preempt_release, raise_if_cut, release
 from nagasim.core.sim_classes import Entity, spawn_entity
 
 log = logging.getLogger(__name__)
@@ -198,6 +198,7 @@ def _in_service_process(block, entity, remaining, end=None, since=None, member=N
     while cycle is None:
         started = block.env.now
         try:
+            raise_if_cut(entity)        # #2020
             if end is not None:         # the very instant it was due (D232)
                 entity._ends, remaining = end, max(end - started, 0.0)
                 yield timeout_at(block.env, end)

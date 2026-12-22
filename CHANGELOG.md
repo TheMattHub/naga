@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.25.0 (2026-12-22)
+
+0.25.0 gives agents a place in the 3D file and lets a population's size follow a variable, finds more modelling mistakes before a run starts, and corrects conveyor merges, preempted jobs and failures on working time. Results change for some models: belts with merge priority "merge" or with mixed item lengths at a merge, zoned belts with a divert and an eye, agents that read what they wrote in the same firing, jobs preempted in the instant of their grant, and `accrue: "busy"` failures on a machine that can be blocked. The bundled models give the same numbers as in 0.24.0. The model schema stays 34.
+
+Added:
+
+- A `button` dashboard control adds its `step` (default 1) to one variable at each press; `SimSession.apply_control` and a game replay repeat each press (D2145).
+- A population can take its size from a model variable (`count_variable`): it starts at the variable's initial value and grows or shrinks, newest agents first, whenever the variable is written. A value above `max_count` is held there, with a warning (D2146).
+- An agent type may carry a display-only `look_3d`: a mesh ("library/asset"), an altitude, a uniform scale and per-state mesh or altitude; `E_AGENT_LOOK` checks it, and results are unchanged (D2147). A mesh keeps its own colours unless `tint` is true, and a state may set `effect: "fire"` (D2148).
+- `get_model_format` ends the detail of a section that holds a look (agent types, entities and others) with a short, optional style note on colours, states, sizes and meshes (D2149).
+- `naga run --json` adds the model's own `user/` and `agent/` rows; rows that are zero in every replication are named under `zero` (D2142).
+- The animated `.glb` holds a run's agents: one node each at its place, heading and altitude, looks swapped as states change, flames on a burning one, and the floor under their spaces; the engine alone draws a cube in the state's colour (D2147).
+- `discover.log_columns` names an event log's columns and the role each most likely plays, and `surrogate.has_sklearn` says whether the Gaussian process is available (D2254).
+- `run_model` and `find_tool` name Naga's route when a model has live controls or agents (D2139).
+
+Changed:
+
+- A model that has only subscripts counts as using system dynamics.
+- An agent reads its own writes within one firing, also inside a synchronous tick; other agents still read the tick-start values (D2140).
+- Agents past `simulation.agents.trace_agents` are recorded scattered over the population instead of the first N, and the cap is 2000 (was 200). A player frame shares its agent budget across populations and names a thinned one, such as "Trees 250/1600" (D2143, D2144).
+
+Fixed:
+
+- A stored dashboard with pages but no `inputs`, `results` or `limits` gets the generated ones.
+- A job preempted in the instant its resource is granted no longer ends the run with an uncaught interrupt; nor does a job that loses two units to two urgent jobs at once. It counts as preempted and queues again (D2150).
+- The schema has `simulation.agents.trace_agents`, so the builder and both docs sites name it.
+- A merge with priority "merge": a main part gives way before it stands in the waiting part's place, so a longer merging item, or one behind an eye or a stop, no longer lands on it. Results change for such belts (D2153).
+- A long item close behind a short one no longer locks a typed belt with a merge.
+- On a zoned belt with a divert, an eye fires only once the part ahead has cleared it.
+- A trace says where a part waits for a full area link (`link_wait`), so playback draws it at its source or at the link's end.
+- `belt_geometry`, and with it the ports and floor checks, read the floor place of a belt with a length and no path as its centre, as the robot picks do (D2154).
+- A failure on working time (`accrue: "busy"`) no longer ages a machine that a full buffer holds. Results change for models with that option and a machine that can be blocked (D2260).
+- `naga validate` warns of a model with no end and no run length (`W_NO_RUN_LENGTH`) and of an expression that reads an entity attribute nothing in the model gives (`W_ATTRIBUTE_UNKNOWN`); before, only the run refused them (D2261).
+- `naga run` prints the model's own recorded statistics and the average wait for each resource; `--json` adds the waits (D2262).
+- `naga skill` prints the study guide below its folder (D2262).
+- Validation reports a dashboard control whose target or policy is a list (`E_DASHBOARD_CONTROL`), where it stopped with an error of its own.
+- A state taken while a part waits to get on a full belt with stops no longer makes that part board late when the run goes on from it.
+
 ## 0.24.0 (2026-12-18)
 
 0.24.0 writes a run as an animated 3D file and gives the engine the parts of a warehouse and a test plant. `naga run --export gltf:PATH` and the `study_animation` tool write a recorded run as one `.glb` that any glTF viewer plays, with the run's clock, KPIs and block states inside; storage aisles with stacker cranes or shuttles, pick routes and traffic waits model a warehouse; and lot dispatching, release rules, seizing resources together and failures on working time model a plant of shared test stations. Breaking: clipboard, link_tools, search and outline leave `nagasim.core`, `naga run --json` rows drop `metric` and `half_width`, `naga plant watch` becomes `naga watch --map`, `naga policy-eval` is retired, `naga mcp` starts with the study tools, and the bundled `flow_pick_line` is gone.

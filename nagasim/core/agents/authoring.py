@@ -248,10 +248,11 @@ class AgentType(_Record):
                ("attributes", "attributes", []), ("states", "states", []),
                ("transitions", "transitions", []), ("initial", "initial_state", ""),
                ("space", "space", None), ("speed", "speed", "1"), ("tick", "tick", None),
-               ("on_tick", "on_tick", []))
+               ("on_tick", "on_tick", []), ("look_3d", "look_3d", None))
 
     def __init__(self, name: str, parameters=None, attributes=(), states=(), transitions=(),
-                 initial: str = "", space=None, speed="1", tick=None, on_tick=(), **fields):
+                 initial: str = "", space=None, speed="1", tick=None, on_tick=(),
+                 look_3d=None, **fields):
         self.name, self.parameters = name, dict(parameters or {})
         self.attributes = _plain(Attribute(a) if isinstance(a, str) else a for a in attributes)
         self.states = _plain(State(s) if isinstance(s, str) else s for s in states)
@@ -261,6 +262,7 @@ class AgentType(_Record):
         self.speed, self.extra = str(speed), fields
         self.tick = tick.to_dict() if hasattr(tick, "to_dict") else tick
         self.on_tick = _plain(on_tick)
+        self.look_3d = dict(look_3d) if look_3d else None
 
 
 class Population(_Record):
@@ -275,7 +277,9 @@ class Population(_Record):
     space): `{"kind": "random"|"table", "bounds"|"points"|"nodes": ...}`,
     default `{"kind": "random"}` (uniform over the space's own bounds, or a
     uniform random network node). `max_count` (C5): the most agents alive at
-    once when `spawn` adds some; None means the resolved `count`. `tick`
+    once when `spawn` adds some; None means the resolved `count`.
+    `count_variable` (D2141), a variable's name, sizes the population instead
+    of `count`, which is then left out. `tick`
     (A1): a `Tick`/dict whose keys override the type's own `tick`."""
 
     SECTION = "populations"
@@ -292,7 +296,11 @@ class Population(_Record):
         self.extra = fields
 
     def to_dict(self) -> dict:
-        out = {"name": self.name, "type": self.type, "count": self.count}
+        out = {"name": self.name, "type": self.type}
+        # #2380: the default 0 is no count beside a count_variable; a given one is kept, so
+        # validation can say that both are there.
+        if self.count or self.extra.get("count_variable") is None:
+            out["count"] = self.count
         if self.initial_states:
             out["initial"] = [{"state": s, "count": n} for s, n in self.initial_states.items()]
         if self.placement:

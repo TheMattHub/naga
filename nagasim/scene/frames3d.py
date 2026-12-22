@@ -202,6 +202,8 @@ class SceneContext:
     # state in another status colour (the Rotary test cell's spin in amber)
     lamp_looks: dict = dataclasses.field(default_factory=dict)
     padless: frozenset = frozenset()    # D2087: blocks whose queue_row turns the pad off
+    agent_looks: dict = dataclasses.field(default_factory=dict)   # D2147: {population: look_3d}
+    agent_memo: dict = dataclasses.field(default_factory=dict)    # #2430: `build_frame`'s agent rows
 
 
 def park_slots(document, scene: scene3d.Scene3D, blocks: dict) -> dict:
@@ -256,7 +258,8 @@ def scene_context(document, scene: scene3d.Scene3D, inputs) -> SceneContext:
                         own_items=frozenset(name for name, entry in entries if entry.get("draws_items")),
                         lamp_looks={name: dict(entry["lamp_looks"]) for name, entry in entries
                                     if entry.get("lamp_looks")},
-                        padless=scene3d.padless_blocks(document))
+                        padless=scene3d.padless_blocks(document),
+                        agent_looks=scene3d.agent_looks(scene3d.agent_layout(document)))
 
 
 def _mesh_entries(document, scene: scene3d.Scene3D, inputs) -> list:
@@ -275,15 +278,39 @@ def _mesh_entries(document, scene: scene3d.Scene3D, inputs) -> list:
     return out
 
 
+class AgentLives:
+    """How often each agent slot of a recorded run was freed (#2394): the engine gives a dead
+    agent's index to the next birth, and only the removals tell the two apart.
+    ponytail: a live run keeps no events, so a slot freed and refilled between two of its frames
+    still reads as one agent; it would take a count in `playback.Timeline`."""
+
+    def __init__(self, timeline):
+        self.timeline, self.events = timeline, len(timeline)
+        self._ends: dict[tuple, list] = {}
+        for e in getattr(timeline, "_events", None) or ():      # in time order
+            if e.kind == "agent_removed":
+                self._ends.setdefault((e.target, e.entity_id), []).append(e.t)
+
+    def of(self, timeline) -> "AgentLives":
+        """These, or fresh ones when *timeline* is another or has grown."""
+        same = timeline is self.timeline and (timeline.live or len(timeline) == self.events)
+        return self if same else AgentLives(timeline)
+
+    def at(self, t: float) -> dict[tuple, int]:
+        """{(population, index): removals up to and at *t*} of the slots ever freed."""
+        return runmaps.counts_at(self._ends, t)
+
+
 def frame_rows(state: dict, *, document, context: SceneContext, network, sizes, cells,
                tall: bool, asset_states: dict, fills: dict, fleet_lengths: dict,
                gantry_fleets: frozenset, load_height, hidden=(), items: bool = True,
-               flow=None, t: float | None = None) -> scene3d.FrameState:
+               flow=None, t: float | None = None,
+               lives: AgentLives | None = None) -> scene3d.FrameState:
     """The 3D frame of one `Timeline.state_at` *state* (`scene3d.build_frame` with the belts
     posed). *network* is the document's built network (possibly empty), *load_height* the
     `eid -> metres` of a carrier's load. *flow* (`flow3d.FlowScene`, None for a model with no
     FLOWBELT or PICKCELL) poses the items on flow belts and under cups and adds each cell's tool
-    at *t* (D1800-D1806)."""
+    at *t* (D1800-D1806); *lives* gives the agent rows their `life` at *t*."""
     # Checkpoint N1: every belt is posed, hidden or not, so a part held on a hidden belt still
     # keeps out of the next block's queue and service (`on_belts`), as `draw_count` reads it;
     # the frame build drops the hidden belts' tokens itself (`row_hidden(ride)`).
@@ -291,17 +318,19 @@ def frame_rows(state: dict, *, document, context: SceneContext, network, sizes, 
     entities = state.get("entities") or {}
     back = beltpose.belt_backs(belts, entities, sizes)
     flowing = flow.points(state, t, sizes) if flow is not None and items else None
+    decks: dict = {}
+    poses = beltpose.belt_poses(
+        document, network, belts, back=back,
+        deck_loads=scene3d.deck_loads(context.scene, state, sizes),
+        half_widths=beltpose.belt_widths(belts, entities, sizes), decks=decks)
     frame = scene3d.build_frame(
         state, scene=context.scene, network=network or None,
-        places=context.places, link_points=_link_points(document, network, context.places),
+        places=context.places, link_points=link_points_of(document, network, context.places),
         asset_states=asset_states, fills=fills,
         queue_layout=context.queue_layout,
         gantry_fleets=gantry_fleets, crane_fleets=runmaps.crane_fleets(document, state),
         fleet_lengths=fleet_lengths,
-        belt_points=beltpose.belt_poses(
-            document, network, belts, back=back,
-            deck_loads=scene3d.deck_loads(context.scene, state, sizes),
-            half_widths=beltpose.belt_widths(belts, state.get("entities") or {}, sizes)),
+        belt_points=poses, deck_points=decks,
         loading=context.loading, item_sizes=sizes, item_forms=sizes.forms,
         queue_rooms=context.queue_rooms, pads=context.pad_rooms,
         capacities=context.pad_capacities,
@@ -309,7 +338,9 @@ def frame_rows(state: dict, *, document, context: SceneContext, network, sizes, 
         hidden=frozenset(hidden) | context.own_items, items=items, cell_at=context.cell_at,
         count_at=context.count_at, label_clear=context.label_clear,
         label_room=context.label_room, load_height=load_height, flow_points=flowing,
-        parks=context.parks or None, padless=context.padless)
+        parks=context.parks or None, padless=context.padless,
+        agent_looks=context.agent_looks, agent_memo=context.agent_memo,
+        agent_lives=lives.at(t) if lives is not None else None)
     if flow is not None and items:
         frame.tokens.extend(flow.tool_rows(t, hidden))
     return frame
@@ -319,7 +350,7 @@ def frame_rows(state: dict, *, document, context: SceneContext, network, sizes, 
 LINK_GAP_M = 0.05      # a belt-end gap this small is a joint, not a jump (#2132)
 
 
-def _link_points(document, network, places: dict):
+def link_points_of(document, network, places: dict):
     """`link_points` for `build_frame`: a part on a link with no network path slides straight
     from where it leaves its source to where it joins its target, a belt's exit and entry
     (`beltpose.belt_end`) and any other block's place (#2123: from a belt's place, its entry,
@@ -400,6 +431,7 @@ class ViewSampler:
         self.racks = scene3d.shown_racks(scene3d.rack_loads(self.inputs, problems), scene, self.hidden)
         self.rack_notes = [found.message for found in problems]
         self.timeline = Timeline(events, view="")
+        self.lives = AgentLives(self.timeline)
         self.grouping = Grouping(events)
         self.layout = document.to_layout()
         self._to_m = length_to_m(self.layout)
@@ -482,7 +514,7 @@ class ViewSampler:
             gantry_fleets=frozenset(f for f, _unit in movers
                                     if self._fleet(f).get("motion") == "gantry"),
             load_height=lift, hidden=rowed, items="items" not in hidden_kinds,
-            flow=self.flow, t=t)
+            flow=self.flow, t=t, lives=self.lives)
         # Every layer's vehicles are posed and bayed before the layers filter them, as the view
         # does, so a hidden neighbour never moves a shown vehicle to another bay.
         frame.movers = self.poser.movers(frame.movers, state, self._vehicle_meshes, t, frame.tokens,

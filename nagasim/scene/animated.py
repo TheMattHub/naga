@@ -1,7 +1,7 @@
 """The animated `.glb` of a recorded run (engine 3D export phase 2, Task 6): the scene the editor
 draws (`scene_export.scene_nodes`), the run's items and vehicles as pooled item nodes with one
-child per template (`templates.template_nodes`), the jointed assets' parts posed, and the clock,
-KPIs, block states and fills in `extras`, written by the engine alone.
+child per template (`templates.template_nodes`), its agents as one node each (`agent_nodes`), the
+jointed assets' parts posed, and the clock, KPIs, block states and fills in `extras`, written by the engine alone.
 
     from nagasim.scene.animated import write_animated
     write_animated(document, trace.events, "run.glb")
@@ -13,7 +13,8 @@ The model's hidden layers (`view.layers`) are not applied: the file holds every 
 as `write_scene`'s does. A window longer than the page's longest loop (`slice.LOOP_RANGE`) is cut
 to it before the first build. A file over `MAX_EXPORT_BYTES` is redone at `RATES[1]`, then its
 window is halved from its start until it fits (plan ruling P6). A window in which nothing appears
-or moves writes the scene alone, the bytes `write_scene` writes. Each cut is said in one sentence.
+or moves and no agent stands writes the scene alone, the bytes `write_scene` writes. Each cut is
+said in one sentence, and so is a population of which the run recorded only a part.
 
 Time base (D2130, `nagasim-scene/1`): animation time 0 is `clock.start`, and one animation second is
 one model second, whatever the model's time unit; `clock.seconds_per_unit` converts.
@@ -22,7 +23,8 @@ one model second, whatever the model's time unit; `clock.seconds_per_unit` conve
 `title`, `clock` (`unit`, `start`, `end`, `warmup`, `seconds_per_unit`, `rate`; model time, the
 window actually written), `kpis` (`wip`, `created`, `completed`: `name`, `unit`, `times`,
 `values`), `states` and `fills` (per block, change times only). A block root has `block`,
-`type` and `kind` (`tile`, `belt`, `robot` or `mesh`); an item node has `kind` `item` and `form`.
+`type` and `kind` (`tile`, `belt`, `robot` or `mesh`); an item node has `kind` `item` and `form`; an
+agent node `kind` `agent`, `population` and `index`.
 """
 from __future__ import annotations
 
@@ -32,11 +34,12 @@ from pathlib import Path
 
 import numpy as np
 
+from nagasim.scene import agent_nodes
 from nagasim.scene import gltf_anim as ga
 from nagasim.scene.glb import dump_glb, pack_glb, split_glb
 from nagasim.scene.motion import ASSET, LOW, VEHICLE, record_motion
 from nagasim.scene.provider import JPEG_SUFFIXES, PNG_MAGIC, model_plan
-from nagasim.scene.scene_export import credit_note, scene_nodes, write_scene
+from nagasim.scene.scene_export import agents_floor, credit_note, scene_nodes, write_scene
 from nagasim.scene.slice import LOOP_MINUTES, LOOP_RANGE, RATES
 from nagasim.scene.templates import Builder, Plain, template_nodes
 
@@ -138,6 +141,8 @@ def write_animated(document, events, path, *,
         _say(notes, f"The animated file was over {cap} bytes, so it plays {' and '.join(cut)}.")
     if stopped:
         _say(notes, f"The file ends at {run_end:g} {unit}, where the recording stopped. {capped}")
+    for sentence in agent_nodes.thinned(events):
+        _say(notes, sentence)
     Path(path).write_bytes(glb)
     return Path(path)
 
@@ -152,8 +157,8 @@ def _say(notes: list[str] | None, sentence: str) -> None:
 
 def _build(document, events, start: float, length: float, rate: int,
            meta: dict) -> tuple[bytes | None, int]:
-    """The file's bytes for one window and rate, or None when nothing appears or moves in it, and
-    the size of its scene and templates alone (0 with None)."""
+    """The file's bytes for one window and rate, or None when nothing appears or moves in it and
+    no agent stands, and the size of its scene and templates alone (0 with None)."""
     motion, sampler = record_motion(document, events, start=start, length=length, rate=rate,
                                     spu=meta["spu"])
     frames = motion.frames()
@@ -161,14 +166,19 @@ def _build(document, events, start: float, length: float, rate: int,
     ptr = ga.part_tracks(frames, rate)
     rig = {key: t for key, t in ptr.items() if key[0] >> 30 == ASSET}
     vehicle = {key: t for key, t in ptr.items() if key[0] >> 30 == VEHICLE}
-    if not trs and not any(_moves(t) for t in rig.values()):
+    from nagasim.scene import scene3d
+
+    plain, more = Plain(), set()
+    meshes = agent_nodes.AgentMeshes(plain, more)
+    agents, looks = agent_nodes.agent_tracks(events, motion.times, scene3d.agent_layout(document), meshes.asset)
+    if not trs and not agents and not any(_moves(t) for t in rig.values()):
         return None, 0
 
     scene = sampler.context.scene
+    agents_floor(document, sampler.inputs, scene)
     gl_nodes, gl_meshes, credits = scene_nodes(scene, sampler.blobs)
     out = Builder()
-    more: set = set()
-    made = template_nodes(out, sampler, list(motion.templates), Plain(), more)
+    made = template_nodes(out, sampler, list(motion.templates), plain, more)
     base, mesh_base = len(gl_nodes), len(gl_meshes)
     for node in out.nodes:
         node = dict(node)
@@ -180,7 +190,9 @@ def _build(document, events, start: float, length: float, rate: int,
     holder = len(gl_nodes)
     gl_nodes.append({"name": _TEMPLATES, "children": [base + i for i in made]})
     template_at = [base + i for i in made]
-    glb = dump_glb(gl_nodes, gl_meshes + out.meshes, credit_note(sorted(set(credits) | more)))
+    drawn = [meshes.mesh(look) for look in looks]
+    agent_base = mesh_base + len(out.meshes)
+    glb = dump_glb(gl_nodes, gl_meshes + out.meshes + meshes.prims, credit_note(sorted(set(credits) | more)))
     static = len(glb)
 
     # Every edit from here is on the parsed copy: `scene_nodes`' own dicts are never touched.
@@ -232,6 +244,10 @@ def _build(document, events, start: float, length: float, rate: int,
                 channels += ga.channels_for(pose, unit.times, pos, quat,
                                             _scale3(part_shown.astype(float)), (part_shown,))
 
+    _add_agents(nodes, roots, channels, agents, looks,
+                [tuple(None if m is None else agent_base + m for m in pair) for pair in drawn],
+                np.arange(len(motion.times)) / float(rate))
+
     # `scene_nodes` ends with its floor: a root that a block named "floor" also names comes first.
     binary = _floor_plan(document, doc, bytearray(binary), scene, base - 1)
     doc["scenes"][0]["extras"] = {"nagasim": _extras(motion, sampler, rate, meta)}
@@ -240,6 +256,63 @@ def _build(document, events, start: float, length: float, rate: int,
     if problem:
         raise RuntimeError(f"The animated file's node graph is wrong ({problem}), a writer bug.")
     return glb, static
+
+
+def _add_agents(nodes: list, roots: list, channels: list, agents: list, looks: list, meshes: list,
+                times: np.ndarray) -> None:
+    """One root node per agent, turning and moving only in the channels it needs: a still agent of
+    one look is a node with no channel. Core glTF cannot animate a material, so an agent that
+    changes its look has a child per look, all but one scaled to 0 by a STEP channel, as an
+    item's templates are. *meshes* are the looks' (mesh, fire mesh or None)."""
+    times = np.asarray(times, np.float32)
+    flickers = agent_nodes.flicker(float(times[-1])) if len(times) > 1 else []
+
+    def body(node: dict, look: int, one) -> dict:
+        """*node* drawing the look, its fire a child so the flicker's scale is its own."""
+        mesh, fire = meshes[look]
+        node["mesh"] = mesh
+        if fire is not None:
+            nodes.append({"name": "fire", "mesh": fire})
+            node["children"] = [len(nodes) - 1]
+            if flickers:
+                when, scale = flickers[one.index % len(flickers)]
+                channels.append(ga.Channel(len(nodes) - 1, "scale", when, scale))
+        return node
+
+    def show(at: int, scale: float, on: np.ndarray) -> None:
+        nodes[at]["scale"] = [scale * float(on[0])] * 3
+        if on.all():
+            return
+        keys = np.union1d(ga.step_keys(on), [len(on) - 1])     # the last one: the file keeps its length
+        channels.append(ga.Channel(at, "scale", times[keys], _scale3(on * scale)[keys], "STEP"))
+
+    for one in agents:
+        there = one.look >= 0
+        quat = ga.yaw_quat(one.yaw)
+        me = len(nodes)
+        nodes.append({"name": _text(f"agent:{one.population}#{one.index}"),
+                      "translation": [float(v) for v in one.pos[0]], "rotation": quat[0].tolist(),
+                      "extras": {"kind": "agent", "population": _text(one.population), "index": one.index}})
+        roots.append(me)
+        used = np.unique(one.look[there])
+        if len(used) == 1:
+            body(nodes[me], used[0], one)
+            show(me, looks[used[0]].scale, there.astype(float))
+        else:
+            kids = []
+            for k in used:
+                kids.append(len(nodes))
+                nodes.append({})
+                body(nodes[kids[-1]], k, one)
+                show(kids[-1], looks[k].scale, (one.look == k).astype(float))
+            nodes[me]["children"] = kids
+        forced = ga.changes(there)
+        if np.ptp(one.pos, axis=0).any():
+            keys = ga.reduce(times, one.pos, ga.TOL_M, "vec", forced=forced)
+            channels.append(ga.Channel(me, "translation", times[keys], one.pos[keys]))
+        if np.ptp(one.yaw):
+            keys = ga.reduce(times, quat, ga.TOL_DEG, "quat", forced=forced)
+            channels.append(ga.Channel(me, "rotation", times[keys], quat[keys]))
 
 
 def _moves(track: ga.PartTrack) -> bool:

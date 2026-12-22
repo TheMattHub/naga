@@ -221,6 +221,10 @@ PROBLEM_CODES: dict[str, str] = {
     "E_AGENT_TRANSITION": "A transition does not have exactly one trigger among timeout, rate, "
                           "condition, message and tick, its message is not a name, its tick is "
                           "not a condition string, or its scan is not a number > 0.",
+    "E_AGENT_LOOK": "An agent type's look_3d is not {asset?, altitude?, scale?, tint?, states?}: the "
+                    "asset is not \"library/asset\", an altitude is not a number >= 0, the scale "
+                    "is not a number > 0, a tint is not true or false, a state's effect is not "
+                    "\"fire\", or a state it names is not one of the type's.",
     "E_AGENT_TICK": "A tick is not {dt, activation?, phase?}, its dt is not a number "
                     "> 0, its activation is not synchronous/random/sequential, its phase is not "
                     "in [0, dt), or a population whose type has on_tick actions or \"tick\" "
@@ -283,8 +287,9 @@ PROBLEM_CODES: dict[str, str] = {
     "E_POPULATION_NAME": "A population has an empty or duplicate name.",
     "E_POPULATION_TYPE": "A population names an undeclared agent type.",
     "E_POPULATION_COUNT": "A population's count is not an integer >= 0, its initial states "
-                          "place more agents than it has, or its max_count is not an integer "
-                          ">= count.",
+                          "place more agents than it has, its max_count is not an integer "
+                          ">= count, or its count_variable is missing, not a variable that "
+                          "starts at an integer >= 0, or given together with count.",
     "E_POPULATION_FULL": "At run time: a spawn found its population at max_count; "
                          "the run stops with an ExpressionError whose message starts with this "
                          "code.",
@@ -811,6 +816,10 @@ PROBLEM_CODES: dict[str, str] = {
                 "after a refusal. Said once a change; records wait until they expire.",
     "W_DECIDE_NO_ELSE": "A Condition-mode DECIDE has no ELSE link, so an entity no condition "
                         "takes stops the run.",
+    "W_NO_RUN_LENGTH": "The model never ends on its own (endless arrivals, a failure, a repeating "
+                       "schedule, agents or flows) and sets no run length, so a run must be given one. Said by `naga validate`.",
+    "W_ATTRIBUTE_UNKNOWN": "A block's expression reads entity.<name>, and nothing in the model gives "
+                           "an entity that attribute: the run stops when an entity gets there.",
     "E_RUN_BLOCK": "A block stopped the run: a value it computed or drew could not be used (an "
                    "attribute no block assigned, a negative scale), or no branch took an entity. "
                    "Raised as ModelRunError with the block's name; fix that block's parameters.",

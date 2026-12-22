@@ -100,13 +100,14 @@ class BeltZones:
 
     def _zone_set(self, entry, stand) -> None:
         """*entry* stands as *stand*; with a delay it is at the end no sooner than its restart
-        plus the rest of the way, and a trace stands it at its front then moves it from there."""
+        plus the rest of the way, and its stage stands it at its front then moves it from there:
+        in a trace, and on a belt with diverts for the parts behind, which read it (#2018)."""
         entry[2] = stand
         if not self.belt._zone_delay:
             return
         front, since, restart, _t0 = stand
         entry[1] = max(entry[4], restart + (self.belt._length - front) / self.belt.speed)
-        if self.belt.ctx.bus._subscribers:
+        if self.belt._points or self.belt.ctx.bus._subscribers:
             now = self.belt.env.now
             for at, stage in ((since, "packed"), (restart, "move")):
                 if at - now > _EPS:
@@ -117,15 +118,17 @@ class BeltZones:
                     self._zone_trace(entry, stand, stage)
 
     def _zone_trace(self, entry, stand, stage: str) -> None:
-        """Trace only: a part stands at its front, or restarts from it, unless its stand
-        changed meanwhile."""
+        """A part stands at its front, or restarts from it, unless its stand changed meanwhile.
+        On a belt with points this is its stage, so a part behind that is not yet past the last
+        point sees it stand (#2018); elsewhere it is trace only."""
         if entry[2] is not stand:
             return
         front = stand[0]
+        write = self.belt._at if self.belt._points else self.belt._trace_at
         if stage == "packed":
-            self.belt._trace_at(entry[0], "packed", front)
+            write(entry[0], "packed", front)
         else:
-            self.belt._trace_at(entry[0], "move", front, self.belt._length,
+            write(entry[0], "move", front, self.belt._length,
                            (self.belt._length - front) / self.belt.speed)
 
     def _zone_join(self, entry) -> None:

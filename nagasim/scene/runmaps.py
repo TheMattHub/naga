@@ -11,7 +11,7 @@ import nagasim.settings.color_palette as cp
 from nagasim.scene import item3d
 from nagasim.scene.provider import provider
 
-__all__ = ["entity_color", "entity_style", "entity_styles", "fleet_record", "level_fills",
+__all__ = ["counts_at", "entity_color", "entity_style", "entity_styles", "fleet_record", "level_fills",
            "series_values"]
 
 
@@ -77,6 +77,11 @@ def level_fills(document) -> dict:
         if info is not None:
             out[info["level"]] = (name, info)
     return out
+
+
+def counts_at(times: dict, t: float) -> dict:
+    """{key: how many of its *times* (sorted) are at or before *t*}."""
+    return {key: bisect.bisect_right(at, t) for key, at in times.items()}
 
 
 def series_values(series: dict, t: float) -> dict[str, float]:

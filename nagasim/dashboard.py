@@ -305,9 +305,17 @@ def generated_dashboard(layout: dict) -> dict:
 
 def resolve_dashboard(layout: dict) -> dict:
     """The stored definition when it has pages, else the generated one (D244):
-    a model nobody customised keeps following the model."""
+    a model nobody customised keeps following the model. A stored definition
+    gets the generated `inputs` and `results` it leaves out, and its `limits`
+    over the generated ones, so every reader finds the three keys (#2372)."""
     stored = layout.get("dashboard") or {}
-    return copy.deepcopy(stored) if stored.get("pages") else default_dashboard(layout)
+    if not stored.get("pages"):
+        return default_dashboard(layout)
+    resolved, generated = copy.deepcopy(stored), default_dashboard(layout)
+    for key in ("inputs", "results"):
+        resolved.setdefault(key, generated[key])
+    resolved["limits"] = generated["limits"]    # already the stored limits over the defaults
+    return resolved
 
 
 def merge_generated(stored: dict, generated: dict) -> tuple[dict, list[str]]:

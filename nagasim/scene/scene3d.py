@@ -21,12 +21,14 @@ one metre.
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from typing import NamedTuple
 
+from nagasim import buildingplan
 from nagasim.core import graphics as graphic_items
 from nagasim.core import handling, queuerow
 from nagasim.core.conveyor_path import Pose, path_length, pose_at
@@ -60,7 +62,7 @@ __all__ = [
     "LABEL_MAX_DISTANCE", "LABEL_FONT_PX", "LABEL_CHAR_EM", "LABEL_PAD_PX", "LABEL_LINE_EM",
     "MAX_TOKENS", "QUEUE_SPACING_M", "QUEUE_MAX_DRAWN", "MOVER_LENGTH_M", "TOKEN_RADIUS_M",
     "MOVER_HEIGHT_M", "MOVER_WIDTH_SHARE", "TILE_SIDE_DARKER",
-    "TokenRow", "BoxRow", "stack_rows", "grid_stack_rows", "MoverRow", "AgentRow", "FrameState", "queue_anchor", "build_frame", "draw_count",
+    "TokenRow", "BoxRow", "stack_rows", "grid_stack_rows", "MoverRow", "AgentRow", "agent_layout", "agent_looks", "agent_look_refs", "agent_pose", "AgentPose", "agent_variation", "agent_areas", "agent_top", "EFFECT_MESHES", "FrameState", "queue_anchor", "build_frame", "draw_count",
     "QUEUE_BOX_GAP_M", "SEAT_CUSHION_M", "row_offsets", "row_slot", "queue_rooms", "QUEUE_ROW_REACH_M",
     "PAD_FIRST_ROW_M", "PAD_MAX_DRAWN", "PAD_DISC_LAYER_M", "PAD_LIMITS", "PadRoom", "PadRow", "pad_extent", "pad_rooms", "reserve_starts", "service_reserve", "pad_capacities",
     "pad_starts", "document_pads", "pad_corners", "PadCell", "pad_cells", "waiting_types", "run_pad_cells",
@@ -762,6 +764,10 @@ class SceneInputs:
     # D1708: {(source, target): (exit point or None, entry point or None)} of every link with a
     # travel time; a point is a belt's end (`beltpose.belt_end`), None the block's place.
     link_ends: dict = field(default_factory=dict)
+    # D2148: the agents' spaces on the floor (`agent_areas`) and the highest altitude their looks
+    # fly at (`agent_top`). Set by a view that draws agents; empty, the scene is the blocks' alone.
+    agent_areas: tuple = ()
+    agent_top: float = 0.0
 
 
 @dataclass(slots=True)
@@ -809,6 +815,11 @@ class Scene3D:
     # The graphics items with a 3D place (`graphic_items.drawable(.., "3d")`: checked, defaults
     # filled), drawn by `SceneRenderer.set_graphics` and picked by `ray_pick` (D1551).
     graphics: list[dict] = field(default_factory=list)
+    # D2148: with agents drawn, the building's own `ground_3d` colours the whole floor ("" keeps
+    # the theme's), and the camera's fit leaves room for agents flying this high.
+    ground_color: str = ""
+    agent_top: float = 0.0
+    agent_areas: tuple = ()
 
     @classmethod
     def build(cls, *, blocks: dict[str, dict], places: dict[str, tuple[float, float] | None],
@@ -833,6 +844,8 @@ class Scene3D:
               floor_pieces: dict | None = None,
               annotations: list | None = None,
               link_ends: dict | None = None,
+              agent_areas: Sequence = (),
+              agent_top: float = 0.0,
               tiles: bool = False) -> "Scene3D":
         """Turn the layout view's inputs into draw rows.
 
@@ -869,6 +882,8 @@ class Scene3D:
         its label tile beside it. `notes` (the caller's own status sentences) start
         `Scene3D.notes`. `floor_pieces` is `SceneInputs.floor_pieces`: with `tiles` True a placed
         piece or transfer in it is drawn as kit rows and chord boxes, not a belt (plan C).
+        `agent_areas` (`agent_areas`, D2148) grows the floor, the light and the camera's fit to
+        the agents' spaces, and lets the building's `ground_3d` colour the floor.
 
         `places` ({block: (x, z, yaw)}) and `footprints` are filled in both modes."""
         meshes = meshes or {}
@@ -955,6 +970,14 @@ class Scene3D:
             for item in scene.graphics:
                 for cx, cz in graphic_footprint(item):
                     extent.add(cx, cz, ("kind", "graphics"))
+            for x0, z0, x1, z1 in agent_areas:      # D2148: they show with the `items` layer
+                extent.add(x0, z0, ("kind", "items"))
+                extent.add(x1, z1, ("kind", "items"))
+            if agent_areas:
+                scene.agent_areas, scene.agent_top = tuple(agent_areas), max(0.0, float(agent_top))
+                walls = (building or {}).get("walls") or {}
+                if walls.get("ground_3d"):
+                    scene.ground_color = str(buildingplan.colour(building, walls["ground_3d"]))
         scene.walls = wall_rows(building)
         for row in scene.walls:
             for end in (-0.5, 0.5):
@@ -1733,6 +1756,9 @@ class Camera:
     yaw: float = 0.0
     pitch: float = -45.0
     ortho: bool = False
+    # Metres above the floor of the point looked at: the follow camera's, which rides behind what
+    # flies too (D2147). Every other view looks at the floor.
+    target_y: float = 0.0
 
     MIN_DISTANCE = 2.0
     MAX_DISTANCE = 2000.0
@@ -1762,8 +1788,9 @@ class Camera:
                             min(self.MAX_DISTANCE, self.distance * 1.12 ** -float(steps)))
 
     def fit(self, bounds: tuple[float, float, float, float],
-            fov_deg: float = DEFAULT_FOV_DEG, aspect: float = 1.6) -> None:
-        """Centre on *bounds* and back off until both extents fit the frustum.
+            fov_deg: float = DEFAULT_FOV_DEG, aspect: float = 1.6, top: float = 0.0) -> None:
+        """Centre on *bounds* and back off until both extents fit the frustum, and, with *top*,
+        until the edges' middles *top* metres up (agents flying there, D2148) are in view too.
         `fov_deg` is the VERTICAL field of view; the horizontal half-extent
         visible at a distance is `aspect` times the vertical one (it is the
         tangent that scales with the aspect, not the angle). Leaves yaw,
@@ -1771,9 +1798,21 @@ class Camera:
         xmin, zmin, xmax, zmax = bounds
         self.target_x = (xmin + xmax) / 2.0
         self.target_z = (zmin + zmax) / 2.0
+        self.target_y = 0.0
         half_tan = math.tan(math.radians(max(1.0, min(179.0, float(fov_deg)))) / 2.0)
         need = max((xmax - xmin) / 2.0 / (half_tan * max(0.05, float(aspect))),
                    (zmax - zmin) / 2.0 / half_tan)
+        if top > 0.0 and not self.ortho:
+            pitch, yaw = math.radians(self.pitch), math.radians(self.yaw)
+            sin_p, cos_p = math.sin(pitch), math.cos(pitch)
+            half_w, half_d = (xmax - xmin) / 2.0, (zmax - zmin) / 2.0
+            for dx, dz in ((half_w, 0.0), (-half_w, 0.0), (0.0, half_d), (0.0, -half_d)):
+                right = dx * math.cos(yaw) - dz * math.sin(yaw)
+                back = dx * math.sin(yaw) + dz * math.cos(yaw)      # toward the eye on the floor
+                ahead = top * sin_p - back * cos_p
+                up = top * cos_p + back * sin_p
+                need = max(need, abs(right) / (half_tan * max(0.05, float(aspect))) - ahead,
+                           abs(up) / half_tan - ahead)
         self.distance = max(self.MIN_DISTANCE, min(self.MAX_DISTANCE, need))
 
     def top_down(self, bounds: tuple[float, float, float, float], aspect: float = 1.6) -> None:
@@ -1788,7 +1827,7 @@ class Camera:
         pitch, yaw = math.radians(self.pitch), math.radians(self.yaw)
         cos_p = math.cos(pitch)
         return (self.target_x + self.distance * cos_p * math.sin(yaw),
-                self.distance * -math.sin(pitch),
+                self.target_y + self.distance * -math.sin(pitch),
                 self.target_z + self.distance * cos_p * math.cos(yaw))
 
     def euler(self) -> tuple[float, float, float]:
@@ -1965,7 +2004,7 @@ def shown_bounds(scene: Scene3D, hidden_kinds: Collection[str] = (),
 
 
 def ray_pick(scene: Scene3D, origin: tuple, direction: tuple, *, ground_only: bool = False,
-             segment_width_m: float = 0.6, movers=(), hidden_kinds: Collection[str] = (),
+             segment_width_m: float = 0.6, movers=(), agents=(), hidden_kinds: Collection[str] = (),
              hidden_blocks: Collection[str] = ()) -> tuple[str, str, tuple[float, float, float]] | None:
     """`(kind, name, world point)` of the nearest thing the ray hits: a "block",
     a "node", a "segment" (named "a|b"), a "graphic" (an item's id) or else the "ground" (name ""); None if
@@ -1973,9 +2012,10 @@ def ray_pick(scene: Scene3D, origin: tuple, direction: tuple, *, ground_only: bo
     which is how a drag reads the floor under the thing being dragged.
     *segment_width_m* is the aisle's pick width: a segment is drawn as a line a
     few pixels wide, so the caller passes a few pixels' worth of metres. *movers* are boxes
-    `(block, x, z, yaw, w, h, d)` drawn per frame (a fleet's vehicles), picked as their block.
+    `(block, x, z, yaw, w, h, d)` drawn per frame (a fleet's vehicles), picked as their block, and
+    *agents* boxes `("population#index", x, z, yaw, w, h, d, y0)`, picked as an "agent" at their height.
     A hidden layer's objects are not picked (D1515): *hidden_kinds* (`equipment`: meshes, belts,
-    kit and robots; `tiles`; `network`: nodes and aisles; `items`: vehicles) and the blocks of
+    kit and robots; `tiles`; `network`: nodes and aisles; `items`: vehicles and agents) and the blocks of
     *hidden_blocks*."""
     best = None
     if not ground_only:
@@ -1996,6 +2036,7 @@ def ray_pick(scene: Scene3D, origin: tuple, direction: tuple, *, ground_only: bo
                       if b.name not in drawn_belts]
         if "items" not in hidden_kinds:
             boxes += [("block", *m, 0.0) for m in movers]
+            boxes += [("agent", *a) for a in agents]
         if network:
             boxes += [("segment", f"{g.a}|{g.b}", g.x, g.z, g.yaw, g.length, 0.06, segment_width_m,
                        0.0) for g in scene.segments]
@@ -2037,6 +2078,14 @@ def ray_pick(scene: Scene3D, origin: tuple, direction: tuple, *, ground_only: bo
         best = ("ground", "", -origin[1] / direction[1])
     kind, name, t = best
     return kind, name, tuple(origin[i] + t * direction[i] for i in range(3))
+
+
+def nearest_box(origin: tuple, direction: tuple, boxes) -> tuple[int, float] | None:
+    """`(index, ray parameter)` of the first of *boxes*, `(x, z, yaw, w, h, d, y0)` each, that
+    the ray hits, or None."""
+    hits = [(t, i) for i, box in enumerate(boxes)
+            if (t := _hit_box(origin, direction, *box)) is not None]
+    return min(hits)[::-1] if hits else None
 
 
 # -- playback (M3D-2, D88) ---------------------------------------------------
@@ -2192,13 +2241,179 @@ class MoverRow:
 @dataclass(frozen=True, slots=True)
 class AgentRow:
     """One agent token (PHASE5 AB-3): a small marker at its current position,
-    coloured by its statechart state (`Renderer3D.set_agents`)."""
+    coloured by its statechart state (`Renderer3D.set_agents`).
+
+    D2147: with its type's `look_3d`, *asset* is the "library/asset" mesh drawn (the state's
+    own, else the type's; "" draws the marker), *y* its altitude in metres, *yaw* its heading
+    about +Y (the vehicles' convention, a +X-facing mesh) and *scale* the look's uniform scale.
+    D2148: *tint* multiplies the mesh by the state's colour (else it keeps its own), and *effect* ("fire") is what is drawn
+    over it."""
 
     population: str
     index: int
     x: float
     z: float
     state: str
+    y: float = 0.0
+    yaw: float = 0.0
+    asset: str = ""
+    scale: float = 1.0
+    tint: bool = False
+    effect: str = ""
+    life: int = 0       # #2394: agents that died in this slot before it (`frames3d.AgentLives`)
+
+
+# D2148: the library mesh each `look_3d` effect draws over the agent's own.
+EFFECT_MESHES = {"fire": "agents/flame"}
+# The agent actions that change a place; a type with none of them never moves.
+_AGENT_MOVES = frozenset({"move_to", "step", "move_random", "forward", "python"})
+AGENT_SIZE_SPREAD = 0.12
+
+
+def agent_layout(document) -> dict:
+    """*document*'s `agent_types` and `populations` as a run names them (#2389): a submodel's
+    population is "base/Drones" in the trace, so every map keyed by population is built from
+    this. A model that cannot be expanded yet gives its own level's."""
+    own = {"agent_types": getattr(document, "agent_types", None) or [],
+           "populations": getattr(document, "populations", None) or []}
+    if own["populations"] and getattr(document, "submodels", None):
+        from nagasim.core.submodels import SubmodelError, flatten
+
+        try:
+            flat = flatten(document.to_layout())
+        except SubmodelError:
+            return own
+        return {key: flat.get(key) or [] for key in own}
+    return own
+
+
+def agent_looks(layout: Mapping) -> dict[str, dict]:
+    """`{population: its agent type's look_3d}` (D2147: the look is the type's, and each
+    population repeats it) for the populations whose type has a look object. A composite
+    state's override reaches its sub-states (the trace names the leaf), the nearest wins.
+    `"_still"` says the type has no action that moves an agent (`agent_variation`, D2148)."""
+    looks = {str(kind.get("name")): _inherited_look(kind)
+             for kind in layout.get("agent_types") or []
+             if isinstance(kind, dict) and isinstance(kind.get("look_3d"), dict)}
+    return {str(pop.get("name")): looks[str(pop.get("type"))]
+            for pop in layout.get("populations") or []
+            if isinstance(pop, dict) and str(pop.get("type")) in looks}
+
+
+def _inherited_look(kind: Mapping) -> dict:
+    look = dict(kind["look_3d"])
+    own = look.get("states") if isinstance(look.get("states"), dict) else {}
+    parents = {str(st.get("name")): st.get("parent") for st in kind.get("states") or []
+               if isinstance(st, dict) and st.get("name")}
+    states = {}
+    for name in parents:
+        merged, at, seen = {}, name, set()
+        while at and at not in seen:        # nearest first: a field already set is kept
+            seen.add(at)
+            if isinstance(own.get(at), dict):
+                merged = {**own[at], **merged}
+            at = parents.get(at)
+        if merged:
+            states[name] = merged
+    look["states"] = {**own, **states}
+    look["_still"] = not agent_moves(kind)
+    return look
+
+
+def agent_moves(kind: Mapping) -> bool:
+    """Whether an agent type has an action that moves its agents; a tree has none."""
+    return _moves([kind.get(k) for k in ("states", "transitions", "on_tick")])
+
+
+def _moves(part) -> bool:
+    if isinstance(part, dict):
+        return not _AGENT_MOVES.isdisjoint(part) or any(_moves(v) for v in part.values())
+    return isinstance(part, (list, tuple)) and any(_moves(v) for v in part)
+
+
+@functools.lru_cache(maxsize=1 << 16)      # asked for every agent of every frame
+def agent_variation(index: int) -> tuple[float, float]:
+    """(turn in degrees, size factor within `AGENT_SIZE_SPREAD` of 1) of the still agent *index*
+    (D2148), so a planted grid does not look stamped. A hash of the index, never a random stream:
+    the same on every frame and run, and a run's own draws are untouched."""
+    h = (int(index) + 1) * 0x9E3779B97F4A7C15 & 0xFFFFFFFFFFFFFFFF
+    h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9 & 0xFFFFFFFFFFFFFFFF
+    h ^= h >> 27
+    return ((h & 0xFFFF) * 360.0 / 0x10000,
+            1.0 + AGENT_SIZE_SPREAD * (((h >> 16) & 0xFFFF) / 32767.5 - 1.0))
+
+
+def agent_areas(layout: Mapping) -> tuple[tuple[float, float, float, float], ...]:
+    """The floor (x0, z0, x1, z1) of every populated agent type's own space (D2148): a continuous
+    space's bounds, a grid's cells. A network space adds none: its nodes are in the scene."""
+    used = {str(p.get("type")) for p in layout.get("populations") or [] if isinstance(p, dict)}
+    out = []
+    for kind in layout.get("agent_types") or []:
+        space = kind.get("space") if isinstance(kind, dict) else None
+        if not isinstance(space, dict) or str(kind.get("name")) not in used:
+            continue
+        box = space.get("bounds")
+        if space.get("kind") == "grid":
+            size, cell = space.get("size"), _number(space.get("cell"), 1.0)
+            box = ([0.0, 0.0, *(_number(n, 0.0) * cell for n in size)]
+                   if isinstance(size, (list, tuple)) else None)
+        elif space.get("kind") != "continuous":
+            continue
+        if isinstance(box, (list, tuple)) and len(box) == 4:
+            x0, z0, x1, z1 = (_number(v, math.nan) for v in box)
+            if x1 > x0 and z1 > z0:         # False for a malformed (nan) edge too
+                out.append((x0, z0, x1, z1))
+    return tuple(dict.fromkeys(out))
+
+
+def agent_top(looks: Mapping[str, Mapping]) -> float:
+    """The highest altitude any of *looks* (`agent_looks`) puts an agent at, metres (D2148)."""
+    return max((agent_pose(look, state).altitude for look in looks.values()
+                for state in ("", *(look.get("states") or {}))), default=0.0)
+
+
+def agent_look_refs(looks: Mapping[str, Mapping]) -> set[str]:
+    """Every "library/asset" mesh *looks* (`agent_looks`) name, the type's and the states', and
+    the mesh of each effect they use (`EFFECT_MESHES`)."""
+    refs = set()
+    for look in looks.values():
+        for part in (look, *((look.get("states") or {}).values()
+                             if isinstance(look.get("states"), dict) else ())):
+            if isinstance(part, dict) and isinstance(part.get("asset"), str) and part["asset"]:
+                refs.add(part["asset"])
+            effect = part.get("effect") if isinstance(part, dict) else None
+            if isinstance(effect, str) and effect in EFFECT_MESHES:
+                refs.add(EFFECT_MESHES[effect])
+    return refs
+
+
+def _number(value, default: float) -> float:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) \
+        and math.isfinite(value) else default
+
+
+class AgentPose(NamedTuple):
+    asset: str = ""
+    altitude: float = 0.0
+    scale: float = 1.0
+    tint: bool = False
+    effect: str = ""
+
+
+def agent_pose(look: Mapping | None, state: str) -> AgentPose:
+    """How an agent in statechart *state* is drawn under *look* (`look_3d`): the state's own
+    asset, altitude and tint over the type's, and the state's effect; the defaults without one."""
+    if not look:
+        return AgentPose()
+    states = look.get("states") if isinstance(look.get("states"), dict) else {}
+    own = states.get(state) if isinstance(states.get(state), dict) else {}
+    asset = own.get("asset") or look.get("asset") or ""
+    altitude = _number(own.get("altitude"), _number(look.get("altitude"), 0.0))
+    scale = _number(look.get("scale"), 1.0)
+    tint = own.get("tint", look.get("tint", False))
+    effect = own.get("effect")
+    return AgentPose(str(asset), max(altitude, 0.0), scale if scale > 0 else 1.0,
+                     tint is True, effect if effect in tuple(EFFECT_MESHES) else "")
 
 
 @dataclass(slots=True)
@@ -3468,7 +3683,38 @@ def _service_row(serving: list, entities: Mapping, info, depth_in: float,
     if sized and offsets and offsets[0] + slots[0] / 2 > depth_in:
         # M1: a box longer than the footprint is deep sits centred on it, not past its far edge.
         offsets[0] = depth_in / 2
+    if not sized and offsets and math.isfinite(depth_in):
+        offsets = _within_depth(offsets, slots, [_row_body(info(entities.get(e, ("", ""))[1])[0])
+                                                 for e in ids[:len(offsets)]], depth_in)
     return ids[:len(offsets)], offsets, slots
+
+
+def _row_body(size) -> float:
+    """The length a disc (*size* None) or a person takes along a row, body only."""
+    return 2 * TOKEN_RADIUS_M if size is None else size[0]
+
+
+def _within_depth(offsets: list, slots: list, bodies: list, depth_in: float) -> list[float]:
+    """The centre distances of a service row of discs and people on a footprint *depth_in* deep
+    (#2086): *offsets* as they are while the last body ends on it; else the row closes up from
+    the block's edge, each slot shrunk by one share towards its body (a person's plus
+    `QUEUE_BOX_GAP_M`). All are drawn, so a row that is too long even body to body still runs
+    past the far edge, by the least it can."""
+    if offsets[-1] + bodies[-1] / 2 <= depth_in + 1e-9:
+        return offsets
+    slots = slots[:len(offsets)]
+    least = [min(slot, body if body >= 2 * TOKEN_RADIUS_M else body + QUEUE_BOX_GAP_M)
+             for slot, body in zip(slots, bodies)]
+    spare = sum(slots) - sum(least)
+    share = min(1.0, max(0.0, (depth_in - sum(least)) / spare)) if spare > 0 else 0.0
+    out, used = [], 0.0
+    if sum(slots) < depth_in:       # room for every slot, not for the lead before the first
+        used = (depth_in - sum(slots)) / 2
+    for slot, low in zip(slots, least):
+        slot = low + (slot - low) * share
+        out.append(used + slot / 2)
+        used += slot
+    return out
 
 
 def row_hidden(block: str | None, hidden: Collection[str]) -> bool:
@@ -3476,6 +3722,14 @@ def row_hidden(block: str | None, hidden: Collection[str]) -> bool:
     flattened submodel row `Inst/Inner` its instance `Inst`, whose user layer it shares
     (checkpoint M4; the instance is the part before the first "/", as `playback` reads it)."""
     return bool(block) and bool(hidden) and (block in hidden or block.split("/", 1)[0] in hidden)
+
+
+def shown_links(rows, hidden: Collection[str]) -> list:
+    """The link *rows* (`ArrowRow`, `ConnectorRow`) with neither end on a *hidden* block: an arrow
+    into a hidden block would end on empty floor (#2101)."""
+    if not hidden:
+        return list(rows)
+    return [r for r in rows if not (row_hidden(r.source, hidden) or row_hidden(r.target, hidden))]
 
 
 def draw_count(state: dict, *, scene: "Scene3D", queue_layout: Mapping[str, tuple],
@@ -3564,6 +3818,7 @@ def build_frame(state: dict, *, scene: Scene3D, network=None,
                 gantry_fleets: frozenset[str] = frozenset(),
                 crane_fleets: frozenset[str] = frozenset(),
                 belt_points: dict[int, tuple[float, ...]] | None = None,
+                deck_points: Mapping[str, tuple[float, float]] | None = None,
                 loading: dict[str, str] | None = None,
                 item_sizes: Mapping[str, tuple[float, float, float]] | None = None,
                 item_forms: Mapping[str, str] | None = None,
@@ -3581,7 +3836,10 @@ def build_frame(state: dict, *, scene: Scene3D, network=None,
                 cell_at: Mapping[str, tuple[float, float, float]] | None = None,
                 flow_points: Mapping[int, tuple] | None = None,
                 parks: Mapping[str, tuple[float, float, float]] | None = None,
-                padless: Collection[str] = ()) -> FrameState:
+                padless: Collection[str] = (),
+                agent_looks: Mapping[str, Mapping] | None = None,
+                agent_lives: Mapping[tuple, int] | None = None,
+                agent_memo: dict | None = None) -> FrameState:
     """One `Timeline.state_at(t)` dict turned into draw rows (D88).
 
     Nothing here reads the document or the player: the caller passes the maps
@@ -3597,7 +3855,7 @@ def build_frame(state: dict, *, scene: Scene3D, network=None,
     A `belt_points` value may carry a heading as a third item; with it, a part whose type is in
     `item_sizes` ({TYPE: (l, w, h) m}, `itemforms.item_forms`) becomes a box row (`size`, belt
     yaw), as does the loading carrier (`size`, its block's yaw), a load on a transfer's deck (the
-    deck's centre, yaw and top) and a part riding a link with no network path (along its way, its
+    deck's centre, or its plan point in `deck_points` (`belt_poses(decks=)`), yaw and top) and a part riding a link with no network path (along its way, its
     height blended from the source's ride height to the target's; #2061). Queue and service rows
     and a vehicle's hop draw a sized item as a box too (D1456): a row's slot is the item's length plus
     `QUEUE_BOX_GAP_M` (a disc or a person keeps `QUEUE_SPACING_M`), see `row_offsets`; a person
@@ -3633,6 +3891,13 @@ def build_frame(state: dict, *, scene: Scene3D, network=None,
     plain logic link (*half*: half a sized item's length, else 0, so a belt's end can hold its
     centre as the belt does, #2123); without one, or when it gives None, the entity slides
     straight between the two blocks' places.
+
+    *agent_looks* (`agent_looks`, once per scene) gives each agent row of a population with a
+    `look_3d` its mesh, altitude and scale (`agent_pose`), and `state["agent_yaw"]` its yaw (D2147);
+    an agent whose type never moves gets a turn and size of its own (`agent_variation`, D2148).
+    *agent_memo* is a dict kept from frame to frame under one *agent_looks*: an agent that has not
+    changed keeps its row object, so a standing forest is neither built nor compared again (#2430).
+    *agent_lives* (`frames3d.AgentLives.at`) gives each its `life`.
 
     *hidden* blocks (a hidden user layer's, D1513) get no row, pad or token, and with *items*
     False (the `items` layer hidden) no token, vehicle or agent is built and the pads are laid
@@ -3941,7 +4206,10 @@ def build_frame(state: dict, *, scene: Scene3D, network=None,
             continue
         # #2061: a sized load on a transfer's deck (it writes no belt stage) is a box on the
         # deck, at its centre and heading, not a service disc between its two belts.
-        add(TokenRow(id=eid, e_type=e_type, x=deck.x, z=deck.z, kind="belt",
+        # D2155 (#2069): set back while the load before it is still leaving the deck.
+        at = (deck_points or {}).get(block)
+        x, z = (deck.x, deck.z) if at is None else to_world(*at)[::2]
+        add(TokenRow(id=eid, e_type=e_type, x=x, z=z, kind="belt",
                      y=scene.ride_heights.get(block, deck.height), size=size, yaw=deck.yaw,
                      block=block))
     for eid, block in (loaded if items else ()):
@@ -4045,13 +4313,36 @@ def build_frame(state: dict, *, scene: Scene3D, network=None,
                 state=mover_state,
                 length_m=float(fleet_lengths.get(fleet) or MOVER_LENGTH_M)))
 
+    agent_yaw = state.get("agent_yaw") or {}
+    poses: dict[tuple, AgentPose] = {}      # many agents share a (population, state)
     for (pop, index), (x, z, agent_state, category) in ((state.get("agents") or {}).items()
                                                         if items else ()):
+        turned = float(agent_yaw.get((pop, index), 0.0))
+        life = (agent_lives or {}).get((pop, index), 0)
+        seen = (x, z, agent_state, category, turned, life)
+        if agent_memo is not None:
+            kept = agent_memo.get((pop, index))
+            if kept is not None and kept[0] == seen:
+                frame.agents.append(kept[1])
+                continue
         # PHASE6 A2: a color_by category shares the state -> colour dict (2D's
         # own simplification, see AnimationPlayer._build_agent_colors), so the
         # 3D renderer needs no change -- just which name it is handed here.
+        # D2147: the look's mesh and altitude follow the statechart state, never the category.
+        look = (agent_looks or {}).get(pop)
+        pose = poses.get((pop, agent_state))
+        if pose is None:
+            pose = poses[(pop, agent_state)] = agent_pose(look, agent_state)
+        yaw, scale = turned, pose.scale
+        if pose.asset and look.get("_still"):
+            turn, size = agent_variation(index)
+            yaw, scale = yaw + turn, scale * size
         frame.agents.append(AgentRow(population=pop, index=index, x=float(x), z=float(z),
-                                     state=category or agent_state))
+                                     state=category or agent_state, y=pose.altitude,
+                                     yaw=yaw, asset=pose.asset, scale=scale, tint=pose.tint,
+                                     effect=pose.effect, life=life))
+        if agent_memo is not None:
+            agent_memo[pop, index] = (seen, frame.agents[-1])
 
     frame.states = {block: s for block, s in (asset_states or {}).items() if block in drawn}
 
@@ -4071,12 +4362,12 @@ def _deck_of(scene: Scene3D, block: str) -> BeltRow | None:
     return next((box for box in scene.kit_boxes.get(block, ()) if box.name.endswith("#deck")), None)
 
 
-def deck_loads(scene: Scene3D, state: dict, sizes: dict) -> dict[str, tuple[float, float, float]]:
-    """`{transfer block: (x, y, half length)}` in plan metres for `beltpose.belt_poses`
+def deck_loads(scene: Scene3D, state: dict, sizes: dict) -> dict[str, tuple[float, float, float, float]]:
+    """`{transfer block: (x, y, half length, half width)}` in plan metres for `beltpose.belt_poses`
     (D1460): the load `build_frame` draws on each deck, so the feeding belt's parts are drawn
     behind its tail. It is the first entity, in state order, in a block with a deck, on no belt
     and of a sized type."""
-    out: dict[str, tuple[float, float, float]] = {}
+    out: dict[str, tuple[float, float, float, float]] = {}
     if not sizes or not scene.kit_boxes:
         return out
     on_belts = {part[0] for parts in (state.get("belts") or {}).values() for part in parts}
@@ -4087,7 +4378,7 @@ def deck_loads(scene: Scene3D, state: dict, sizes: dict) -> dict[str, tuple[floa
         deck = _deck_of(scene, block) if size is not None else None
         if deck is not None:
             x, y = from_world(deck.x, deck.z)
-            out[block] = (x, y, size[0] / 2.0)
+            out[block] = (x, y, size[0] / 2.0, size[1] / 2.0)
     return out
 
 

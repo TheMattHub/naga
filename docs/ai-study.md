@@ -188,7 +188,7 @@ short text summary and the path of the page file, so the study works the same wa
 The engine ships a short study guide for assistants, so the method travels with the tools. It is an
 Agent Skills folder, the format most assistants read: the protocol in a page, an interview the assistant
 runs in rounds of numbered questions with a recommended answer each, and the study steps from the
-simulation literature with their sources. `naga skill` prints where it is and `naga skill --copy DIR`
+simulation literature with their sources. `naga skill` prints the folder it is in and then the guide, and `naga skill --copy DIR`
 copies it, with the skill below, into an assistant's skills folder; over MCP the same text is the `run_simulation_study` and
 `study_interview` prompts and the resource `naga://guide/study`, `study_start` answers with its key
 sections, and every study folder's `AGENTS.md` points to it. The guide states goals and

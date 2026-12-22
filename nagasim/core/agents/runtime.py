@@ -5,6 +5,7 @@ that runs every population, its columnar `_Population`s, the integrated-hazard
 from __future__ import annotations
 
 import heapq
+import logging
 import math
 from bisect import bisect_right
 from collections import deque
@@ -22,6 +23,12 @@ from nagasim.core.quantities import scaled
 from nagasim.core.sim_classes import spawn_entity
 from nagasim.core.utils import timeout_at
 
+
+from nagasim.core.trace import DEFAULT_TRACE_AGENTS, trace_cap  # noqa: E402  (light: no numpy)
+
+log = logging.getLogger(__name__)
+
+_GOLDEN = 0.6180339887498949     # (sqrt(5) - 1) / 2: i * it mod 1 scatters evenly (D2144)
 
 class _Stream:
     """Agent i's stream, resolved per draw (AB-4, D107): each attribute read
@@ -65,13 +72,30 @@ class _Population:
         # error here (a scenario override gone bad) resolves to 0 rather than
         # raising deep inside construction.
         raw_count = entry.get("count", 0)
+        # D2141: count_variable -- the size follows a model variable; its value at run start
+        # is the initial size (validation refused a bad one, so a leftover bad value is 0).
+        self.count_variable = entry.get("count_variable")
+        if self.count_variable:
+            raw_count = 0
+            try:
+                raw_count = _variable_size(system.env.ctx.variables.get(self.count_variable),
+                                           entry["name"], self.count_variable)
+            except ExpressionError:
+                pass
         if isinstance(raw_count, dict):
             resolved, _error = _resolve_count(raw_count, system.tables)
             count = resolved if resolved is not None else 0
         else:
             count = raw_count
         self.n = self.live = self.initial_count = n = int(count)
-        self.max_count = int(entry.get("max_count", n))
+        self.max_count = int(entry.get("max_count", max(n, 1000) if self.count_variable else n))
+        # D2143, D2144: a population larger than the trace cap records the share cap/n of its
+        # agents, scattered by the golden-ratio sequence, so a thinned grid still covers its
+        # whole area (agents 0..cap-1 were its first rows; every k-th made columns). None: the
+        # first cap indices, as before.
+        cap = system.trace_agents
+        self.trace_share = cap / n if 0 < cap < n else None
+        self.told = -1              # the live count last traced (`_trace_counts`)
         self.state = np.full(n, kind.initial, dtype=np.int16)
         self.entered = np.zeros(n)
         # One epoch per depth (K1, D137): a pending trigger of a state at depth
@@ -176,6 +200,9 @@ class _Population:
         # live, gen) every expression reads; None otherwise (D99).
         self.front = None
         self.lets = None            # A9: i -> its let values, during a synchronous tick
+        # D2140: (i, names written) while agent i takes a transition, so its own
+        # reads of those names skip the snapshot; None otherwise.
+        self.firing = None
 
     def view(self):
         """(state, attrs) as expressions read them: the synchronous-tick
@@ -254,7 +281,10 @@ class _Population:
         state, attrs, front = self.state, self.attrs, self.front
         if front is not None and i < len(front[4]) and front[0][i] >= 0 \
                 and (front[4][i] == self.gen[i] or self.state[i] < 0):     # #152: removed since
-            state, attrs = front[0], front[1]
+            state = front[0]
+            firing = self.firing    # D2140: what this firing wrote reads live
+            if firing is None or firing[0] != i or attr not in firing[1]:
+                attrs = front[1]
         if attr == "state":
             return self.type.states[state[i]]
         if attr == "id":
@@ -443,14 +473,14 @@ class AgentSystem(_SpaceMixin):
     writing a variable); `count`/`aggregate` answer COUNT/SUM/MEAN."""
 
     def __init__(self, env, types: list, populations: list, tables: dict | None = None,
-                 network_section=None, trace_agents: int = 200):
+                 network_section=None, trace_agents: int = DEFAULT_TRACE_AGENTS):
         self.env, self.seed = env, env.ctx.seed
         # AB-3: built independently of `ctx.network` (graph_model.py builds
         # THAT after the agent system, PHASE4 E1 order); geometry is stdlib
         # and cheap, so a second Network costs nothing a model with no
         # network-space agents pays even that for.
         self._network = build_network(network_section, env.ctx.units)
-        self.trace_agents = int(trace_agents) if trace_agents is not None else 200
+        self.trace_agents = int(trace_agents) if trace_agents is not None else DEFAULT_TRACE_AGENTS
         # Data tables (C3): the raw "tables" section entries, by name, so a
         # population's count/attribute inits can read them at construction
         # below -- built once here rather than per population.
@@ -465,6 +495,15 @@ class AgentSystem(_SpaceMixin):
                        100 * sum(pop.max_count for pop in self.populations))
         self._nodes = sorted(self._network.nodes)       # random network placement
         self._starting = False      # inside start(): births and deaths wait for the run (C5)
+        # D2141: a population sized by a variable -- a write only marks it (and wakes the
+        # process); the resize itself runs at the top of a settle pass, in event order.
+        self._resize: set = set()
+        self._capped: set = set()       # populations already warned about (one log line a run)
+        self._resize_t, self._resize_n = None, 0    # births by repeated resizes at this instant
+        for pop in self.populations:
+            if pop.count_variable:
+                env.ctx.variable_hooks.setdefault(pop.count_variable, []).append(
+                    lambda _name, pop=pop: (self._resize.add(pop.index), self.trigger()))
         self.hazards = [_Hazard(pop, tr) for pop in self.populations
                         for tr in pop.type.transitions if tr.kind == "rate"]
         self._hazard_of = {(h.pop.index, h.tr.k): h for h in self.hazards}
@@ -497,6 +536,10 @@ class AgentSystem(_SpaceMixin):
         self._messages: deque = deque()
         self._busy = False          # inside start()/_settle: a send only queues
         self._cap_t, self._cap_n = None, 0      # firings at the current instant
+        # #2381: the populations playback draws, whose live count is traced once the trace cap
+        # leaves some of their agents out (`_trace_counts`).
+        self._drawn = [pop for pop in self.populations
+                       if pop.type.space is not None and self.trace_agents > 0]
         self._blocks: dict = {}     # `enter` targets, filled in start()
         # Movement (AB-3): scheduled arrivals on their own absolute-time heap,
         # the `_timeouts` shape -- (time, population, index, epoch), lazy
@@ -647,6 +690,8 @@ class AgentSystem(_SpaceMixin):
             raise ExpressionError(f"agent type '{pop.type.name}' has no attribute '{name}' "
                                   f"(state and id are read-only)")
         new_value = _coerce_attr(value, pop.type.attr_cat.get(name), f"self.{name}")
+        if pop.firing is not None and pop.firing[0] == i:
+            pop.firing[1].add(name)
         if name in pop.attr_total:                    # PHASE6 C2: numeric only
             pop.attr_total[name] += new_value - pop.attrs[name][i]
         pop.attrs[name][i] = new_value
@@ -753,6 +798,7 @@ class AgentSystem(_SpaceMixin):
         for pop in self._tick_pops:     # A1: the first k with phase + k * dt > now
             pop.tick_k = _first_tick(now, pop.tick_phase, pop.tick_dt)
         self._busy = self._starting = False
+        self._trace_counts(now)
         self.env.process(self._run())
 
     def trigger(self) -> None:
@@ -833,6 +879,8 @@ class AgentSystem(_SpaceMixin):
         try:
             self._drain(now)        # sent at start() or before this pass
             while True:
+                if self._resize:
+                    self._apply_resizes(now)
                 batch = self._due(now)
                 arrivals = self._due_moves(now)
                 conditions = not batch and not arrivals
@@ -860,11 +908,53 @@ class AgentSystem(_SpaceMixin):
                     break           # every guard false: re-checking is idempotent (#139)
         finally:
             self._busy = False
+        self._trace_counts(now)
         # An SD rate may read COUNT/SUM/MEAN of the agents (#140): re-evaluate
         # at the agent event (or tick) itself, grid or no grid.
         levels = self.env.ctx.level_system
         if (self.firings != start or self.ticks != ticks) and levels is not None:
             levels.trigger()
+
+    def _apply_resizes(self, now: float) -> None:
+        """D2141: bring each marked population to its variable's value -- births as a spawn
+        makes them, deaths newest first (the highest birth key; an initial agent's key is
+        its index, below every newborn's)."""
+        marked, self._resize = sorted(self._resize), set()
+        # #2376: a resize that comes back within the instant was asked for by the agents it made
+        # (an entry action writing the variable), so its births count against the instant's cap.
+        again = now == self._resize_t
+        if not again:
+            self._resize_t, self._resize_n = now, 0
+        for p in marked:
+            pop = self.populations[p]
+            target = _variable_size(self.env.ctx.variables.get(pop.count_variable),
+                                    pop.name, pop.count_variable)
+            if target > pop.max_count:      # D2146: held at the limit, so a slider never ends a game
+                if p not in self._capped:
+                    self._capped.add(p)
+                    log.warning(f"W_POPULATION_CAPPED: population '{pop.name}': variable "
+                                f"'{pop.count_variable}' asked for {target} agents at t={now:g}; held at "
+                                f"max_count ({pop.max_count}), raise it for more")
+                target = pop.max_count
+            # #2376: counted once, so newborns that remove themselves are not replaced for ever;
+            # `live` is still read, since a newborn may spawn others.
+            for _ in range(target - pop.live):
+                if pop.live >= target:
+                    break
+                if again:
+                    self._resize_n += 1
+                    if self._resize_n > self.cap:
+                        raise RuntimeError(f"more than {self.cap} agents born at t={now:g} to "
+                                           f"follow size variables: look for an entry action "
+                                           f"that writes the variable which sizes its population")
+                self.add_agent(pop)
+                self._drain(now)
+            if pop.live > target:
+                keys = pop._keys
+                alive = np.flatnonzero(pop.state[:pop.n] >= 0).tolist()
+                alive.sort(key=lambda i: keys.get(i, i), reverse=True)
+                for i in alive[:pop.live - target]:
+                    self.remove_agent(pop, i)
 
     def _fire_innermost(self, batch: list, now: float) -> None:
         """A condition batch with composite states (K1, D138): per agent the
@@ -1113,12 +1203,16 @@ class AgentSystem(_SpaceMixin):
         if self._cap_n > self.cap:
             raise RuntimeError(f"more than {self.cap} agent transitions at t={now:g}: {_RUNAWAY}")
         kind = pop.type
-        # An action that removes the agent ends its firing there (C5).
-        if kind.nested:
-            self._take_nested(pop, i, tr, scope, now)
-        elif self._act(kind.exit[tr.src], pop, i, scope) and self._act(tr.actions, pop, i, scope):
-            pop.move(i, tr.dst, now)
-            self._activate(pop, i, kind.path[tr.dst], now, scope)
+        outer, pop.firing = pop.firing, (i, set())
+        try:
+            # An action that removes the agent ends its firing there (C5).
+            if kind.nested:
+                self._take_nested(pop, i, tr, scope, now)
+            elif self._act(kind.exit[tr.src], pop, i, scope) and self._act(tr.actions, pop, i, scope):
+                pop.move(i, tr.dst, now)
+                self._activate(pop, i, kind.path[tr.dst], now, scope)
+        finally:
+            pop.firing = outer
         self.firings += 1
 
     def _take_nested(self, pop: _Population, i: int, tr: _Transition, scope, now: float) -> None:
@@ -1241,9 +1335,18 @@ class AgentSystem(_SpaceMixin):
             queue.clear()
             queue.extend(kept)
         bus = self.env.ctx.bus
-        if i < self.trace_agents and bus.has_subscribers:
+        if self.traced(pop, i) and bus.has_subscribers:
             bus.emit("agent_removed", block=None, t=now, pop=pop.name, index=i,
                      e_type=pop.type.name)
+
+    def traced(self, pop: _Population, i: int) -> bool:
+        """Whether agent i's states and moves are recorded (D75's budget): the first
+        `trace_agents` indices, or past that many agents the share `trace_share` of them,
+        scattered evenly (D2143, D2144)."""
+        share = pop.trace_share
+        if share is None:
+            return i < self.trace_agents
+        return (i * _GOLDEN) % 1.0 < share
 
     def _arm(self, pop: _Population, i: int, s: int, now: float, scope) -> None:
         """Arm state *s*'s transitions for agent i, in declaration order (the
@@ -1269,12 +1372,25 @@ class AgentSystem(_SpaceMixin):
                                      int(pop.epochs[tr.depth][i])))
 
     # -- trace (PHASE5 AB-3, D75-style budget) ---------------------------------
+    def _trace_counts(self, now: float) -> None:
+        """The live count of each drawn population that has agents outside the trace budget, when
+        it changed: at most one event per settled instant, none for a population traced whole
+        (#2381). A viewer sets the agents it draws against it."""
+        bus = self.env.ctx.bus
+        if not bus.has_subscribers:
+            return
+        for pop in self._drawn:
+            if pop.live != pop.told and (pop.trace_share is not None or pop.n > self.trace_agents):
+                pop.told = pop.live
+                bus.emit("agent_count", block=None, t=now, pop=pop.name, index=-1,
+                         e_type=pop.type.name, value=float(pop.live))
+
     def _trace_state(self, pop: _Population, i: int, now: float) -> None:
         """Called on every firing AND, PHASE6 A2, every set of the
         population's own `color_by` attribute -- the token's colour can
         change with no state transition at all."""
         bus = self.env.ctx.bus
-        if i >= self.trace_agents or not bus.has_subscribers:
+        if not self.traced(pop, i) or not bus.has_subscribers:
             return
         color = pop.read(pop.color_by, i) if pop.color_by else None
         bus.emit("agent_state", block=None, t=now, pop=pop.name, index=i,
@@ -1283,7 +1399,7 @@ class AgentSystem(_SpaceMixin):
     def _trace_moved(self, pop: _Population, i: int, now: float, x0: float, y0: float,
                      x1: float, y1: float, duration: float, path: tuple) -> None:
         bus = self.env.ctx.bus
-        if i >= self.trace_agents or not bus.has_subscribers:
+        if not self.traced(pop, i) or not bus.has_subscribers:
             return
         bus.emit("agent_moved", block=None, t=now, pop=pop.name, index=i,
                  x0=x0, y0=y0, x1=x1, y1=y1, duration=duration, path=path)
@@ -1312,14 +1428,23 @@ def _coerce_attr(value, categories, what: str) -> float:
     return float(categories.index(value))
 
 
+def _variable_size(value, pop_name: str, variable: str) -> int:
+    """A population size read from a variable (D2141): a whole number >= 0, else a plain error."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or value != value or value in (math.inf, -math.inf) or value < 0 or value != int(value):
+        raise ExpressionError(f"population \"{pop_name}\": its size variable \"{variable}\" is "
+                              f"{value!r}, not a whole number of 0 or more")
+    return int(value)
+
+
 def build_agent_system(env, layout: dict) -> AgentSystem | None:
     """The run's AgentSystem, or None for a model without populations (so a
     model without agents pays one `is None` test per use). Trace cap (AB-3,
-    D75): `simulation.agents.trace_agents`, default 200."""
+    D75): `simulation.agents.trace_agents`, default `trace.DEFAULT_TRACE_AGENTS`."""
     populations = layout.get("populations") or []
     if not populations:
         return None
-    trace_agents = ((layout.get("simulation") or {}).get("agents") or {}).get("trace_agents", 200)
+    trace_agents = trace_cap(layout)
     tables = {t.get("name"): t for t in layout.get("tables") or [] if isinstance(t, dict)}
     return AgentSystem(env, layout.get("agent_types") or [], populations, tables,
                        layout.get("network"), trace_agents=trace_agents)

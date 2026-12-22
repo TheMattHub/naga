@@ -12,13 +12,13 @@
     },
     "data": {
       "multi": 0,
-      "units": 85,
-      "words": 228
+      "units": 90,
+      "words": 236
     },
     "dialogs": {
       "multi": 1,
-      "units": 161,
-      "words": 682
+      "units": 388,
+      "words": 1080
     },
     "mes twin": {
       "multi": 0,

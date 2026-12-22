@@ -437,6 +437,9 @@ class SimulationContext:
     # ("store", name), ("level", name). EMPTY unless a HOLD is waiting, so a
     # writer pays one truth test on an empty dict.
     watched: dict = field(default_factory=dict)
+    # Entities a full space holds at a station (blocking after or before service), by id: a
+    # failure on working time does not count a unit such an entity holds (#2500, D2260).
+    held_blocked: dict = field(default_factory=dict)
     # Variables an asset's picture follows (D608): flattening marks them `trace`, and
     # every write to one is a `variable_changed` trace event. Empty for most models.
     traced_variables: frozenset = frozenset()

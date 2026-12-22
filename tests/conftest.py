@@ -461,6 +461,9 @@ def qapp():
     from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance() or QApplication([])
+    # #2461: closing a test's last window quit the application, and a quit outside `app.exec()`
+    # makes every later event loop on the worker end at once.
+    app.setQuitOnLastWindowClosed(False)
     from product.ui import appfont
     appfont.apply_app_font(app)   # the same start-up path as the real app (D783)
     app.setOrganizationName("NagaTests")
@@ -474,7 +477,9 @@ def qapp():
     QSettings().clear()
     from product.ui.app import MainThreadGC
     collector = MainThreadGC(app)   # same guard as the real app (DEVLOG #94)
+    _GC_GUARDS.append(collector)
     yield app
+    _GC_GUARDS.remove(collector)
     collector.stop()
     # DEVLOG #89: the offscreen platform keeps the last QMimeData a copy test
     # put on the clipboard, and destroying it at interpreter exit segfaults
@@ -504,6 +509,13 @@ def _share_host(monkeypatch):
     monkeypatch.setenv("PRODUCT_SHARE_HOST", "share.example.test")
 
 
+def _empty_settings() -> None:
+    from PySide6.QtCore import QSettings
+    settings = QSettings()
+    for key in settings.childGroups() + settings.childKeys():
+        settings.remove(key)
+
+
 @pytest.fixture(autouse=True)
 def _qt_tests_always_have_an_application(request):
     """DEVLOG #97: a Qt test that forgot the `qapp` fixture crashed natively
@@ -528,10 +540,57 @@ def _qt_tests_always_have_an_application(request):
     # Not `clear()`: on Windows it deletes the application's registry key, and
     # a long-lived QSettings (a module-scoped window's) then writes into the
     # deleted key and loses everything. Removing the children keeps the key.
-    from PySide6.QtCore import QSettings
-    settings = QSettings()
-    for key in settings.childGroups() + settings.childKeys():
-        settings.remove(key)
+    _empty_settings()
+
+
+_GC_GUARDS: list = []      # the session's `MainThreadGC`, once a Qt test has made `qapp`
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item, nextitem):
+    """#2251: a closed window lives on through its own signal connections (about 60 MB for a
+    MainWindow), and most fixtures only close theirs. Once a module's fixtures are gone, every
+    window and dialog without a parent goes too; no session fixture keeps one. The module's
+    window closes after its last test's settings were emptied and writes its geometry and docks,
+    which the next module's window restored (a palette 123 px wide), so they are emptied again."""
+    result = yield
+    if _GC_GUARDS and nextitem is not None and nextitem.path != item.path:
+        import shiboken6
+        from PySide6.QtCore import QCoreApplication, QEvent, QThread
+        from PySide6.QtWidgets import QApplication, QDialog, QMainWindow
+        left = [w for w in QApplication.topLevelWidgets() if w.parent() is None]
+        for widget in left:
+            widget.hide()       # one left open lies over the next module's window and takes its mouse
+        QApplication.processEvents()        # its zero timers run while it is still there
+        for widget in left:
+            if (shiboken6.isValid(widget) and isinstance(widget, (QMainWindow, QDialog))
+                    and not any(thread.isRunning() for thread in widget.findChildren(QThread))):
+                widget.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+        _empty_settings()
+    return result
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_runtest_logfinish(nodeid, location):
+    """#2251: `qapp` turns automatic collection off for the rest of the worker, and the guard's
+    timer collects only inside a running event loop, which few tests have. So every later test's
+    reference cycles (runs, frames, windows) stayed: about 4 GB per worker by the end of the fast
+    set, until the machine swapped (timeouts) or a worker died. The guard's own rule is asked
+    after every test, here on the GUI thread, once the test's fixtures are gone. A `deleteLater`
+    waits for an event loop too, so a closed window (about 60 MB) is deleted here first.
+    Qt also takes Ctrl or Shift as held until the next key event after a test's Ctrl+Tab, and a
+    later `selectRow` then toggles its row off, so any modifier is let go here."""
+    if not _GC_GUARDS:
+        return
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
+    from PySide6.QtWidgets import QApplication, QWidget
+    if QApplication.keyboardModifiers() != Qt.KeyboardModifier.NoModifier:
+        from PySide6.QtTest import QTest
+        QTest.keyRelease(QWidget(), Qt.Key.Key_Control)
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+    for guard in _GC_GUARDS:
+        guard.collect_if_due()
 
 
 @pytest.fixture(autouse=True)

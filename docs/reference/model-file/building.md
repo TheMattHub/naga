@@ -54,7 +54,7 @@ m = nb.Model(building={'extent': [0, 0, 12, 8], 'palette': {'office': '#E8EDF2'}
 
 Bundled models: [Coil yard with a gantry crane](../../gallery/logistics.md), [Robot test line (test rooms, temperature machines, mobile cobots)](../../gallery/manufacturing.md), [Emergency department: bedside scan (film template)](../../gallery/services.md), [Emergency department: diagnostic pathway in 3D](../../gallery/services.md).
 
-Guides: [Model file format](../../model-file-format.md), [A plant as a timeline](../../plant-timeline.md).
+Guides: [Agent-based modelling](../../agent-based-modelling.md), [Model file format](../../model-file-format.md), [A plant as a timeline](../../plant-timeline.md).
 
 ## See also
 

@@ -182,6 +182,27 @@ class _Names:
         return found
 
 
+_GOLDEN = 0.6180339887498949     # the engine's trace spread (D2144), so a frame keeps the same agents
+
+
+def _shared(agents: dict, budget: int) -> list:
+    """D2143: the agents a frame draws when there are more than *budget*: a small population
+    whole, the larger ones an equal share of what is left, each share scattered evenly over
+    its indices and the same from frame to frame. Sorted by (population, index)."""
+    if len(agents) <= budget:
+        return sorted(agents.items())
+    by_pop: dict = {}
+    for key, value in agents.items():
+        by_pop.setdefault(key[0], []).append((key, value))
+    kept, left = [], budget
+    for n, (pop, rows) in enumerate(sorted(by_pop.items(), key=lambda item: (len(item[1]), item[0]))):
+        give = min(len(rows), left // (len(by_pop) - n))
+        rows.sort(key=lambda row: ((row[0][1] * _GOLDEN) % 1.0, row[0][1]))
+        kept += rows[:give]
+        left -= give
+    return sorted(kept)
+
+
 class TapeWriter:
     """Writes the tape of one run of *layout* as seen in *view*.
 
@@ -352,11 +373,16 @@ class TapeWriter:
         if vehicles:
             frame["veh"] = vehicles
         if self._floor:
+            agents = _shared(state.get("agents") or {}, self._max_tokens)
             self._capped(frame, "ag", [
                 [self._pops.index(pop), index, _r(x), _r(y),
                  self._color(self._colors.get(category or status))]
-                for (pop, index), (x, y, status, category)
-                in sorted((state.get("agents") or {}).items())])
+                for (pop, index), (x, y, status, category) in agents])
+            if len(agents) < len(state.get("agents") or {}):
+                frame["agx"] = len(state["agents"]) - len(agents)
+            if thinned := self._thinned(state.get("agents") or {}, agents,
+                                        state.get("agent_totals") or {}):
+                frame["agn"] = thinned
         if self._counters:
             frame["gv"] = self._counter_texts(state, timeline, t)
         if t_prev is not None:
@@ -388,6 +414,20 @@ class TapeWriter:
             frame[key] = entries[:self._max_tokens]
         if len(entries) > self._max_tokens:
             frame[key + "x"] = len(entries) - self._max_tokens
+
+    def _thinned(self, recorded: dict, drawn: list, totals: dict) -> list:
+        """[[population, drawn, how many there are]] for each population this frame draws
+        fewer of than are alive (D2143). *totals* is the run's own count of a population it
+        recorded in part (#2381); any other was recorded whole."""
+        counts: dict = {}
+        for pop, _index in recorded:
+            counts[pop] = counts.get(pop, 0) + 1
+        counts.update(totals)
+        shown: dict = {}
+        for (pop, _index), _row in drawn:
+            shown[pop] = shown.get(pop, 0) + 1
+        return [[self._pops.index(pop), shown.get(pop, 0), total]
+                for pop, total in sorted(counts.items()) if shown.get(pop, 0) < total]
 
     def _type(self, e_type) -> int:
         return self._types.index(str(e_type).upper())

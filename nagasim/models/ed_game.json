@@ -217,7 +217,7 @@
     {
       "id": "text_2",
       "kind": "text",
-      "text": "Patients arrive about 3.5 an hour, see a triage nurse, then wait for a doctor.\nWhile they wait they can get worse: Stable, Deteriorating, then Critical.\nPlay it with Run > Play as game to change the staff and divert ambulances.\nTime is in hours.",
+      "text": "Patients arrive about 3.5 an hour, see a triage nurse, then wait for a doctor.\nWhile they wait they can get worse: Stable, Deteriorating, then Critical.\nPlay it with Run > Run Live to change the staff and divert ambulances.\nTime is in hours.",
       "position": [-120, -245],
       "font_size": 28
     },

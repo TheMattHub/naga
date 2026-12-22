@@ -44,6 +44,7 @@ A scenario is a list of overrides applied in order to the base model. An overrid
 | `timeseries_points` | integer or null |  | `200` | count | How many samples the time-series OUTPUT sampler takes over a time-limited run (default 200). |
 | `timeseries_interval` | number or null |  |  | time (`time_unit`) | Fixed sampling interval for a draining run, which has no horizon to divide. |
 | `timeseries_counts` | list of string |  |  |  | Blocks whose departures the sampler counts, as the series block/&lt;name&gt;/out (flattened names). What a twin compares a plant counter with; none by default. |
+| `agents` | object |  |  |  | OPTIONAL agent recording: how many agents the player and the views draw. |
 | `sd` | object |  |  |  | OPTIONAL system-dynamics step grid. Absent, rates change only at events. Present, every rate reading LEVEL(), FRACTION() or TNOW is re-integrated at each multiple of "dt"; static rates and events inside a step stay exact. |
 | `calendar` | object |  |  |  | OPTIONAL real dates. Absent, the clock is a plain number and nothing changes. Present, model time 0 is "start" and weekday schedules, dated series and dated orders resolve against it. |
 

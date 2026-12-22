@@ -1659,21 +1659,23 @@ def failure_options(entry: dict) -> dict | None:
 
 
 def _busy_wait(resource, amount):
-    """Wait until *resource* has been in service (a unit held by an entity) for *amount*:
-    time to failure on working time (D1978). Woken by every seize and release of it."""
+    """Wait until *resource* has worked for *amount*: time to failure on working time (D1978).
+    It works while an entity holds its unit, except one that a full space downstream holds there
+    (#2500, D2260). Woken by every seize and release of it, and by every such block of its unit."""
     env, ctx = resource.env, resource.env.ctx
-    key = ("res", resource.name)
+    keys = (("res", resource.name), ("work", resource.name))
     left = amount
     while True:
-        change = ctx.watched.get(key)
-        if change is None:
-            change = ctx.watched[key] = env.event()
+        change = [ctx.watched.get(key) or ctx.watched.setdefault(key, env.event()) for key in keys]
         if resource.in_service <= 0:
-            yield change
+            yield change[0]
+            continue
+        if any(_holds_unit_of(e, resource) for e in ctx.held_blocked.values()):
+            yield env.any_of(change)
             continue
         started = env.now
         due = env.timeout(left)
-        fired = yield due | change
+        fired = yield env.any_of([due, *change])
         if due in fired:
             return
         left -= env.now - started

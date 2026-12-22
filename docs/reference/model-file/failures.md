@@ -31,7 +31,7 @@ A schedule never interrupts a job in service, and a failure does not either unle
 | `resources` | list of string | yes |  |  | The resources that fail; each one fails and recovers on its own, drawing its own times. |
 | `uptime` | duration | yes |  | time (`uptime.time_unit`) | A duration spec: a distribution, its parameters and an optional unit. Used by link delays and failure uptime/downtime. |
 | `downtime` | duration | yes |  | time (`downtime.time_unit`) | A duration spec: a distribution, its parameters and an optional unit. Used by link delays and failure uptime/downtime. |
-| `accrue` | choice |  | `"clock"` |  | What the uptime counts: clock time, or only the time the unit is in service (capacity 1). One of `clock`, `busy`. |
+| `accrue` | choice |  | `"clock"` |  | What the uptime counts: clock time, or only the time the unit is in service (capacity 1). A unit that holds a finished part, or a part waiting for space, because the next space is full is not in service. One of `clock`, `busy`. |
 | `interrupt` | choice |  | `"none"` |  | none: a job in service finishes first (WAIT). leave: the job in a PROCESS service ends at once and moves on with `failed` = the failure's name. hold: it keeps its units, waits for the repair and runs its whole service again. One of `none`, `leave`, `hold`. |
 | `repair_by` | string |  |  |  | A resource whose unit repairs: the one the job holds, else one seized at repair_priority. |
 | `repair_fixed` | number |  | `0.0` | time (`downtime.time_unit`) | Added to each drawn downtime, in its unit. |

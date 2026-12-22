@@ -328,7 +328,8 @@ def _traced_indices(events, pop_name):
     return {e.entity_id for e in events if e.kind == "agent_moved" and e.target == pop_name}
 
 
-@pytest.mark.parametrize("trace_agents, expected_traced", [(None, 200), (10, 10), (0, 0)])
+# D2143: the default cap is 2000, so all 300 runners are traced; 10 of 300 is a scattered share.
+@pytest.mark.parametrize("trace_agents, expected_traced", [(None, 300), (10, 10), (0, 0)])
 def test_trace_limit_caps_traced_agents_but_never_their_movement(trace_agents, expected_traced):
     layout = _trace_limit_layout(trace_agents)
     recorder = TraceRecorder()

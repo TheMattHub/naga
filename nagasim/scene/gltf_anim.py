@@ -277,7 +277,8 @@ def add_animation(glb: bytes, channels: list[Channel]) -> bytes:
 
     `Channel.node` is an index of a node already in the document. The existing BIN bytes stay an
     untouched prefix. Rotations are normalised SHORT (D2095), which the core spec allows for
-    rotation sampler outputs."""
+    rotation sampler outputs. Channels given the very same `times` and `values` arrays share one
+    sampler (a fire's flicker, whatever number of agents burn)."""
     doc, binary = split_glb(glb)
     binary = bytearray(binary)
     doc_nodes = doc.setdefault("nodes", [])
@@ -303,6 +304,7 @@ def add_animation(glb: bytes, channels: list[Channel]) -> bytes:
         raise ValueError("buffer 0 names a uri; the animation data would go in the BIN chunk")
     time_acc: dict[bytes, int] = {}
     samplers: list[dict] = []
+    shared: dict[tuple, int] = {}       # by identity: equal arrays of two items stay two samplers
     out_channels: list[dict] = []
     for ch in channels:
         if ch.path not in ("translation", "rotation", "scale"):
@@ -311,6 +313,11 @@ def add_animation(glb: bytes, channels: list[Channel]) -> bytes:
             raise ValueError(f"interpolation {ch.interpolation!r}")
         if "matrix" in doc_nodes[ch.node]:
             raise ValueError(f"node {ch.node} has a matrix, which glTF forbids animating")
+        same = (id(ch.times), id(ch.values), ch.path, ch.interpolation)
+        if same in shared:
+            out_channels.append({"sampler": shared[same],
+                                 "target": {"node": ch.node, "path": ch.path}})
+            continue
         t = np.ascontiguousarray(ch.times, np.float32).reshape(-1)
         if np.any(np.diff(t) <= 0):
             raise ValueError(f"channel on node {ch.node}: times are not strictly increasing")
@@ -333,6 +340,7 @@ def add_animation(glb: bytes, channels: list[Channel]) -> bytes:
         accessors.append({"bufferView": put(data.tobytes()), "count": int(t.size), **acc})
         samplers.append({"input": time_acc[key], "output": len(accessors) - 1,
                          "interpolation": ch.interpolation})
+        shared[same] = len(samplers) - 1
         out_channels.append({"sampler": len(samplers) - 1,
                              "target": {"node": ch.node, "path": ch.path}})
     doc.setdefault("animations", []).append(
